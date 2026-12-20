@@ -187,11 +187,11 @@ double ExciterModule::core (int c, double x, int i) noexcept
     return xDelayed + gen;
 }
 
-void ExciterModule::coreBlock (int ch, double* os, int n) noexcept
+void ExciterModule::coreBlock (int channel, double* buf, int n) noexcept
 {
     for (int i = 0, j = 0; i < n; ++i)
         for (int k = 0; k < factor; ++k, ++j)
-            os[j] = ExciterModule::core (ch, os[j], i);
+            buf[j] = ExciterModule::core (channel, buf[j], i);
 }
 
 } // namespace zygote::distort::dsp

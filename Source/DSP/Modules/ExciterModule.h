@@ -32,7 +32,7 @@ protected:
     void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
     void pre (int, double*, int, bool) noexcept override {}
     double core (int ch, double x, int i) noexcept override;
-    void coreBlock (int ch, double* os, int n) noexcept override;
+    void coreBlock (int channel, double* buf, int n) noexcept override;
     int coreDelayUsed() const noexcept override { return params.mode == ExciterMode::LowEndHarmonics ? 2 : 1; }
     void coreLinear (int, double*, int) noexcept override {}
     void post (int, double*, int, bool) noexcept override {}

@@ -280,6 +280,35 @@ TEST_CASE ("Harmonic budget holds the generated energy near the budget", "[engin
     REQUIRE (manual->getMeters().budgetReductionDb == 0.0f);
 }
 
+TEST_CASE ("Harmonic budget holds even when the drive reduction alone cannot reach it", "[engine][zhia]")
+{
+    // A two-stage Warm driver: its curve has curvature at the origin and the stages share the
+    // drive, so 24 dB of drive reduction lowers the generated energy by much less than 24 dB; the
+    // trim of the generated components must make up the rest.
+    EngineParams p;
+    p.saturator.common.enabled = false;
+    p.driver.common.enabled = true;
+    p.driver.common.driveDb = 9.0;
+    p.driver.mode = DriverMode::Warm;
+    p.driver.stages = 2;
+    p.zhia.intelligence = IntelligenceMode::Adaptive;
+    p.zhia.budgetEnabled = true;
+    p.zhia.budgetDb = -30.0;
+    const auto x = sineSignal (48000 * 3, 101, 16384, 0.3);
+    auto e = makeEngine (p);
+    render (*e, x, 512);
+    const auto& m = e->getMeters();
+    WARN ("generated " << m.harmonicRatioDb << " dB, drive reduction " << m.budgetReductionDb << " dB, trim " << m.budgetTrimDb << " dB");
+    REQUIRE (m.harmonicRatioDb < -28.5f);
+    REQUIRE (m.budgetTrimDb <= 0.0f);
+    // Assisted mode measures but never acts.
+    p.zhia.intelligence = IntelligenceMode::Assisted;
+    auto a = makeEngine (p);
+    render (*a, x, 512);
+    REQUIRE (a->getMeters().budgetReductionDb == 0.0f);
+    REQUIRE (a->getMeters().budgetTrimDb == 0.0f);
+}
+
 TEST_CASE ("Auto gain matches the output loudness to the input (BS.1770)", "[engine][loudness]")
 {
     EngineParams p;

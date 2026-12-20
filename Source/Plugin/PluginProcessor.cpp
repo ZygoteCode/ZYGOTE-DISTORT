@@ -1,0 +1,305 @@
+#include "Plugin/PluginProcessor.h"
+
+#include "DSP/Engine/ParamTable.h"
+#include "Plugin/PluginEditor.h"
+
+namespace zygote::distort
+{
+namespace
+{
+    std::uint32_t encodeOrderCode (const std::array<dsp::ModuleId, dsp::kNumModules>& order)
+    {
+        std::uint32_t code = 0;
+        for (int k = 0; k < dsp::kNumModules; ++k)
+            code |= ((std::uint32_t) order[(std::size_t) k] & 0xFu) << (4 * k);
+        return code;
+    }
+    std::array<dsp::ModuleId, dsp::kNumModules> decodeOrderCode (std::uint32_t code)
+    {
+        std::array<dsp::ModuleId, dsp::kNumModules> order {};
+        for (int k = 0; k < dsp::kNumModules; ++k)
+            order[(std::size_t) k] = (dsp::ModuleId) ((code >> (4 * k)) & 0xFu);
+        return order;
+    }
+    std::uint32_t encodeLaneCode (const std::array<int, dsp::kNumModules>& lanes)
+    {
+        std::uint32_t code = 0;
+        for (int m = 0; m < dsp::kNumModules; ++m)
+            code |= (lanes[(std::size_t) m] ? 1u : 0u) << m;
+        return code;
+    }
+    std::array<int, dsp::kNumModules> decodeLaneCode (std::uint32_t code)
+    {
+        std::array<int, dsp::kNumModules> lanes {};
+        for (int m = 0; m < dsp::kNumModules; ++m)
+            lanes[(std::size_t) m] = (int) ((code >> m) & 1u);
+        return lanes;
+    }
+    const std::array<dsp::ModuleId, dsp::kNumModules> kDefaultOrder { dsp::ModuleId::Driver, dsp::ModuleId::Distortion,
+                                                                       dsp::ModuleId::Saturator, dsp::ModuleId::Exciter };
+    const std::array<int, dsp::kNumModules> kDefaultLanes { 0, 0, 1, 1 };
+} // namespace
+
+ZygoteDistortProcessor::ZygoteDistortProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      state (*this, &undoManager, "ZYGOTE_DISTORT_STATE", params::createParameterLayout()),
+      reader (state),
+      guiReader (state),
+      engine (std::make_unique<dsp::ZhiaEngine>())
+{
+    bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter ("bypass"));
+    jassert (bypassParameter != nullptr);
+    orderCode.store (encodeOrderCode (kDefaultOrder));
+    laneCode.store (encodeLaneCode (kDefaultLanes));
+    state.state.setProperty ("order", juce::String (dsp::encodeOrder (kDefaultOrder)), nullptr);
+    state.state.setProperty ("lanes", juce::String (dsp::encodeLanes (kDefaultLanes)), nullptr);
+    engineParams.order = kDefaultOrder;
+    engineParams.lane = kDefaultLanes;
+    reader.read (engineParams);
+    engine->setParameters (engineParams);
+    startTimerHz (10);
+}
+
+ZygoteDistortProcessor::~ZygoteDistortProcessor()
+{
+    stopTimer();
+    analyzer.reset(); // stops its thread before the processor goes away
+}
+
+bool ZygoteDistortProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto& in = layouts.getMainInputChannelSet();
+    const auto& out = layouts.getMainOutputChannelSet();
+    if (in != out)
+        return false;
+    return in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo();
+}
+
+void ZygoteDistortProcessor::timerCallback()
+{
+    // The latency follows structural settings (modules, oversampling, routing); the audio thread
+    // publishes the value the engine runs with and the host is told from the message thread.
+    const int latency = meters.latency.load (std::memory_order_relaxed);
+    if (latency != getLatencySamples())
+        setLatencySamples (latency);
+}
+
+void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
+{
+    currentRate.store (sampleRate, std::memory_order_relaxed);
+    const int block = juce::jmax (32, maximumExpectedSamplesPerBlock);
+    tapIn.assign ((std::size_t) block, 0.0f);
+    tapOut.assign ((std::size_t) block, 0.0f);
+    tapGen.assign ((std::size_t) block, 0.0f);
+    engineParams.order = decodeOrderCode (orderCode.load());
+    engineParams.lane = decodeLaneCode (laneCode.load());
+    reader.read (engineParams);
+    engine->setParameters (engineParams);
+    engine->prepare (sampleRate, block, juce::jmax (1, getTotalNumInputChannels()));
+    meters.latency.store (engine->getLatencySamples(), std::memory_order_relaxed);
+    setLatencySamples (engine->getLatencySamples());
+}
+
+void ZygoteDistortProcessor::releaseResources() {}
+
+void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept
+{
+    const int numIn = getTotalNumInputChannels();
+    const int numSamples = buffer.getNumSamples();
+    for (int c = numIn; c < getTotalNumOutputChannels(); ++c)
+        buffer.clear (c, 0, numSamples);
+    engineParams.order = decodeOrderCode (orderCode.load (std::memory_order_relaxed));
+    engineParams.lane = decodeLaneCode (laneCode.load (std::memory_order_relaxed));
+    reader.read (engineParams);
+    if (forceBypass)
+        engineParams.bypass = true;
+    engine->setParameters (engineParams);
+    const int channels = juce::jlimit (1, 2, numIn);
+    meters.numChannels.store (channels, std::memory_order_relaxed);
+    float* const* io = buffer.getArrayOfWritePointers();
+    const int cap = (int) tapIn.size();
+    for (int off = 0; off < numSamples; off += cap)
+    {
+        const int n = juce::jmin (cap, numSamples - off);
+        float* ptr[2] = { io[0] + off, channels > 1 ? io[1] + off : nullptr };
+        dsp::ZhiaEngine::Tap tap { tapIn.data(), tapOut.data(), tapGen.data() };
+        engine->process (ptr, channels, n, &tap);
+        taps.push (tapIn.data(), tapOut.data(), tapGen.data(), n);
+        publishMeters();
+    }
+}
+
+void ZygoteDistortProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    runEngine (buffer, false);
+}
+
+void ZygoteDistortProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    // Hosts use the bypass parameter; if one calls this anyway, the engine still runs in bypass so
+    // that the reported latency stays valid (its bypass path is the input delayed by the latency).
+    juce::ScopedNoDenormals noDenormals;
+    runEngine (buffer, true);
+}
+
+void ZygoteDistortProcessor::publishMeters() noexcept
+{
+    const auto& m = engine->getMeters();
+    constexpr auto relaxed = std::memory_order_relaxed;
+    for (int c = 0; c < 2; ++c)
+    {
+        MeterState::raise (meters.inputPeak[(std::size_t) c], m.inPeak[c]);
+        MeterState::raise (meters.outputPeak[(std::size_t) c], m.outPeak[c]);
+    }
+    meters.inLufsS.store (m.inLufsS, relaxed);
+    meters.outLufsS.store (m.outLufsS, relaxed);
+    meters.inLufsM.store (m.inLufsM, relaxed);
+    meters.outLufsM.store (m.outLufsM, relaxed);
+    meters.crestIn.store (m.crestInDb, relaxed);
+    meters.crestOut.store (m.crestOutDb, relaxed);
+    meters.correlation.store (m.correlation, relaxed);
+    meters.dcOut.store (m.dcOut, relaxed);
+    meters.harmonicRatioDb.store (m.harmonicRatioDb, relaxed);
+    meters.budgetReductionDb.store (m.budgetReductionDb, relaxed);
+    meters.budgetTrimDb.store (m.budgetTrimDb, relaxed);
+    meters.budgetRatioDb.store (m.budgetRatioDb, relaxed);
+    for (int k = 0; k < 4; ++k)
+    {
+        meters.conflictGainDb[(std::size_t) k].store (m.conflictGainDb[k], relaxed);
+        meters.conflictExcessDb[(std::size_t) k].store (m.conflictExcessDb[k], relaxed);
+        meters.moduleActivityDb[(std::size_t) k].store (m.moduleActivityDb[k], relaxed);
+    }
+    MeterState::raise (meters.transient, m.transient);
+    meters.autoGainDb.store (m.autoGainDb, relaxed);
+    meters.exciterAdaptive.store (m.exciterAdaptive, relaxed);
+    meters.centroidHz.store (m.centroidHz, relaxed);
+    meters.flatness.store (m.flatness, relaxed);
+    meters.flux.store (m.flux, relaxed);
+    meters.latency.store (m.latency, relaxed);
+    meters.fading.store (m.fading, relaxed);
+}
+
+//==================================================================================================
+void ZygoteDistortProcessor::setRouting (const std::array<dsp::ModuleId, dsp::kNumModules>& order,
+                                         const std::array<int, dsp::kNumModules>& lanes)
+{
+    orderCode.store (encodeOrderCode (order), std::memory_order_relaxed);
+    laneCode.store (encodeLaneCode (lanes), std::memory_order_relaxed);
+    state.state.setProperty ("order", juce::String (dsp::encodeOrder (order)), nullptr);
+    state.state.setProperty ("lanes", juce::String (dsp::encodeLanes (lanes)), nullptr);
+}
+
+std::array<dsp::ModuleId, dsp::kNumModules> ZygoteDistortProcessor::getOrder() const noexcept
+{
+    return decodeOrderCode (orderCode.load (std::memory_order_relaxed));
+}
+
+std::array<int, dsp::kNumModules> ZygoteDistortProcessor::getLanes() const noexcept
+{
+    return decodeLaneCode (laneCode.load (std::memory_order_relaxed));
+}
+
+void ZygoteDistortProcessor::routingFromState()
+{
+    auto order = kDefaultOrder;
+    auto lanes = kDefaultLanes;
+    dsp::decodeOrder (state.state.getProperty ("order").toString().toStdString(), order);
+    dsp::decodeLanes (state.state.getProperty ("lanes").toString().toStdString(), lanes);
+    setRouting (order, lanes);
+}
+
+dsp::EngineParams ZygoteDistortProcessor::snapshotParameters() const
+{
+    dsp::EngineParams p;
+    p.order = getOrder();
+    p.lane = getLanes();
+    guiReader.read (p);
+    return p;
+}
+
+//==================================================================================================
+void ZygoteDistortProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto copy = state.copyState();
+    copy.setProperty ("stateVersion", params::kStateVersion, nullptr);
+    copy.setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
+    copy.setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
+    if (auto xml = copy.createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void ZygoteDistortProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (state.state.getType()))
+        {
+            state.replaceState (juce::ValueTree::fromXml (*xml));
+            routingFromState();
+        }
+}
+
+juce::AudioProcessorParameter* ZygoteDistortProcessor::getBypassParameter() const
+{
+    return bypassParameter;
+}
+
+//==================================================================================================
+void ZygoteDistortProcessor::selectAB (int slot)
+{
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == abActive)
+        return;
+    abSlots[(std::size_t) abActive] = state.copyState();
+    abSlots[(std::size_t) abActive].setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
+    abSlots[(std::size_t) abActive].setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
+    abActive = slot;
+    if (abSlots[(std::size_t) slot].isValid())
+    {
+        state.replaceState (abSlots[(std::size_t) slot].createCopy());
+        routingFromState();
+    }
+}
+
+void ZygoteDistortProcessor::copyABToOther()
+{
+    auto copy = state.copyState();
+    copy.setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
+    copy.setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
+    abSlots[(std::size_t) (1 - abActive)] = copy;
+}
+
+presets::PresetManager& ZygoteDistortProcessor::getPresetManager()
+{
+    if (presetManager == nullptr)
+        presetManager = std::make_unique<presets::PresetManager> (state, [this] (const juce::String& order, const juce::String& lanes) {
+            auto o = kDefaultOrder;
+            auto l = kDefaultLanes;
+            dsp::decodeOrder (order.toStdString(), o);
+            dsp::decodeLanes (lanes.toStdString(), l);
+            setRouting (o, l);
+        }, [this] { return std::make_pair (juce::String (dsp::encodeOrder (getOrder())), juce::String (dsp::encodeLanes (getLanes()))); });
+    return *presetManager;
+}
+
+HarmonicAnalyzer& ZygoteDistortProcessor::getAnalyzer()
+{
+    if (analyzer == nullptr)
+        analyzer = std::make_unique<HarmonicAnalyzer>();
+    return *analyzer;
+}
+
+juce::AudioProcessorEditor* ZygoteDistortProcessor::createEditor()
+{
+    return new ZygoteDistortEditor (*this);
+}
+
+} // namespace zygote::distort
+
+// Plugin entry point.
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new zygote::distort::ZygoteDistortProcessor();
+}

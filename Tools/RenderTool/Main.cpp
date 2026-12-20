@@ -1,18 +1,22 @@
 // zdist_render: offline renderer of the ZHIA engine, driven by the Python measurement harness and
 // by the preset authoring script (level calibration).
 //
-//   zdist_render --in in.wav --out out.wav [--block N] [--set id=value ...] [--order 1,0,3,2]
-//                [--lanes 0,0,1,1] [--report report.json]
+//   zdist_render --in in.wav --out out.wav [--block N] [--set id=value ...] [--setfile file.txt]
+//                [--order 1,0,3,2] [--lanes 0,0,1,1] [--report report.json]
 //
 // Parameters start from the documented defaults (DSP/Engine/ParamTable) and are overridden by
-// --set; choice parameters accept the index or the choice name (case-insensitive).
+// --set / --setfile (one id=value per line); choice parameters accept the index or the choice name
+// (case-insensitive). The report holds the integrated loudness (ITU-R BS.1770-4, gated) and the
+// sample peaks of the input and the output, the latency and the engine's ZHIA meters.
 #include "DSP/Core/DspInfo.h"
 #include "DSP/Engine/ParamTable.h"
 #include "DSP/Engine/ZhiaEngine.h"
+#include "DSP/ZHIA/Zhia.h"
 #include "WavFile.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -52,6 +56,55 @@ bool parseValue (const dsp::ParamSpec& spec, const std::string& text, float& val
             return true;
         }
     return false;
+}
+
+/** Integrated loudness, ITU-R BS.1770-4: K-weighting, 400 ms blocks with 75 % overlap,
+    absolute gate -70 LUFS, relative gate -10 LU. Returns -120 for silence. */
+double integratedLufs (const tools::AudioData& a, int channels)
+{
+    const int n = a.numSamples();
+    const int block = (int) std::lround (0.4 * a.sampleRate), hop = (int) std::lround (0.1 * a.sampleRate);
+    if (n < block)
+        return -120.0;
+    std::vector<double> power ((std::size_t) n, 0.0);
+    for (int c = 0; c < channels; ++c)
+    {
+        dsp::KWeighting k;
+        k.prepare (a.sampleRate);
+        for (int i = 0; i < n; ++i)
+        {
+            const double y = k.process ((double) a.channels[(std::size_t) c][(std::size_t) i]);
+            power[(std::size_t) i] += y * y; // channel weights 1.0 (L, R)
+        }
+    }
+    std::vector<double> prefix ((std::size_t) n + 1, 0.0);
+    for (int i = 0; i < n; ++i)
+        prefix[(std::size_t) i + 1] = prefix[(std::size_t) i] + power[(std::size_t) i];
+    std::vector<double> z;
+    for (int start = 0; start + block <= n; start += hop)
+        z.push_back ((prefix[(std::size_t) (start + block)] - prefix[(std::size_t) start]) / block);
+    auto lufs = [] (double v) { return -0.691 + 10.0 * std::log10 (std::max (v, 1.0e-30)); };
+    double sum = 0.0;
+    int count = 0;
+    for (double v : z)
+        if (lufs (v) > -70.0) { sum += v; ++count; }
+    if (count == 0)
+        return -120.0;
+    const double relative = lufs (sum / count) - 10.0;
+    sum = 0.0;
+    count = 0;
+    for (double v : z)
+        if (lufs (v) > -70.0 && lufs (v) > relative) { sum += v; ++count; }
+    return count > 0 ? lufs (sum / count) : -120.0;
+}
+
+double peakDb (const tools::AudioData& a, int channels)
+{
+    double peak = 0.0;
+    for (int c = 0; c < channels; ++c)
+        for (float v : a.channels[(std::size_t) c])
+            peak = std::max (peak, (double) std::abs (v));
+    return peak > 0.0 ? 20.0 * std::log10 (peak) : -120.0;
 }
 
 int usage()
@@ -98,6 +151,27 @@ int main (int argc, char** argv)
             if (! parseValue (dsp::paramTable()[(std::size_t) k], val, v)) { std::fprintf (stderr, "invalid value for '%s'\n", id.c_str()); return 2; }
             values[(std::size_t) k] = v;
         }
+        else if (a == "--setfile")
+        {
+            std::ifstream file (next());
+            if (! file) { std::fprintf (stderr, "cannot read --setfile\n"); return 2; }
+            std::string line;
+            while (std::getline (file, line))
+            {
+                while (! line.empty() && (line.back() == '\r' || line.back() == ' '))
+                    line.pop_back();
+                if (line.empty() || line[0] == '#')
+                    continue;
+                const auto eq = line.find ('=');
+                if (eq == std::string::npos) { std::fprintf (stderr, "invalid line '%s'\n", line.c_str()); return 2; }
+                const std::string id = line.substr (0, eq), val = line.substr (eq + 1);
+                const int k = dsp::findParam (id);
+                if (k < 0) { std::fprintf (stderr, "unknown parameter '%s'\n", id.c_str()); return 2; }
+                float v = 0.0f;
+                if (! parseValue (dsp::paramTable()[(std::size_t) k], val, v)) { std::fprintf (stderr, "invalid value for '%s'\n", id.c_str()); return 2; }
+                values[(std::size_t) k] = v;
+            }
+        }
         else if (a == "--version")
         {
             std::printf ("zdist_render %s (%s)\n", dsp::dspVersion(), dsp::architectureName());
@@ -122,6 +196,7 @@ int main (int argc, char** argv)
 
     auto engine = std::make_unique<dsp::ZhiaEngine>();
     const int channels = std::clamp (audio.numChannels(), 1, 2);
+    const double inLufs = integratedLufs (audio, channels), inPeak = peakDb (audio, channels);
     engine->setParameters (params);
     engine->prepare (audio.sampleRate, block, channels);
     const int total = audio.numSamples();
@@ -140,9 +215,16 @@ int main (int argc, char** argv)
     {
         const auto& m = engine->getMeters();
         std::ofstream f (reportPath);
-        f << "{\n  \"latency\": " << engine->getLatencySamples() << ",\n  \"outLufsShort\": " << m.outLufsS
-          << ",\n  \"inLufsShort\": " << m.inLufsS << ",\n  \"harmonicRatioDb\": " << m.harmonicRatioDb
-          << ",\n  \"budgetReductionDb\": " << m.budgetReductionDb << ",\n  \"autoGainDb\": " << m.autoGainDb << "\n}\n";
+        bool finite = true;
+        for (int c = 0; c < channels; ++c)
+            for (float v : audio.channels[(std::size_t) c])
+                finite = finite && std::isfinite (v);
+        f << "{\n  \"latency\": " << engine->getLatencySamples() << ",\n  \"inLufsIntegrated\": " << inLufs
+          << ",\n  \"outLufsIntegrated\": " << integratedLufs (audio, channels) << ",\n  \"inPeakDb\": " << inPeak
+          << ",\n  \"outPeakDb\": " << peakDb (audio, channels) << ",\n  \"finite\": " << (finite ? "true" : "false")
+          << ",\n  \"outLufsShort\": " << m.outLufsS << ",\n  \"inLufsShort\": " << m.inLufsS
+          << ",\n  \"harmonicRatioDb\": " << m.harmonicRatioDb << ",\n  \"budgetReductionDb\": " << m.budgetReductionDb
+          << ",\n  \"autoGainDb\": " << m.autoGainDb << "\n}\n";
     }
     std::printf ("latency %d\n", engine->getLatencySamples());
     return 0;

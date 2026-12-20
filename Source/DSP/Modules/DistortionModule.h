@@ -26,7 +26,7 @@ protected:
     void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
     void pre (int ch, double* x, int n, bool twin) noexcept override;
     double core (int ch, double x, int i) noexcept override;
-    void coreBlock (int ch, double* os, int n) noexcept override;
+    void coreBlock (int channel, double* buf, int n) noexcept override;
     int coreDelayUsed() const noexcept override;
     void coreLinear (int ch, double* x, int n) noexcept override;
     bool twinOversampled() const noexcept override;

@@ -26,7 +26,7 @@ struct EngineMeters
     float correlation = 1.0f;
     float dcOut = 0.0f;
     float harmonicRatioDb = -120.0f;   // generated components / linear reference
-    float budgetReductionDb = 0.0f, budgetRatioDb = -120.0f;
+    float budgetReductionDb = 0.0f, budgetTrimDb = 0.0f, budgetRatioDb = -120.0f; // drive reduction, trim of d, weighted ratio after trim
     float conflictGainDb[4] {}, conflictExcessDb[4] {};
     float moduleActivityDb[4] {};
     float transient = 0.0f;
@@ -56,11 +56,20 @@ class ZhiaEngine
 public:
     static constexpr int kMaxBands = MultibandSplitter::kMaxBands;
 
+    /** Optional mono analysis taps written by process() (for the spectrum display): input after
+        the input gain, final output, and the generated components. Each must hold numSamples. */
+    struct Tap
+    {
+        float* input = nullptr;
+        float* output = nullptr;
+        float* generated = nullptr;
+    };
+
     ZhiaEngine();
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset() noexcept;
     void setParameters (const EngineParams& p) noexcept;
-    void process (float* const* io, int numChannels, int numSamples) noexcept;
+    void process (float* const* io, int numChannels, int numSamples, const Tap* tap = nullptr) noexcept;
 
     [[nodiscard]] int getLatencySamples() const noexcept { return latency; }
     [[nodiscard]] const EngineMeters& getMeters() const noexcept { return meters; }
@@ -101,7 +110,7 @@ private:
     Config configFor (const EngineParams& p) const noexcept;
     void applyConfig (const Config& c) noexcept;
     int chainLatency (const Config& c) const noexcept;
-    void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels) noexcept;
+    void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap) noexcept;
     void runBand (int b, double* const* w, double* const* t, int C, int n, const ModuleControl& ctl) noexcept;
     void updateModuleParameters() noexcept;
 

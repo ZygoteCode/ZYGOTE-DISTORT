@@ -1,0 +1,176 @@
+# ZYGOTE DISTORT — Manuale utente
+
+ZYGOTE DISTORT riunisce quattro motori armonici — **Distortion**, **Driver**, **Exciter**,
+**Saturator** — in un solo plugin, con un sistema comune di analisi e controllo (**ZHIA**) che
+misura ciò che i motori generano e, se richiesto, lo tiene sotto controllo. Interfaccia e preset sono
+in inglese; questo manuale descrive ogni sezione.
+
+## 1. Installazione
+
+1. Copia `ZYGOTE DISTORT.vst3` in `C:\Program Files\Common Files\VST3\`.
+2. Riapri l'host (o riesegui la scansione dei plugin). Il plugin compare come effetto
+   *Fx / Distortion* del produttore *ZygoteCode*.
+3. La versione Standalone (`ZYGOTE DISTORT.exe`) funziona senza host, utile per provare i preset.
+
+Formati: VST3 e Standalone, Windows x64, mono o stereo (ingresso = uscita), 44.1-192 kHz.
+
+## 2. Panoramica dell'interfaccia
+
+```
++-- header: nome | preset < menu > preferito SAVE ... | A B COPY | UNDO REDO | AUTO GAIN | BYPASS --+
++-- toolbar: ZHIA | MONITOR | ROUTING | STEREO | OS FILTER | ADAA -------------------------------+
+| IN  | spettro (input / output / generated)          | harmonics of these settings   | OUT |
+|     | routing graph  [< >][LANE]                     | ZHIA status                   |     |
+|     | readouts: LUFS in/out, crest, corr, generated, budget, auto gain, centroid, latency |     |
+| IN  | GLOBAL DRIVE | HARMONICS | DRIVE COMP | LOW PRESERVE | MIX                         | OUT |
++-- schede: DISTORTION | DRIVER | EXCITER | SATURATOR | ZHIA | BANDS | EQ | STEREO / OUTPUT --+
+|   controlli della scheda selezionata                                                          |
+```
+
+Ogni controllo ha un tooltip; doppio clic riporta al valore di default; Shift + trascinamento per
+regolazioni fini; Ctrl+Z / Ctrl+Y annulla e ripete. La finestra è ridimensionabile (1000×700 -
+2000×1400).
+
+## 3. Header
+
+- **Preset**: frecce per scorrere, clic sul nome per il menu per categoria (con i preferiti in cima),
+  stella per i preferiti, SAVE per salvare un preset utente, "..." per rinominare, duplicare,
+  eliminare e aprire la cartella (`Documenti\ZYGOTE DISTORT\Presets\User`). Un asterisco indica che
+  il suono è stato modificato rispetto al preset caricato. Passando sopra il nome compaiono
+  descrizione, sorgente prevista, risultato, moduli, intensità e limiti.
+- **A / B / COPY**: due slot di confronto completi (routing incluso); COPY copia lo slot attivo
+  nell'altro.
+- **UNDO / REDO**: ogni gesto (trascinamento, caricamento preset, interruttore) è un passo.
+- **AUTO GAIN**: allinea la loudness d'uscita a quella d'ingresso (ITU-R BS.1770, con gating, 3 s)
+  per confronti onesti; il guadagno applicato è nella striscia delle letture.
+- **BYPASS**: il segnale passa ritardato della latenza del plugin (nessun salto di fase quando si
+  confronta), con crossfade di 5 ms.
+
+## 4. Toolbar
+
+- **ZHIA** (modo di intelligenza): *Manual* (nessuna azione automatica), *Assisted* (misura e
+  mostra, non agisce), *Adaptive*, *Conservative* (limiti più stretti di 3 dB), *Creative* (limiti
+  più larghi di 6 dB).
+- **MONITOR**: *Normal*; *Delta* (uscita meno il dry allineato: ciò che il plugin aggiunge o toglie);
+  *Harmonics* (solo le componenti generate dalle non linearità).
+- **ROUTING**: *Serial* (moduli nell'ordine del grafo), *Parallel* (tutti alimentati dall'ingresso,
+  uscite mediate), *Split* (due corsie seriali A e B miscelate con Lane Balance).
+- **STEREO**: Stereo (L/R collegati), Dual Mono, Mid/Side, Mid Only, Side Only.
+- **OS FILTER**: filtri di oversampling *High* (100 dB, più latenza) o *Low Latency* (70 dB).
+- **ADAA**: antialiasing ad antiderivata su tutte le curve che lo supportano (consigliato acceso).
+
+## 5. Display
+
+- **Spettro**: ingresso (grigio), uscita (chiaro) e componenti generate (arancio), in tempo reale.
+- **Harmonics of these settings**: misura delle impostazioni correnti con toni di prova, calcolata in
+  background su una copia del motore (non sull'audio della traccia): barre H2-H10 relative alla
+  fondamentale (pari in verde, dispari in rosso), THD, energia inarmonica, IMD (60 Hz + 7 kHz),
+  alias + rumore con un tono a 5 kHz, latenza.
+- **Routing graph**: clic su un modulo per selezionarlo (si apre la sua scheda); `<` e `>` lo spostano
+  nella catena; LANE A/B lo sposta nell'altra corsia (Split). Ogni nodo mostra lo stato e l'energia
+  generata misurata.
+- **ZHIA status**: spiega in chiaro cosa sta facendo ZHIA (budget, conflitti, transienti, eccitazione
+  adattiva) e mostra l'accumulo di componenti generate per regione (<250 Hz, 250-2k, 2-6k, >6k).
+- **Letture**: LUFS in/out (short-term), crest factor, correlazione, energia generata, riduzione del
+  budget, auto gain, centroide spettrale, latenza (campioni e ms).
+
+## 6. Controlli principali
+
+| Controllo | Funzione |
+|---|---|
+| Input / Output | guadagno prima di tutto / dopo mix e auto gain |
+| Global Drive | offset di drive per tutti i moduli attivi |
+| Harmonics | scala delle sole componenti generate: 0 % = solo il percorso lineare (EQ e filtri), 100 % = normale, 200 % = esagerato |
+| Drive Comp | 0 %: il drive alza il livello come un guadagno; 100 %: il livello a piccolo segnale resta costante e il drive cambia solo il contenuto armonico |
+| Low Preserve | sotto questa frequenza non viene aggiunta nessuna componente generata: il basso resta lineare |
+| Mix | dry/wet globale; il dry è allineato alla latenza, quindi il mix parallelo non crea filtri a pettine |
+
+## 7. Schede dei moduli
+
+Ogni modulo ha: ON, BYPASS, SOLO; tipo/modo; **Oversampling** (Auto o 1x-32x, indipendente per
+modulo); **Channels** (Both, Left/Mid, Right/Side: in Mid/Side permette di elaborare solo il centro o
+solo i lati); Input, Drive, Output, Mix del modulo. I controlli non usati dal tipo scelto appaiono
+attenuati (restano automatizzabili).
+
+### 7.1 Distortion (24 algoritmi)
+
+Clip (Soft, Hard, Symmetric, Asymmetric), ispirati a valvola/diodo/transistor, Foldback, Wavefold,
+raddrizzatori (Rectifier, Full-Wave, Half-Wave), Polynomial, **Chebyshev** (H2-H6 indipendenti,
+targeting esatto), Sine Shaper, Quantization, Bit Reduction (Bits), Sample Rate Reduction (Rate),
+Ring Modulation (Ring Frequency, Shape = profondità), Frequency Modulation (Shape = profondità),
+Feedback (Feedback, Feedback Tone; sempre stabile), Multi-Stage, Dynamic, Spectral.
+
+Controlli: Threshold, Bias, Symmetry, Shape, Knee, Density (verso un ginocchio duro), Even/Odd
+(bilanciamento esatto tra armoniche pari e dispari), Tone (pre-enfasi e de-enfasi: sposta dove
+nascono le armoniche senza cambiare la risposta pulita), Dynamics, Transient Preserve, Output
+Ceiling (+6 dB = spento).
+
+### 7.2 Driver (9 modi, 1-4 stadi)
+
+Clean, Warm, Tube, Solid State, Transformer, Push, Crunch, Heavy, Extreme: comportamenti
+algoritmici (curva, bias, banda interstadio, voicing), non emulazioni di amplificatori specifici.
+Stages, Stage Gain, Bias, Headroom, Load (risonanza bassa e roll-off alto del carico), Tone,
+Presence, Low-End e High-End Response, Compression, **Sag** (cedimento ispirato all'alimentazione:
+compressione progressiva e spostamento del bias), Interstage Coupling. Nessuna simulazione di
+cassa è inclusa.
+
+### 7.3 Exciter (8 modi)
+
+Air, Presence, Body, Detail, Vocal Clarity, Transient, Low-End Harmonics, Mastering. Le armoniche
+sono generate nella banda del modo e sommate al segnale intatto (la fondamentale non cambia).
+Amount, Harmonic Order, Even/Odd, Focus, Lower/Upper Limit, Density, **Dynamic Sensitivity**
+(eccitazione adattiva: meno su sibilanti, passaggi densi o forti), Transient Sensitivity,
+Saturation, Softness.
+
+### 7.4 Saturator (13 famiglie)
+
+Tube, Tape, Transformer, Console, Diode, Transistor, Soft, Asymmetric, Dynamic,
+Frequency-Dependent (Low/High Saturation), Multi-Stage, Harmonic, Parallel. Amount (scala delle
+componenti generate), Bias, Harmonic Balance (pari/dispari), Density, Softness, Headroom,
+Frequency Response, Dynamic Response, Noise (rumore deterministico opzionale, −120 dB = spento).
+
+## 8. ZHIA
+
+- **Harmonic Budget**: limita l'energia delle componenti generate rispetto al segnale (pesata:
+  Flat, Presence, Harshness, Low End, Air). Agisce prima abbassando il drive di tutti i moduli e, se
+  non basta, riducendo direttamente le componenti generate. Solo in Adaptive, Conservative, Creative.
+- **Conflict Guard**: Monitor mostra l'accumulo per regione; Guard e Strict attenuano solo le
+  componenti generate nelle regioni oltre la soglia.
+- **Dynamics**: Attack Drive, Sustain Drive, Low-Level Drive, Peak Guard (evoluzione del drive con
+  la dinamica del segnale), scalati da Dynamics.
+- **Transient Mode**: Preserve e Balanced mantengono puliti gli attacchi; Punch li enfatizza;
+  Aggressive e Destroy li spingono. Transient Amount ne regola la profondità.
+
+## 9. Bande, EQ, stereo
+
+- **BANDS**: 1-8 bande con crossover Linkwitz-Riley 24 o 48 dB/oct (somma piatta). Per banda:
+  Solo, Mute, Bypass, quali moduli usare, Drive, Mix, Output. Ogni banda esegue il grafo dei moduli.
+- **EQ**: Pre EQ (prima delle bande: cambia cosa viene spinto), Post EQ (dopo), Harmonic EQ (solo
+  sulle componenti generate: tilt, low cut, high cut). Pre/Post: passa-alto e passa-basso 12/24/48
+  dB/oct, shelf bassi e alti, due campane, tilt.
+- **STEREO / OUTPUT**: Stereo Link, **Harmonic Spread** (offset speculare del punto di lavoro tra i
+  canali: allarga con armoniche pari decorrelate, senza decorrelazione casuale), Channel Offset,
+  Lane Balance (Split), soft ceiling d'uscita.
+
+## 10. Preset
+
+260 preset di fabbrica in 10 categorie (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix
+Bus, Mastering, Creative, Multi-Module), ciascuno con descrizione, sorgente prevista, risultato,
+intensità, moduli e limiti. Sono **calibrati in loudness** su materiale di riferimento sintetico
+della categoria (entro 0.5 LU), così si possono confrontare senza che "più forte" sembri "migliore";
+su materiale reale la differenza può essere di qualche LU: usare AUTO GAIN per confronti esatti.
+Caricare un preset reimposta tutti i parametri (bypass e monitor esclusi) e il routing.
+
+## 11. Latenza e CPU
+
+La latenza dipende dall'oversampling dei moduli attivi e dalla qualità dei filtri ed è comunicata
+all'host (compensazione automatica). Con *Low Latency* e oversampling basso si riduce. Le
+configurazioni più pesanti (molte bande × quattro moduli, oversampling 32x) richiedono molta CPU:
+vedere `MEASUREMENTS.md`.
+
+## 12. Limiti noti
+
+- Solo Windows x64 in questa versione; formati VST3 e Standalone.
+- EQ grafico (10/15/31 bande), EQ dinamico, mappa armonica interattiva e confronto A/B/C sono
+  pianificati per versioni successive.
+- I nomi dei modi indicano comportamenti ispirati a famiglie di circuiti, non emulazioni di prodotti.

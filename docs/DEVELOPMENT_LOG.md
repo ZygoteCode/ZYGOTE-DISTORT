@@ -59,3 +59,29 @@ Ogni numero riportato qui proviene da un test o da una misura ripetibile del rep
   che per segmento di 32 campioni: aggiornamento dell'auto-gain e snapshot dell'exciter) e corretti;
   ora l'uscita con blocchi da 1, 32, 512 e casuali è identica bit per bit.
 - Suite: 32 casi di test, 1 452 592 asserzioni, tutte superate.
+
+## 2026-12-20 — Plugin, GUI, strumenti (M1, M10, prima versione)
+
+- **ParamTable**: ~250 parametri con ID stabili; nomi host resi unici (il test d'integrazione ha
+  trovato tre parametri "Bias", tre "Density" ecc.: ora "Saturator Bias" ecc.; l'editor mostra la
+  forma breve). Test unitario aggiunto sull'unicità dei nomi.
+- **Processore JUCE**: lettura parametri da atomici in cache, routing (ordine e corsie) come stato del
+  ValueTree salvato con sessione, preset e slot A/B; meter lock-free; tap mono in ring SPSC; latenza
+  pubblicata dal thread audio e comunicata all'host dal message thread.
+- **HVE in background** (`HarmonicAnalyzer`): toni coerenti attraverso una copia del motore (FFT
+  16384): H2-H10, THD, inarmonico, IMD 60 Hz + 7 kHz, alias con tono a 5 kHz. Mai sul percorso audio.
+- **Editor** nello stile ZYGOTE COMP (stessa palette, look-and-feel, barra preset, meter), pagine
+  generate dalla tabella parametri con attenuazione dei controlli non usati dal tipo corrente.
+- **Difetto trovato con lo snapshot della GUI — budget armonico**: con Driver Warm a 2 stadi il
+  budget saliva a 24 dB di riduzione (massimo) ma il generato restava a −18.7 dB (budget −24).
+  Indagine: il gemello era corretto (Crunch a −12 dB di drive: −115 dB); la causa è fisica: la curva
+  u/(1+u) ha curvatura all'origine (H2 proporzionale al livello) e con 2 stadi il drive per stadio è
+  g^(1/2), quindi −24 dB di drive tolgono solo ~12 dB per stadio. Soluzione: il budget agisce prima
+  sul drive e poi, per l'eccesso residuo, sulle sole componenti generate (trim, attacco 10 ms,
+  rilascio 150 ms). Misura: −30.1 dB con budget −30 (drive −24 dB, trim −15.2 dB). Test aggiunto.
+- **Meter di attività dei moduli**: confrontava l'uscita ritardata con l'ingresso non allineato su
+  32 campioni (fluttuazioni di ±10 dB sui transienti); ora usa l'ingresso allineato e una media di 300 ms.
+- **Spettro**: curva "a gradini" a bassa frequenza (massimo su finestre di 1/12 d'ottava); ora
+  interpolazione sotto un bin per pixel e massimo sul solo intervallo del pixel sopra.
+- **Render offline**: loudness integrata BS.1770-4 (gating −70 LUFS / −10 LU), picchi, `--setfile`.
+- Suite: 50 test (DSP + integrazione plugin + hosting del bundle VST3 compilato), tutti superati.

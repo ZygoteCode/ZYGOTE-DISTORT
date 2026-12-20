@@ -12,11 +12,12 @@ TEST_CASE ("Parameter IDs are unique and defaults lie inside their ranges", "[pa
 {
     const auto& t = paramTable();
     REQUIRE (t.size() > 200);
-    std::set<std::string> ids;
+    std::set<std::string> ids, names;
     for (const auto& p : t)
     {
         INFO (p.id);
         REQUIRE (ids.insert (p.id).second);
+        REQUIRE (names.insert (p.name).second); // hosts list parameters by name
         REQUIRE (p.min < p.max);
         REQUIRE (p.def >= p.min);
         REQUIRE (p.def <= p.max);

@@ -386,11 +386,11 @@ void SaturatorModule::post (int c, double* x, int n, bool twin) noexcept
     }
 }
 
-void SaturatorModule::coreBlock (int ch, double* os, int n) noexcept
+void SaturatorModule::coreBlock (int channel, double* buf, int n) noexcept
 {
     for (int i = 0, j = 0; i < n; ++i)
         for (int k = 0; k < factor; ++k, ++j)
-            os[j] = SaturatorModule::core (ch, os[j], i);
+            buf[j] = SaturatorModule::core (channel, buf[j], i);
 }
 
 } // namespace zygote::distort::dsp

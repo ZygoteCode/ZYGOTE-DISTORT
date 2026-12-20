@@ -220,6 +220,8 @@ public:
     {
         rate = fs;
         aE = onePoleCoefficient (0.200, fs);
+        aTrimAtt = onePoleCoefficient (0.010, fs);
+        aTrimRel = onePoleCoefficient (0.150, fs);
         setProfile (profile, true);
         reset();
     }
@@ -229,6 +231,8 @@ public:
         weight2.reset();
         ed = er = 0.0;
         reduction = 0.0;
+        trimTargetDb = 0.0;
+        trimLin = 1.0;
     }
     void setProfile (BudgetProfile p, bool force = false) noexcept
     {
@@ -251,7 +255,10 @@ public:
         ed = w * w + aE * (ed - w * w);
         er = r * r + aE * (er - r * r);
     }
-    /** Control update once per sub-block of n samples. */
+    /** Control update once per sub-block of n samples. The drive reduction is the primary, musical
+        action; when it cannot reach the budget (curves with curvature at the origin, cascaded
+        stages that share the drive, excitation that does not depend on the drive) the generated
+        components themselves are trimmed by the remaining excess, so the budget holds. */
     void update (int n, double budgetDb, bool act) noexcept
     {
         ratioDb = er > 1.0e-12 ? powerToDb (ed) - powerToDb (er) : -120.0;
@@ -259,6 +266,7 @@ public:
         if (! act)
         {
             reduction = std::max (0.0, reduction - 24.0 * dt);
+            trimTargetDb = 0.0;
             return;
         }
         const double excess = ratioDb - budgetDb;
@@ -267,13 +275,24 @@ public:
         else
             reduction -= 6.0 * dt;
         reduction = std::clamp (reduction, 0.0, 24.0);
+        trimTargetDb = std::max (-40.0, -std::max (0.0, excess));
     }
+    /** Per-sample gain of the generated components (10 ms attack, 150 ms release). */
+    double nextTrim() noexcept
+    {
+        const double target = dbToAmplitude (trimTargetDb);
+        const double a = target < trimLin ? aTrimAtt : aTrimRel;
+        trimLin = target + a * (trimLin - target);
+        return trimLin;
+    }
+    [[nodiscard]] double trimDb() const noexcept { return amplitudeToDb (trimLin); }
     double reduction = 0.0, ratioDb = -120.0;
 
 private:
     BudgetProfile profile = BudgetProfile::Flat;
     Svf weight, weight2;
     double rate = 48000.0, aE = 0.0, ed = 0.0, er = 0.0;
+    double trimTargetDb = 0.0, trimLin = 1.0, aTrimAtt = 0.0, aTrimRel = 0.0;
 };
 
 /** SCM: monitoring and optional control of the build-up of generated components per region

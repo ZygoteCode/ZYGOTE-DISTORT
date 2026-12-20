@@ -272,6 +272,12 @@ namespace
             B.b (p + "Exc", nm + "Exciter", grp, true, [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].useModule[2] = on (v); }, k);
             B.b (p + "Sat", nm + "Saturator", grp, true, [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].useModule[3] = on (v); }, k);
         }
+        // Host-visible names must be unique (automation lists show names, not IDs): module-specific
+        // parameters carry the module name ("Saturator Bias"); the editor shows the short form.
+        for (auto& spec : B.t)
+            for (const char* g : { "Distortion", "Driver", "Exciter", "Saturator" })
+                if (spec.group == g && spec.name.rfind (std::string (g) + " ", 0) != 0)
+                    spec.name = std::string (g) + " " + spec.name;
         return B.t;
     }
 } // namespace

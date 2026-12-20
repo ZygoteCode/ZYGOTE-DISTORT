@@ -1,5 +1,7 @@
 #include "DSP/Modules/ModuleBase.h"
 
+#include <cmath>
+
 namespace zygote::distort::dsp
 {
 namespace
@@ -53,6 +55,8 @@ void ModuleBase::reset()
     outGain.snap();
     wet.snap();
     drive.snap();
+    activityIn = activityOut = 0.0;
+    activityRatio = 1.0;
     resetModule();
 }
 
@@ -146,7 +150,8 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
         {
             dryScratch[(std::size_t) i] = dd.process (x[i]);
             scratch[(std::size_t) i] = x[i] * inLane[(std::size_t) i];
-            inPower += x[i] * x[i];
+            // Activity compares the output with the input aligned to it (delayed by the latency).
+            inPower += dryScratch[(std::size_t) i] * dryScratch[(std::size_t) i];
         }
         if (! channelActive[(std::size_t) c])
         {
@@ -168,7 +173,12 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
             outPower += x[i] * x[i];
         }
     }
-    activityRatio = inPower > 1.0e-12 ? outPower / inPower : 1.0;
+    // Smoothed over about 300 ms so that the meter shows the module's level change, not the
+    // fluctuation of single 32-sample segments.
+    const double a = std::exp (-(double) n / (0.3 * fs));
+    activityIn = a * activityIn + inPower;
+    activityOut = a * activityOut + outPower;
+    activityRatio = activityIn > 1.0e-12 ? activityOut / activityIn : 1.0;
 }
 
 void ModuleBase::passThrough (double* const* w, double* const* t, int numChannels, int n) noexcept

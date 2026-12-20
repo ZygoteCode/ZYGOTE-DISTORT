@@ -242,11 +242,11 @@ void DriverModule::post (int c, double* x, int n, bool twin) noexcept
     }
 }
 
-void DriverModule::coreBlock (int ch, double* os, int n) noexcept
+void DriverModule::coreBlock (int channel, double* buf, int n) noexcept
 {
     for (int i = 0, j = 0; i < n; ++i)
         for (int k = 0; k < factor; ++k, ++j)
-            os[j] = DriverModule::core (ch, os[j], i);
+            buf[j] = DriverModule::core (channel, buf[j], i);
 }
 
 } // namespace zygote::distort::dsp

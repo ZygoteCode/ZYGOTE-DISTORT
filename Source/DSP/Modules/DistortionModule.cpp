@@ -415,11 +415,11 @@ void DistortionModule::coreLinear (int c, double* x, int n) noexcept
     }
 }
 
-void DistortionModule::coreBlock (int ch, double* os, int n) noexcept
+void DistortionModule::coreBlock (int channel, double* buf, int n) noexcept
 {
     for (int i = 0, j = 0; i < n; ++i)
         for (int k = 0; k < factor; ++k, ++j)
-            os[j] = DistortionModule::core (ch, os[j], i);
+            buf[j] = DistortionModule::core (channel, buf[j], i);
 }
 
 } // namespace zygote::distort::dsp

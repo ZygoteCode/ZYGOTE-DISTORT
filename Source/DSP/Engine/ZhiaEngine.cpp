@@ -487,7 +487,7 @@ void ZhiaEngine::runBand (int bi, double* const* w, double* const* t, int C, int
 }
 
 //==================================================================================================
-void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int off, int n, int C) noexcept
+void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int off, int n, int C, const Tap* tap) noexcept
 {
     // Control-rate work happens on 32-sample boundaries of the global counter only (start of a
     // segment) or when a segment completes, never per host call: the output is then independent
@@ -578,6 +578,8 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             blockInSq += u[c][i] * u[c][i];
         }
         mono[i] = C == 2 ? 0.5 * (x[0][i] + x[1][i]) : x[0][i];
+        if (tap != nullptr && tap->input != nullptr)
+            tap->input[off + i] = (float) mono[i];
         for (int c = 0; c < C; ++c)
         {
             const double det = link * peakAbs + (1.0 - link) * std::abs (x[c][i]);
@@ -660,6 +662,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     for (int i = 0; i < n; ++i)
     {
         const double h = harmonicsSm.step();
+        const double trim = budget.nextTrim();
         for (int c = 0; c < C; ++c)
         {
             const double yy = postEqY[(std::size_t) c].process (y[c][i]);
@@ -670,9 +673,11 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             d = harmHighCut[(std::size_t) c].process (harmLowCut[(std::size_t) c].process (harmTilt[(std::size_t) c].process (d)));
             if (appliedLowPreserve >= 20.0)
                 d = lowPreserve[(std::size_t) c].process (d);
-            gen[c][i] = h * d;
+            // The budget measures the generated components before its own trim (drive control
+            // loop) and then trims them by the remaining excess.
+            budget.measure (h * d, rr);
+            gen[c][i] = h * d * trim;
             wet[c][i] = rr + gen[c][i];
-            budget.measure (gen[c][i], rr);
             blockGenSq += gen[c][i] * gen[c][i];
             blockRefSq += rr * rr;
         }
@@ -758,6 +763,13 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             blockLL += lr[0] * lr[0];
             blockRR += lr[1] * lr[1];
         }
+        if (tap != nullptr)
+        {
+            if (tap->output != nullptr)
+                tap->output[off + i] = (float) (C == 2 ? 0.5 * (lr[0] + lr[1]) : lr[0]);
+            if (tap->generated != nullptr)
+                tap->generated[off + i] = (float) (C == 2 ? 0.5 * (gen[0][i] + gen[1][i]) : gen[0][i]);
+        }
     }
     {
         const double* fp[kMaxChannels] = { fin[0], fin[1] };
@@ -776,7 +788,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     blockSamples += n;
 }
 
-void ZhiaEngine::process (float* const* io, int numChannels, int numSamples) noexcept
+void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, const Tap* tap) noexcept
 {
     const int C = std::clamp (std::min (numChannels, preparedChannels), 1, kMaxChannels);
     if (numSamples <= 0)
@@ -800,7 +812,7 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples) noe
         }
         const int toBoundary = kSubBlock - (int) (sampleCounter % (std::uint64_t) kSubBlock);
         const int n = std::min (toBoundary, numSamples - offset);
-        processSubBlock (io, io, offset, n, C);
+        processSubBlock (io, io, offset, n, C, tap);
         sampleCounter += (std::uint64_t) n;
         offset += n;
     }
@@ -820,7 +832,8 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples) noe
     meters.dcOut = (float) (blockDc / denom);
     meters.harmonicRatioDb = (float) (blockRefSq > 1.0e-12 ? powerToDb (blockGenSq) - powerToDb (blockRefSq) : -120.0);
     meters.budgetReductionDb = (float) budget.reduction;
-    meters.budgetRatioDb = (float) budget.ratioDb;
+    meters.budgetTrimDb = (float) budget.trimDb();
+    meters.budgetRatioDb = (float) (budget.ratioDb + budget.trimDb());
     for (int k = 0; k < ConflictManager::kRegions; ++k)
     {
         meters.conflictGainDb[k] = (float) conflict.gainDb[(std::size_t) k];

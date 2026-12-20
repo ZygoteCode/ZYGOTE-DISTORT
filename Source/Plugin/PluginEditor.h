@@ -1,0 +1,110 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "UI/Controls.h"
+#include "UI/Meters.h"
+#include "UI/PresetBar.h"
+#include "UI/Views.h"
+#include "UI/ZygoteLookAndFeel.h"
+
+#include <array>
+#include <memory>
+#include <vector>
+
+namespace zygote::distort
+{
+class ZygoteDistortProcessor;
+
+/** ZYGOTE DISTORT editor (same visual language as ZYGOTE COMP): header with presets, A/B,
+    undo/redo, auto gain and bypass; toolbar with the ZHIA mode, monitor, routing and antialiasing;
+    spectrum of input / output / generated components, measured harmonics of the current settings,
+    routing graph, ZHIA status and readouts; tabbed pages with every parameter. Meters are read
+    lock-free at 30 Hz. */
+class ZygoteDistortEditor final : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit ZygoteDistortEditor (ZygoteDistortProcessor&);
+    ~ZygoteDistortEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+    /** Pulls meters, taps and analysis results from the processor (called by the timer; public
+        so that the offline UI snapshot tool can drive it deterministically). */
+    void refreshFromProcessor();
+
+    enum class Page
+    {
+        Distortion = 0,
+        Driver,
+        Exciter,
+        Saturator,
+        Zhia,
+        Bands,
+        Eq,
+        Output,
+        Count
+    };
+    void showPage (Page page);
+    /** Shows one sub-page: EQ 0 pre / 1 post / 2 harmonic; Bands 0..7 (public for the snapshot tool). */
+    void showSubPage (int index);
+
+private:
+    void timerCallback() override { refreshFromProcessor(); }
+    void updatePageVisibility();
+    void moveSelected (int direction);
+    void toggleSelectedLane();
+    void requestAnalysisIfChanged();
+    float rawValue (const char* id) const;
+
+    ZygoteDistortProcessor& processor;
+    ui::ZygoteLookAndFeel lookAndFeel;
+    juce::TooltipWindow tooltips { this, 600 };
+
+    // Header.
+    ui::PresetBar presetBar;
+    juce::TextButton abA { "A" }, abB { "B" }, abCopy { "COPY" }, undoButton { "UNDO" }, redoButton { "REDO" };
+    ui::Toggle bypass, autoGain;
+
+    // Toolbar.
+    ui::InlineChoice intelligence, monitor, topology, osQuality, stereoMode;
+    ui::Toggle adaa;
+
+    // Displays.
+    ui::LevelMeter inputMeter { "IN", ui::LevelMeter::Kind::Level };
+    ui::LevelMeter outputMeter { "OUT", ui::LevelMeter::Kind::Level };
+    ui::Knob inputGain, outputGain;
+    ui::SpectrumView spectrum;
+    ui::HarmonicPanel harmonicPanel;
+    ui::RoutingGraph routingGraph;
+    juce::TextButton moveLeft { "<" }, moveRight { ">" }, laneButton { "LANE A/B" };
+    ui::ZhiaStatusView zhiaStatus;
+    ui::ReadoutStrip readouts;
+
+    // Main row.
+    ui::Knob globalDrive, harmonics, driveComp, lowPreserve, mix;
+
+    // Pages.
+    std::array<juce::TextButton, (int) Page::Count> tabs;
+    std::array<std::unique_ptr<ui::ParamPage>, 4> modulePages;
+    std::unique_ptr<ui::ParamPage> zhiaPage, outputPage, bandsCommon;
+    std::array<std::unique_ptr<ui::ParamPage>, 3> eqPages;
+    std::array<std::unique_ptr<ui::ParamPage>, 8> bandPages;
+    std::vector<std::unique_ptr<juce::TextButton>> subButtons; // EQ (3) then bands (8)
+    Page page = Page::Saturator;
+    int eqSub = 0, bandSub = 0;
+    int selectedModule = 3;
+
+    std::vector<float> specIn, specOut, specGen;
+    std::vector<float> lastAnalysedValues;
+    std::uint32_t lastAnalysedRouting = 0;
+    int analysisTicks = 0;
+    juce::Rectangle<int> headerArea;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZygoteDistortEditor)
+};
+
+} // namespace zygote::distort
