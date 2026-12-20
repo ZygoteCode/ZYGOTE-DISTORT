@@ -48,6 +48,7 @@ void PresetBar::snapshotValues()
     loadedValues.clear();
     for (auto* p : state.processor.getParameters())
         loadedValues.push_back (p->getValue());
+    loadedRouting = manager.routingSignature();
 }
 
 bool PresetBar::valuesChanged() const
@@ -63,7 +64,8 @@ bool PresetBar::valuesChanged() const
         if (std::abs (params[i]->getValue() - loadedValues[(size_t) i]) > 1.0e-4f)
             return true;
     }
-    return false;
+    // The routing (module order and lanes) is restored by presets too, so changing it modifies the preset.
+    return manager.routingSignature() != loadedRouting;
 }
 
 void PresetBar::update()

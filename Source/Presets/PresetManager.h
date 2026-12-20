@@ -45,6 +45,16 @@ public:
     /** Rescans the user folder (factory presets are read once from the binary). */
     void refresh();
 
+    /** Current routing as text ("order|lanes"), part of what a preset restores: the preset bar
+        uses it to show a routing change as a modification. */
+    [[nodiscard]] juce::String routingSignature() const
+    {
+        if (! captureRouting)
+            return {};
+        const auto r = captureRouting();
+        return r.first + "|" + r.second;
+    }
+
     [[nodiscard]] const std::vector<PresetInfo>& getPresets() const noexcept { return presets; }
     [[nodiscard]] int getCurrentIndex() const;
     [[nodiscard]] juce::String getCurrentName() const;

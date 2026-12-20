@@ -34,6 +34,7 @@ SpectrumView::SpectrumView()
     for (int i = 0; i < kFftSize; ++i)
         window[(std::size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) (kFftSize - 1));
     work.assign ((std::size_t) (2 * kFftSize), 0.0f);
+    power.assign ((std::size_t) (kFftSize / 2 + 1), 0.0f);
     inDb.assign ((std::size_t) (kFftSize / 2 + 1), kSpecMinDb);
     outDb = inDb;
     genDb = inDb;
@@ -42,24 +43,34 @@ SpectrumView::SpectrumView()
     setInterceptsMouseClicks (false, false);
 }
 
-void SpectrumView::analyse (const float* x, std::vector<float>& display)
+void SpectrumView::analyse (const std::array<const float*, 2>& x, std::vector<float>& display)
 {
-    std::fill (work.begin(), work.end(), 0.0f);
-    for (int i = 0; i < kFftSize; ++i)
-        work[(std::size_t) i] = x[i] * window[(std::size_t) i];
-    fft.performFrequencyOnlyForwardTransform (work.data(), true);
-    // Hann window coherent gain 0.5: a full-scale sine reads 0 dBFS.
+    // Mean power of the two channels (Hann window, coherent gain 0.5: a full-scale sine reads 0 dBFS).
     const float norm = 4.0f / (float) kFftSize;
+    std::fill (power.begin(), power.end(), 0.0f);
+    for (int c = 0; c < 2; ++c)
+    {
+        std::fill (work.begin(), work.end(), 0.0f);
+        for (int i = 0; i < kFftSize; ++i)
+            work[(std::size_t) i] = x[(std::size_t) c][i] * window[(std::size_t) i];
+        fft.performFrequencyOnlyForwardTransform (work.data(), true);
+        for (int b = 0; b <= kFftSize / 2; ++b)
+        {
+            const float a = work[(std::size_t) b] * norm;
+            power[(std::size_t) b] += 0.5f * a * a;
+        }
+    }
     for (int b = 0; b <= kFftSize / 2; ++b)
     {
-        const float db = 20.0f * std::log10 (std::max (work[(std::size_t) b] * norm, 1.0e-7f));
+        const float db = 10.0f * std::log10 (std::max (power[(std::size_t) b], 1.0e-14f));
         float& d = display[(std::size_t) b];
         d = db > d ? db : d - 1.5f; // fast rise, ~45 dB/s fall at 30 Hz refresh
         d = juce::jlimit (kSpecMinDb - 10.0f, kSpecMaxDb + 6.0f, d);
     }
 }
 
-void SpectrumView::push (const float* in, const float* out, const float* gen, double sampleRate)
+void SpectrumView::push (const std::array<const float*, 2>& in, const std::array<const float*, 2>& out,
+                         const std::array<const float*, 2>& gen, double sampleRate)
 {
     rate = sampleRate > 0.0 ? sampleRate : 48000.0;
     analyse (in, inDb);
@@ -169,6 +180,12 @@ void SpectrumView::paint (juce::Graphics& g)
 }
 
 //==================================================================================================
+HarmonicPanel::HarmonicPanel()
+{
+    setTitle ("Harmonics of these settings");
+    setDescription ("Measured harmonics, THD, intermodulation and aliasing of the current settings");
+}
+
 void HarmonicPanel::setResult (const HarmonicResult& r)
 {
     if (r.version != result.version || r.valid != result.valid)
@@ -178,14 +195,49 @@ void HarmonicPanel::setResult (const HarmonicResult& r)
     }
 }
 
+void HarmonicPanel::setShowWithoutZhia (bool without)
+{
+    if (without != showWithout)
+    {
+        showWithout = without;
+        repaint();
+    }
+}
+
+void HarmonicPanel::mouseUp (const juce::MouseEvent& e)
+{
+    if (toggleWith.contains (e.position))
+        setShowWithoutZhia (false);
+    else if (toggleWithout.contains (e.position))
+        setShowWithoutZhia (true);
+}
+
 void HarmonicPanel::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
     drawPanel (g, bounds, 6.0f);
     auto r = bounds.reduced (10.0f, 8.0f);
+    auto title = r.removeFromTop (16.0f);
+    // View selector: settings as they are / without ZHIA's automatic and dynamic actions.
+    {
+        g.setFont (font (10.0f, true));
+        auto t = title;
+        toggleWithout = t.removeFromRight (62.0f);
+        t.removeFromRight (4.0f);
+        toggleWith = t.removeFromRight (52.0f);
+        auto drawToggle = [&] (juce::Rectangle<float> b, const juce::String& text, bool on) {
+            g.setColour (on ? c::zhia.withAlpha (0.55f) : c::panelRaised);
+            g.fillRoundedRectangle (b, 3.0f);
+            g.setColour (on ? c::textPrimary : c::textMuted);
+            g.drawText (text, b, juce::Justification::centred);
+        };
+        drawToggle (toggleWith, "ZHIA", ! showWithout);
+        drawToggle (toggleWithout, "NO ZHIA", showWithout);
+        title.removeFromRight (122.0f);
+    }
     g.setColour (c::textSecondary);
     g.setFont (font (12.0f, true));
-    g.drawText ("HARMONICS OF THESE SETTINGS", r.removeFromTop (16.0f), juce::Justification::centredLeft);
+    g.drawText ("HARMONICS OF THESE SETTINGS", title, juce::Justification::centredLeft);
     if (! result.valid)
     {
         g.setColour (c::textMuted);
@@ -193,20 +245,28 @@ void HarmonicPanel::paint (juce::Graphics& g)
         g.drawText ("Measuring...", r, juce::Justification::centred);
         return;
     }
+    const auto& m = showWithout ? result.withoutZhia : result.withZhia;
+    const auto& other = showWithout ? result.withZhia : result.withoutZhia;
     auto text = r.removeFromBottom (78.0f);
     auto bars = r.reduced (0.0f, 4.0f);
     const float w = bars.getWidth() / 9.0f;
     auto dbToY = [bars] (float db) { return juce::jmap (juce::jlimit (-100.0f, 0.0f, db), -100.0f, 0.0f, bars.getBottom() - 12.0f, bars.getY()); };
     g.setFont (font (10.0f));
-    for (int m = 2; m <= 10; ++m)
+    for (int k = 2; k <= 10; ++k)
     {
-        const float db = result.harmonicDb[(std::size_t) m];
-        auto col = juce::Rectangle<float> (bars.getX() + (float) (m - 2) * w, bars.getY(), w, bars.getHeight());
+        const float db = m.harmonicDb[(std::size_t) k];
+        auto col = juce::Rectangle<float> (bars.getX() + (float) (k - 2) * w, bars.getY(), w, bars.getHeight());
         const auto bar = col.reduced (w * 0.18f, 0.0f).withTop (dbToY (db)).withBottom (bars.getBottom() - 12.0f);
-        g.setColour ((m % 2 == 0 ? c::saturator : c::distortion).withAlpha (db > -100.0f ? 0.85f : 0.2f));
+        g.setColour ((k % 2 == 0 ? c::saturator : c::distortion).withAlpha (db > -100.0f ? 0.85f : 0.2f));
         g.fillRect (bar);
+        if (result.zhiaMatters)
+        {
+            // The other variant as a thin marker, so the effect of ZHIA is visible at a glance.
+            g.setColour (c::textPrimary.withAlpha (0.7f));
+            g.fillRect (col.reduced (w * 0.12f, 0.0f).withY (dbToY (other.harmonicDb[(std::size_t) k]) - 1.0f).withHeight (2.0f));
+        }
         g.setColour (c::textMuted);
-        g.drawText ("H" + juce::String (m), col.removeFromBottom (12.0f), juce::Justification::centred);
+        g.drawText ("H" + juce::String (k), col.removeFromBottom (12.0f), juce::Justification::centred);
     }
     g.setColour (c::panelEdge);
     for (float db : { -20.0f, -40.0f, -60.0f, -80.0f })
@@ -216,10 +276,13 @@ void HarmonicPanel::paint (juce::Graphics& g)
     g.setColour (c::textPrimary);
     const double fs = result.sampleRate > 0.0 ? result.sampleRate : 48000.0;
     juce::StringArray lines;
-    lines.add ("Tone " + juce::String (result.toneHz / 1000.0f, 2) + " kHz at -12 dBFS -> " + fmtDb (result.fundamentalDb) + " dBFS");
-    lines.add ("THD " + fmtDb (result.thdDb) + " dB    Inharmonic " + fmtDb (result.inharmonicDb) + " dB");
-    lines.add ("IMD (60 Hz + 7 kHz) " + fmtDb (result.imdDb) + " dB");
-    lines.add ("Alias + noise (5 kHz tone) " + fmtDb (result.aliasDb) + " dB");
+    lines.add ("Tone " + juce::String (m.toneHz / 1000.0f, 2) + " kHz at -12 dBFS -> " + fmtDb (m.fundamentalDb) + " dBFS");
+    juce::String thd = "THD " + fmtDb (m.thdDb) + " dB";
+    if (result.zhiaMatters)
+        thd << " (" << (showWithout ? "with ZHIA " : "no ZHIA ") << fmtDb (other.thdDb) << ")";
+    lines.add (thd + "   Inharm. " + fmtDb (m.inharmonicDb) + " dB");
+    lines.add ("IMD (60 Hz + 7 kHz) " + fmtDb (m.imdDb) + " dB");
+    lines.add ("Alias + noise (5 kHz tone) " + fmtDb (m.aliasDb) + " dB");
     lines.add ("Latency " + juce::String (result.latency) + " samples (" + juce::String (1000.0 * result.latency / fs, 2) + " ms)");
     for (int i = 0; i < lines.size(); ++i)
         g.drawText (lines[i], text.removeFromTop (15.0f), juce::Justification::centredLeft);
@@ -405,12 +468,14 @@ void ZhiaStatusView::paint (juce::Graphics& g)
     static const char* modeNames[] = { "Manual: no automatic change", "Assisted: measuring and reporting only",
                                        "Adaptive", "Conservative (tighter limits)", "Creative (wider limits)" };
     lines.add (juce::String ("Mode: ") + modeNames[juce::jlimit (0, 4, (int) state.mode)]);
-    lines.add ("Generated: " + fmtDb (state.harmonicRatioDb) + " dB vs linear reference");
+    lines.add ("Generated: " + fmtDb (state.harmonicRatioDb) + " dB vs linear reference (200 ms)");
     if (state.budgetOn)
     {
         if (acts && (state.budgetReductionDb > 0.05f || state.budgetTrimDb < -0.05f))
         {
-            juce::String line = "Budget " + juce::String (state.budgetDb, 1) + " dB: drive -" + juce::String (state.budgetReductionDb, 1) + " dB";
+            static const char* const profiles[] = { "flat", "presence", "harshness", "low end", "air" };
+            juce::String line = "Budget " + juce::String (state.budgetDb, 1) + " dB (" + profiles[juce::jlimit (0, 4, (int) state.budgetProfile)]
+                                + " " + fmtDb (state.budgetRatioDb) + "): drive -" + juce::String (state.budgetReductionDb, 1) + " dB";
             if (state.budgetTrimDb < -0.05f)
                 line << ", trim " << juce::String (state.budgetTrimDb, 1) << " dB";
             lines.add (line);
@@ -437,7 +502,7 @@ void ZhiaStatusView::paint (juce::Graphics& g)
         lines.add (juce::String ("Transient integrity: ") + tn[juce::jlimit (0, 5, (int) state.transient)]);
     }
     if (state.exciterOn)
-        lines.add ("Exciter excitation: " + juce::String (juce::roundToInt (100.0f * state.exciterAdaptive)) + " % (adaptive x budget)");
+        lines.add ("Exciter adaptive excitation: " + juce::String (juce::roundToInt (100.0f * state.exciterAdaptive)) + " %");
     g.setColour (c::textPrimary);
     g.setFont (font (11.5f));
     for (const auto& l : lines)

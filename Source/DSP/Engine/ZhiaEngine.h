@@ -25,7 +25,8 @@ struct EngineMeters
     float crestInDb = 0.0f, crestOutDb = 0.0f;
     float correlation = 1.0f;
     float dcOut = 0.0f;
-    float harmonicRatioDb = -120.0f;   // generated components / linear reference (capped at +60 dB)
+    float harmonicRatioDb = -120.0f;   // generated components / linear reference, last call (capped at +60 dB)
+    float generatedDb = -120.0f;       // the same averaged over 200 ms (as the budget), for display
     double generatedEnergy = 0.0, referenceEnergy = 0.0; // sums over channels and samples of the last process() call
     float budgetReductionDb = 0.0f, budgetTrimDb = 0.0f, budgetRatioDb = -120.0f; // drive reduction, trim of d, weighted ratio after trim
     float conflictGainDb[4] {}, conflictExcessDb[4] {};
@@ -57,14 +58,12 @@ class ZhiaEngine
 public:
     static constexpr int kMaxBands = MultibandSplitter::kMaxBands;
 
-    /** Optional mono analysis taps written by process() (for the spectrum display): input after
-        the input gain, final output, and the generated components. Each must hold numSamples. */
+    /** Optional stereo analysis taps written by process() (for the spectrum display): input after
+        the input gain, final output, and the generated components ([0] left, [1] right; with one
+        channel both get the same signal). Each non-null pointer must hold numSamples. */
     struct Tap
     {
-        float* input = nullptr;
-        float* output = nullptr;
-        float* generated = nullptr;
-        float* reference = nullptr; // linear reference r (before mix and output gain); optional
+        std::array<float*, 2> input {}, output {}, generated {};
     };
 
     ZhiaEngine();

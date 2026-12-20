@@ -161,10 +161,10 @@ void ExciterModule::beginBlock (double* const* io, int numChannels, int n, const
             const double self = smoothstep (genDb - inDb, selfTargetDb, selfTargetDb + 6.0);
             double gain = 1.0 - sens * (sibWeight * sib + (m == ExciterMode::Transient ? 0.0 : 0.3) * flux + 0.2 * loud) - 0.8 * self;
             gain = std::clamp (gain, 0.05, 1.0);
+            gainSum += gain; // the meter shows the adaptive part only (the budget is shown apart)
             gain *= (1.0 - ts) + ts * 2.0 * ctl.transient[(std::size_t) c][(std::size_t) i];
             gain *= std::clamp (ctl.excitation, 0.0, 2.0);
             s.gain[(std::size_t) i] = gain;
-            gainSum += gain;
         }
     }
     lastAdaptive = gainSum / (double) std::max (1, n * kMaxChannels);

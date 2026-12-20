@@ -59,12 +59,16 @@ ZygoteDistortProcessor::ZygoteDistortProcessor()
     engineParams.lane = kDefaultLanes;
     reader.read (engineParams);
     engine->setParameters (engineParams);
+    // Routing lives in the state tree: undo/redo and state restores reach the audio thread
+    // through this listener.
+    state.state.addListener (this);
     startTimerHz (10);
 }
 
 ZygoteDistortProcessor::~ZygoteDistortProcessor()
 {
     stopTimer();
+    state.state.removeListener (this);
     analyzer.reset(); // stops its thread before the processor goes away
 }
 
@@ -90,9 +94,8 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
 {
     currentRate.store (sampleRate, std::memory_order_relaxed);
     const int block = juce::jmax (32, maximumExpectedSamplesPerBlock);
-    tapIn.assign ((std::size_t) block, 0.0f);
-    tapOut.assign ((std::size_t) block, 0.0f);
-    tapGen.assign ((std::size_t) block, 0.0f);
+    for (auto& t : tapBuf)
+        t.assign ((std::size_t) block, 0.0f);
     engineParams.order = decodeOrderCode (orderCode.load());
     engineParams.lane = decodeLaneCode (laneCode.load());
     reader.read (engineParams);
@@ -119,14 +122,20 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool f
     const int channels = juce::jlimit (1, 2, numIn);
     meters.numChannels.store (channels, std::memory_order_relaxed);
     float* const* io = buffer.getArrayOfWritePointers();
-    const int cap = (int) tapIn.size();
+    const int cap = (int) tapBuf[0].size();
+    dsp::ZhiaEngine::Tap tap;
+    tap.input = { tapBuf[0].data(), tapBuf[1].data() };
+    tap.output = { tapBuf[2].data(), tapBuf[3].data() };
+    tap.generated = { tapBuf[4].data(), tapBuf[5].data() };
+    std::array<const float*, TapRing::kStreams> src {};
+    for (int s = 0; s < TapRing::kStreams; ++s)
+        src[(std::size_t) s] = tapBuf[(std::size_t) s].data();
     for (int off = 0; off < numSamples; off += cap)
     {
         const int n = juce::jmin (cap, numSamples - off);
         float* ptr[2] = { io[0] + off, channels > 1 ? io[1] + off : nullptr };
-        dsp::ZhiaEngine::Tap tap { tapIn.data(), tapOut.data(), tapGen.data() };
         engine->process (ptr, channels, n, &tap);
-        taps.push (tapIn.data(), tapOut.data(), tapGen.data(), n);
+        taps.push (src, n);
         publishMeters();
     }
 }
@@ -163,6 +172,7 @@ void ZygoteDistortProcessor::publishMeters() noexcept
     meters.correlation.store (m.correlation, relaxed);
     meters.dcOut.store (m.dcOut, relaxed);
     meters.harmonicRatioDb.store (m.harmonicRatioDb, relaxed);
+    meters.generatedDb.store (m.generatedDb, relaxed);
     meters.budgetReductionDb.store (m.budgetReductionDb, relaxed);
     meters.budgetTrimDb.store (m.budgetTrimDb, relaxed);
     meters.budgetRatioDb.store (m.budgetRatioDb, relaxed);
@@ -184,12 +194,25 @@ void ZygoteDistortProcessor::publishMeters() noexcept
 
 //==================================================================================================
 void ZygoteDistortProcessor::setRouting (const std::array<dsp::ModuleId, dsp::kNumModules>& order,
-                                         const std::array<int, dsp::kNumModules>& lanes)
+                                         const std::array<int, dsp::kNumModules>& lanes, bool undoable)
 {
     orderCode.store (encodeOrderCode (order), std::memory_order_relaxed);
     laneCode.store (encodeLaneCode (lanes), std::memory_order_relaxed);
-    state.state.setProperty ("order", juce::String (dsp::encodeOrder (order)), nullptr);
-    state.state.setProperty ("lanes", juce::String (dsp::encodeLanes (lanes)), nullptr);
+    auto* um = undoable ? &undoManager : nullptr;
+    state.state.setProperty ("order", juce::String (dsp::encodeOrder (order)), um);
+    state.state.setProperty ("lanes", juce::String (dsp::encodeLanes (lanes)), um);
+}
+
+void ZygoteDistortProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
+{
+    // Undo/redo of a routing change sets the properties directly: follow them.
+    if (tree == state.state && (property == juce::Identifier ("order") || property == juce::Identifier ("lanes")))
+        routingFromState();
+}
+
+void ZygoteDistortProcessor::valueTreeRedirected (juce::ValueTree&)
+{
+    routingFromState(); // replaceState() (session restore)
 }
 
 std::array<dsp::ModuleId, dsp::kNumModules> ZygoteDistortProcessor::getOrder() const noexcept
@@ -208,7 +231,9 @@ void ZygoteDistortProcessor::routingFromState()
     auto lanes = kDefaultLanes;
     dsp::decodeOrder (state.state.getProperty ("order").toString().toStdString(), order);
     dsp::decodeLanes (state.state.getProperty ("lanes").toString().toStdString(), lanes);
-    setRouting (order, lanes);
+    // Atomics only: the properties are already what the tree says.
+    orderCode.store (encodeOrderCode (order), std::memory_order_relaxed);
+    laneCode.store (encodeLaneCode (lanes), std::memory_order_relaxed);
 }
 
 dsp::EngineParams ZygoteDistortProcessor::snapshotParameters() const
@@ -247,28 +272,59 @@ juce::AudioProcessorParameter* ZygoteDistortProcessor::getBypassParameter() cons
 }
 
 //==================================================================================================
-void ZygoteDistortProcessor::selectAB (int slot)
-{
-    slot = juce::jlimit (0, 1, slot);
-    if (slot == abActive)
-        return;
-    abSlots[(std::size_t) abActive] = state.copyState();
-    abSlots[(std::size_t) abActive].setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
-    abSlots[(std::size_t) abActive].setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
-    abActive = slot;
-    if (abSlots[(std::size_t) slot].isValid())
-    {
-        state.replaceState (abSlots[(std::size_t) slot].createCopy());
-        routingFromState();
-    }
-}
-
-void ZygoteDistortProcessor::copyABToOther()
+juce::ValueTree ZygoteDistortProcessor::captureSnapshot()
 {
     auto copy = state.copyState();
     copy.setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
     copy.setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
-    abSlots[(std::size_t) (1 - abActive)] = copy;
+    return copy;
+}
+
+void ZygoteDistortProcessor::applySnapshot (const juce::ValueTree& snapshot)
+{
+    // Parameter by parameter (not replaceState, which would clear the undo history): the switch
+    // becomes one undo step. Bypass and monitor are part of the comparison too.
+    for (auto* p : getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        if (ranged == nullptr)
+            continue;
+        const auto child = snapshot.getChildWithProperty ("id", ranged->getParameterID());
+        if (! child.isValid() || ! child.hasProperty ("value"))
+            continue;
+        const float normalised = ranged->convertTo0to1 ((float) child.getProperty ("value"));
+        if (std::abs (normalised - ranged->getValue()) < 1.0e-7f)
+            continue;
+        ranged->beginChangeGesture();
+        ranged->setValueNotifyingHost (normalised);
+        ranged->endChangeGesture();
+    }
+    auto order = getOrder();
+    auto lanes = getLanes();
+    dsp::decodeOrder (snapshot.getProperty ("order").toString().toStdString(), order);
+    dsp::decodeLanes (snapshot.getProperty ("lanes").toString().toStdString(), lanes);
+    setRouting (order, lanes, true);
+}
+
+void ZygoteDistortProcessor::selectAB (int slot)
+{
+    slot = juce::jlimit (0, kNumSlots - 1, slot);
+    if (slot == abActive)
+        return;
+    abSlots[(std::size_t) abActive] = captureSnapshot();
+    abActive = slot;
+    undoManager.beginNewTransaction ("Compare slot " + juce::String::charToString ((juce::juce_wchar) ('A' + slot)));
+    if (abSlots[(std::size_t) slot].isValid())
+        applySnapshot (abSlots[(std::size_t) slot]);
+    else
+        abSlots[(std::size_t) slot] = captureSnapshot(); // an empty slot starts from the current settings
+}
+
+void ZygoteDistortProcessor::copyABTo (int slot)
+{
+    slot = juce::jlimit (0, kNumSlots - 1, slot);
+    if (slot != abActive)
+        abSlots[(std::size_t) slot] = captureSnapshot();
 }
 
 presets::PresetManager& ZygoteDistortProcessor::getPresetManager()

@@ -33,6 +33,7 @@ private:
 
     juce::TextButton prevButton { "<" }, nextButton { ">" }, nameButton, favButton, saveButton { "SAVE" }, moreButton { "..." };
     std::vector<float> loadedValues;
+    juce::String loadedRouting;
     juce::String shownName;
     bool modified = false;
 };

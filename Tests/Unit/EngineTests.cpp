@@ -331,6 +331,68 @@ TEST_CASE ("The output ceiling is never exceeded", "[engine]")
     REQUIRE (peak <= std::pow (10.0, -1.0 / 20.0) + 1.0e-6);
 }
 
+TEST_CASE ("Budget weighting is per channel and the generated meter matches it", "[engine][zhia]")
+{
+    // Identical channels must measure exactly like one channel: before the fix the single
+    // weighting filter received L and R alternately.
+    EngineParams p;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.zhia.budgetProfile = BudgetProfile::Presence;
+    const auto x = sineSignal (48000, 101, 16384, 0.3);
+    auto stereo = makeEngine (p);
+    render (*stereo, x, 512);
+    auto mono = std::make_unique<ZhiaEngine>();
+    mono->setParameters (p);
+    mono->prepare (kFs, 512, 1);
+    auto xm = x[0];
+    for (std::size_t off = 0; off < xm.size(); off += 512)
+    {
+        float* ptr[1] = { xm.data() + off };
+        mono->process (ptr, 1, (int) std::min<std::size_t> (512, xm.size() - off));
+    }
+    WARN ("weighted ratio stereo " << stereo->getMeters().budgetRatioDb << " dB, mono " << mono->getMeters().budgetRatioDb << " dB");
+    REQUIRE (std::abs (stereo->getMeters().budgetRatioDb - mono->getMeters().budgetRatioDb) < 0.05f);
+    // With the flat weighting (and no trim) the displayed generated value equals the budget ratio.
+    p.zhia.budgetProfile = BudgetProfile::Flat;
+    auto flat = makeEngine (p);
+    render (*flat, x, 512);
+    REQUIRE (std::abs (flat->getMeters().generatedDb - flat->getMeters().budgetRatioDb) < 0.05f);
+}
+
+TEST_CASE ("Side-only generated components reach the stereo taps", "[engine]")
+{
+    EngineParams p;
+    p.stereo = StereoMode::MidSide;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.saturator.common.target = ChannelTarget::Second; // side only
+    auto e = makeEngine (p);
+    // Wide material: L and R differ, so the side signal is driven.
+    auto x = sineSignal (48000, 101, 16384, 0.3);
+    for (std::size_t i = 0; i < x[1].size(); ++i)
+        x[1][i] = -0.5f * x[1][i];
+    std::vector<float> gl (512), gr (512);
+    double side = 0.0, mid = 0.0;
+    for (std::size_t off = 0; off < x[0].size(); off += 512)
+    {
+        const int n = (int) std::min<std::size_t> (512, x[0].size() - off);
+        float* ptr[2] = { x[0].data() + off, x[1].data() + off };
+        ZhiaEngine::Tap tap;
+        tap.generated = { gl.data(), gr.data() };
+        e->process (ptr, 2, n, &tap);
+        if (off > 24000)
+            for (int i = 0; i < n; ++i)
+            {
+                side += 0.25 * (gl[(std::size_t) i] - gr[(std::size_t) i]) * (gl[(std::size_t) i] - gr[(std::size_t) i]);
+                mid += 0.25 * (gl[(std::size_t) i] + gr[(std::size_t) i]) * (gl[(std::size_t) i] + gr[(std::size_t) i]);
+            }
+    }
+    WARN ("generated side energy " << 10.0 * std::log10 (side + 1e-30) << " dB, mid " << 10.0 * std::log10 (mid + 1e-30) << " dB");
+    REQUIRE (side > 1.0e-3);
+    REQUIRE (mid < side * 1.0e-6); // the processing touched the side only
+}
+
 TEST_CASE ("Auto gain matches the output loudness to the input (BS.1770)", "[engine][loudness]")
 {
     EngineParams p;

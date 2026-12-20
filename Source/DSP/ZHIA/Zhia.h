@@ -227,9 +227,11 @@ public:
     }
     void reset() noexcept
     {
-        weight.reset();
-        weight2.reset();
-        ed = er = 0.0;
+        for (auto& w : weight)
+            w.reset();
+        for (auto& w : weight2)
+            w.reset();
+        ed = er = genFlat = refFlat = 0.0;
         reduction = 0.0;
         trimTargetDb = 0.0;
         trimLin = 1.0;
@@ -239,21 +241,54 @@ public:
         if (p == profile && ! force)
             return;
         profile = p;
-        switch (p)
+        for (int c = 0; c < 2; ++c)
         {
-            case BudgetProfile::Presence:  weight.setup (FilterType::Bell, 2500.0, 0.7, 6.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-            case BudgetProfile::Harshness: weight.setup (FilterType::HighShelf, 3000.0, 0.7, 6.0, rate); weight2.setup (FilterType::Bell, 6000.0, 1.0, 4.0, rate); break;
-            case BudgetProfile::LowEnd:    weight.setup (FilterType::LowShelf, 200.0, 0.7, 9.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-            case BudgetProfile::Air:       weight.setup (FilterType::HighShelf, 9000.0, 0.7, 9.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-            default:                       weight.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+            auto& w1 = weight[(std::size_t) c];
+            auto& w2 = weight2[(std::size_t) c];
+            switch (p)
+            {
+                case BudgetProfile::Presence:  w1.setup (FilterType::Bell, 2500.0, 0.7, 6.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+                case BudgetProfile::Harshness: w1.setup (FilterType::HighShelf, 3000.0, 0.7, 6.0, rate); w2.setup (FilterType::Bell, 6000.0, 1.0, 4.0, rate); break;
+                case BudgetProfile::LowEnd:    w1.setup (FilterType::LowShelf, 200.0, 0.7, 9.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+                case BudgetProfile::Air:       w1.setup (FilterType::HighShelf, 9000.0, 0.7, 9.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+                default:                       w1.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+            }
         }
     }
-    /** Measures one sample of the (channel-summed) generated and reference signals. */
-    void measure (double d, double r) noexcept
+    /** One sample of every channel: generated components before the budget's own trim (d) and
+        linear reference (r). Each channel has its own weighting filters; the power averages
+        (200 ms) are updated once per sample with the channel sum. */
+    void measure (const double* d, const double* r, int numChannels) noexcept
     {
-        const double w = weight2.process (weight.process (d));
-        ed = w * w + aE * (ed - w * w);
-        er = r * r + aE * (er - r * r);
+        double wd = 0.0, rr = 0.0;
+        for (int c = 0; c < numChannels; ++c)
+        {
+            const double w = weight2[(std::size_t) c].process (weight[(std::size_t) c].process (d[c]));
+            wd += w * w;
+            rr += r[c] * r[c];
+        }
+        ed = wd + aE * (ed - wd);
+        er = rr + aE * (er - rr);
+    }
+    /** Final generated components (after every ZHIA action) for the unweighted meter: same 200 ms
+        averaging as the budget, so with the Flat profile both read the same value. */
+    void observe (const double* gen, const double* r, int numChannels) noexcept
+    {
+        double gg = 0.0, rr = 0.0;
+        for (int c = 0; c < numChannels; ++c)
+        {
+            gg += gen[c] * gen[c];
+            rr += r[c] * r[c];
+        }
+        genFlat = gg + aE * (genFlat - gg);
+        refFlat = rr + aE * (refFlat - rr);
+    }
+    /** Unweighted generated / reference ratio (dB); +60 dB cap when the reference vanishes. */
+    [[nodiscard]] double generatedDb() const noexcept
+    {
+        if (genFlat <= 1.0e-15)
+            return -120.0;
+        return std::min (60.0, powerToDb (genFlat) - powerToDb (std::max (refFlat, genFlat * 1.0e-6)));
     }
     /** Control update once per sub-block of n samples. The drive reduction is the primary, musical
         action; when it cannot reach the budget (curves with curvature at the origin, cascaded
@@ -290,8 +325,8 @@ public:
 
 private:
     BudgetProfile profile = BudgetProfile::Flat;
-    Svf weight, weight2;
-    double rate = 48000.0, aE = 0.0, ed = 0.0, er = 0.0;
+    std::array<Svf, 2> weight {}, weight2 {};
+    double rate = 48000.0, aE = 0.0, ed = 0.0, er = 0.0, genFlat = 0.0, refFlat = 0.0;
     double trimTargetDb = 0.0, trimLin = 1.0, aTrimAtt = 0.0, aTrimRel = 0.0;
 };
 

@@ -19,34 +19,44 @@ class SpectrumView final : public juce::Component
 {
 public:
     SpectrumView();
-    /** in, out, gen: the latest kFftSize samples of each tap. */
-    void push (const float* in, const float* out, const float* gen, double sampleRate);
+    /** Left/right of input, output and generated components: the latest kFftSize samples of each
+        tap. Each curve is the mean power of the two channels, so components that exist only in
+        the side signal (L = -R) are shown too. */
+    void push (const std::array<const float*, 2>& in, const std::array<const float*, 2>& out,
+               const std::array<const float*, 2>& gen, double sampleRate);
     void paint (juce::Graphics&) override;
 
     static constexpr int kFftOrder = 12;
     static constexpr int kFftSize = 1 << kFftOrder;
 
 private:
-    void analyse (const float* x, std::vector<float>& displayDb);
+    void analyse (const std::array<const float*, 2>& x, std::vector<float>& displayDb);
     float freqToX (float hz, juce::Rectangle<float> r) const;
 
     juce::dsp::FFT fft { kFftOrder };
-    std::vector<float> window, work;
+    std::vector<float> window, work, power;
     std::vector<float> inDb, outDb, genDb;
     double rate = 48000.0;
 };
 
 /** Harmonic measurement of the current settings (HVE, background thread): bars for H2..H10
     relative to the fundamental of a -12 dBFS test tone, and THD, inharmonic energy, SMPTE-style IMD
-    and the alias-dominated inharmonic energy of a 5 kHz tone. */
+    and the alias-dominated inharmonic energy of a 5 kHz tone. Two switchable views: with the
+    settings as they are, or without ZHIA's automatic and dynamic actions. */
 class HarmonicPanel final : public juce::Component
 {
 public:
+    HarmonicPanel();
     void setResult (const HarmonicResult& r);
     void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void setShowWithoutZhia (bool without);
+    [[nodiscard]] bool isShowingWithoutZhia() const noexcept { return showWithout; }
 
 private:
     HarmonicResult result;
+    bool showWithout = false;
+    juce::Rectangle<float> toggleWith, toggleWithout;
 };
 
 /** Interactive view of the module graph: order, topology (serial / parallel / two lanes),
@@ -91,7 +101,8 @@ public:
         float conflictThresholdDb = -12.0f;
         std::array<float, 4> excessDb {}, gainDb {};
         dsp::TransientMode transient = dsp::TransientMode::Off;
-        float exciterAdaptive = 1.0f;
+        float exciterAdaptive = 1.0f;          // adaptive part only (the budget is shown on its own line)
+        dsp::BudgetProfile budgetProfile = dsp::BudgetProfile::Flat;
         bool exciterOn = false;
         float harmonicRatioDb = -120.0f;
     };

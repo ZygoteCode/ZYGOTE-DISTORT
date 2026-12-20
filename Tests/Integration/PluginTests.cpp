@@ -219,3 +219,64 @@ TEST_CASE ("Structural changes update the latency reported to the host", "[plugi
     const int after = p.getMeters().latency.load();
     CHECK (after != before);
 }
+
+TEST_CASE ("Routing changes are undoable", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteDistortProcessor p;
+    const auto original = p.getOrder();
+    const std::array<dsp::ModuleId, dsp::kNumModules> swapped { dsp::ModuleId::Exciter, dsp::ModuleId::Saturator, dsp::ModuleId::Driver,
+                                                                dsp::ModuleId::Distortion };
+    p.getUndoManager().beginNewTransaction();
+    p.setRouting (swapped, { 1, 0, 1, 0 });
+    REQUIRE (p.getOrder() == swapped);
+    REQUIRE (p.getUndoManager().canUndo());
+    p.getUndoManager().undo();
+    CHECK (p.getOrder() == original);
+    p.getUndoManager().redo();
+    CHECK (p.getOrder() == swapped);
+    CHECK (p.getLanes() == std::array<int, dsp::kNumModules> { 1, 0, 1, 0 });
+}
+
+TEST_CASE ("A/B/C slots switch every setting and keep the undo history", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteDistortProcessor p;
+    auto value = [&] (const char* id) {
+        auto* prm = p.getValueTreeState().getParameter (id);
+        return prm->convertFrom0to1 (prm->getValue());
+    };
+    setParam (p, "satDrive", 3.0f);
+    p.getUndoManager().beginNewTransaction();
+    p.selectAB (1); // empty slot: starts as a copy
+    CHECK (std::abs (value ("satDrive") - 3.0f) < 0.01f);
+    setParam (p, "satDrive", 20.0f);
+    p.setRouting ({ dsp::ModuleId::Saturator, dsp::ModuleId::Driver, dsp::ModuleId::Distortion, dsp::ModuleId::Exciter }, { 0, 0, 0, 0 });
+    p.selectAB (0);
+    CHECK (std::abs (value ("satDrive") - 3.0f) < 0.01f);
+    CHECK (p.getOrder()[0] == dsp::ModuleId::Driver);
+    p.selectAB (1);
+    CHECK (std::abs (value ("satDrive") - 20.0f) < 0.01f);
+    CHECK (p.getOrder()[0] == dsp::ModuleId::Saturator);
+    p.selectAB (2);
+    CHECK (std::abs (value ("satDrive") - 20.0f) < 0.01f); // C starts from B
+    CHECK (p.getActiveAB() == 2);
+    CHECK (p.getUndoManager().canUndo()); // switching never clears the history
+    p.copyABTo (0);
+    p.selectAB (0);
+    CHECK (std::abs (value ("satDrive") - 20.0f) < 0.01f);
+}
+
+TEST_CASE ("Analyzer variants: ZHIA actions are removed only where they can act", "[plugin]")
+{
+    dsp::EngineParams e;
+    e.zhia.intelligence = dsp::IntelligenceMode::Assisted;
+    CHECK_FALSE (zygote::distort::HarmonicAnalyzer::zhiaCanAct (e));
+    e.zhia.intelligence = dsp::IntelligenceMode::Adaptive;
+    e.zhia.budgetEnabled = true;
+    CHECK (zygote::distort::HarmonicAnalyzer::zhiaCanAct (e));
+    const auto plain = zygote::distort::HarmonicAnalyzer::withoutZhia (e);
+    CHECK (plain.zhia.intelligence == dsp::IntelligenceMode::Manual);
+    CHECK (plain.zhia.conflict == dsp::ConflictMode::Off);
+    CHECK_FALSE (zygote::distort::HarmonicAnalyzer::zhiaCanAct (plain));
+}

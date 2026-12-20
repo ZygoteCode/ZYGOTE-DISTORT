@@ -25,6 +25,7 @@ class ExciterModule final : public ModuleBase
 public:
     void setParameters (const ExciterParams& p) noexcept;
     /** Current adaptive excitation gain (0..1), for the meters. */
+    /** Mean adaptive excitation gain of the last sub-block (0..1), without the budget's share. */
     [[nodiscard]] double adaptiveGain() const noexcept { return lastAdaptive; }
 
 protected:

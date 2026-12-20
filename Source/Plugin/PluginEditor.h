@@ -66,7 +66,8 @@ private:
 
     // Header.
     ui::PresetBar presetBar;
-    juce::TextButton abA { "A" }, abB { "B" }, abCopy { "COPY" }, undoButton { "UNDO" }, redoButton { "REDO" };
+    std::array<juce::TextButton, 3> abButtons;
+    juce::TextButton abCopy { "COPY" }, undoButton { "UNDO" }, redoButton { "REDO" };
     ui::Toggle bypass, autoGain;
 
     // Toolbar.
@@ -98,7 +99,7 @@ private:
     int eqSub = 0, bandSub = 0;
     int selectedModule = 3;
 
-    std::vector<float> specIn, specOut, specGen;
+    std::array<std::vector<float>, 6> specBuf; // input L/R, output L/R, generated L/R
     std::vector<float> lastAnalysedValues;
     std::uint32_t lastAnalysedRouting = 0;
     int analysisTicks = 0;

@@ -164,20 +164,32 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     addChildComponent (*bandsCommon);
 
     // Header buttons.
-    abA.setClickingTogglesState (true);
-    abB.setClickingTogglesState (true);
-    abA.setRadioGroupId (0x7ab8);
-    abB.setRadioGroupId (0x7ab8);
-    for (auto* b : { &abA, &abB })
-        b->setColour (juce::TextButton::buttonOnColourId, c::accent.withAlpha (0.55f));
-    abA.setToggleState (processor.getActiveAB() == 0, juce::dontSendNotification);
-    abB.setToggleState (processor.getActiveAB() == 1, juce::dontSendNotification);
-    abA.setTooltip ("Comparison slot A.");
-    abB.setTooltip ("Comparison slot B. Switching slots swaps every setting, the routing included.");
-    abA.onClick = [this] { if (abA.getToggleState()) processor.selectAB (0); };
-    abB.onClick = [this] { if (abB.getToggleState()) processor.selectAB (1); };
-    abCopy.setTooltip ("Copy the current settings to the other slot.");
-    abCopy.onClick = [this] { processor.copyABToOther(); };
+    for (int s = 0; s < 3; ++s)
+    {
+        auto& b = abButtons[(std::size_t) s];
+        b.setButtonText (juce::String::charToString ((juce::juce_wchar) ('A' + s)));
+        b.setClickingTogglesState (true);
+        b.setRadioGroupId (0x7ab8);
+        b.setColour (juce::TextButton::buttonOnColourId, c::accent.withAlpha (0.55f));
+        b.setToggleState (processor.getActiveAB() == s, juce::dontSendNotification);
+        b.setTooltip ("Comparison slot " + b.getButtonText()
+                      + ". Switching slots swaps every setting, the routing included; it is one undo step.");
+        b.setTitle ("Comparison slot " + b.getButtonText());
+        b.onClick = [this, s] {
+            if (abButtons[(std::size_t) s].getToggleState())
+                processor.selectAB (s);
+        };
+    }
+    abCopy.setTooltip ("Copy the current settings to another comparison slot.");
+    abCopy.onClick = [this] {
+        juce::PopupMenu menu;
+        for (int s = 0; s < 3; ++s)
+            menu.addItem (s + 1, "Copy to " + juce::String::charToString ((juce::juce_wchar) ('A' + s)), s != processor.getActiveAB());
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&abCopy), [this] (int r) {
+            if (r > 0)
+                processor.copyABTo (r - 1);
+        });
+    };
     undoButton.setTooltip ("Undo the last change (Ctrl+Z).");
     redoButton.setTooltip ("Redo (Ctrl+Y).");
     undoButton.onClick = [this] { processor.getUndoManager().undo(); };
@@ -196,15 +208,14 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     laneButton.onClick = [this] { toggleSelectedLane(); };
 
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
-             &presetBar, &abA, &abB, &abCopy, &undoButton, &redoButton, &bypass, &autoGain, &intelligence, &monitor, &topology,
+             &presetBar, &abButtons[0], &abButtons[1], &abButtons[2], &abCopy, &undoButton, &redoButton, &bypass, &autoGain, &intelligence, &monitor, &topology,
              &osQuality, &stereoMode, &adaa, &inputMeter, &outputMeter, &inputGain, &outputGain, &spectrum, &harmonicPanel,
              &routingGraph, &moveLeft, &moveRight, &laneButton, &zhiaStatus, &readouts, &globalDrive, &harmonics, &driveComp,
              &lowPreserve, &mix })
         addAndMakeVisible (comp);
 
-    specIn.assign ((std::size_t) ui::SpectrumView::kFftSize, 0.0f);
-    specOut = specIn;
-    specGen = specIn;
+    for (auto& b : specBuf)
+        b.assign ((std::size_t) ui::SpectrumView::kFftSize, 0.0f);
 
     // After the children exist, so that every child (e.g. slider text boxes) is rebuilt with it.
     setLookAndFeel (&lookAndFeel);
@@ -358,9 +369,11 @@ void ZygoteDistortEditor::resized()
         h.removeFromRight (px (12.0f));
         abCopy.setBounds (h.removeFromRight (px (58.0f)));
         h.removeFromRight (px (4.0f));
-        abB.setBounds (h.removeFromRight (px (32.0f)));
-        h.removeFromRight (px (2.0f));
-        abA.setBounds (h.removeFromRight (px (32.0f)));
+        for (int s = 2; s >= 0; --s)
+        {
+            abButtons[(std::size_t) s].setBounds (h.removeFromRight (px (30.0f)));
+            h.removeFromRight (px (2.0f));
+        }
         h.removeFromRight (px (12.0f));
         presetBar.setBounds (h.removeFromRight (juce::jmin (px (430.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
     }
@@ -496,8 +509,14 @@ void ZygoteDistortEditor::refreshFromProcessor()
     outputMeter.push (MeterState::take (m.outputPeak[0]), MeterState::take (m.outputPeak[1]), ch, dt);
 
     const double fs = processor.getCurrentSampleRate();
-    processor.getTaps().readLatest (specIn.data(), specOut.data(), specGen.data(), ui::SpectrumView::kFftSize);
-    spectrum.push (specIn.data(), specOut.data(), specGen.data(), fs);
+    {
+        std::array<float*, 6> dst {};
+        for (int s = 0; s < 6; ++s)
+            dst[(std::size_t) s] = specBuf[(std::size_t) s].data();
+        processor.getTaps().readLatest (dst, ui::SpectrumView::kFftSize);
+        spectrum.push ({ specBuf[0].data(), specBuf[1].data() }, { specBuf[2].data(), specBuf[3].data() },
+                       { specBuf[4].data(), specBuf[5].data() }, fs);
+    }
 
     ui::ReadoutStrip::State rs;
     rs.inLufs = m.inLufsS.load (relaxed);
@@ -505,7 +524,7 @@ void ZygoteDistortEditor::refreshFromProcessor()
     rs.crestIn = m.crestIn.load (relaxed);
     rs.crestOut = m.crestOut.load (relaxed);
     rs.correlation = m.correlation.load (relaxed);
-    rs.harmonicRatioDb = m.harmonicRatioDb.load (relaxed);
+    rs.harmonicRatioDb = m.generatedDb.load (relaxed);
     rs.budgetReductionDb = m.budgetReductionDb.load (relaxed);
     rs.autoGainDb = m.autoGainDb.load (relaxed);
     rs.autoGainOn = rawValue ("autoGain") > 0.5f;
@@ -531,7 +550,8 @@ void ZygoteDistortEditor::refreshFromProcessor()
     zs.transient = (dsp::TransientMode) juce::roundToInt (rawValue ("transientMode"));
     zs.exciterAdaptive = m.exciterAdaptive.load (relaxed);
     zs.exciterOn = rawValue ("excOn") > 0.5f;
-    zs.harmonicRatioDb = m.harmonicRatioDb.load (relaxed);
+    zs.harmonicRatioDb = m.generatedDb.load (relaxed);
+    zs.budgetProfile = (dsp::BudgetProfile) juce::roundToInt (rawValue ("budgetProfile"));
     zhiaStatus.setState (zs);
 
     ui::RoutingGraph::State gs;
@@ -581,8 +601,8 @@ void ZygoteDistortEditor::refreshFromProcessor()
         presetBar.update();
         undoButton.setEnabled (processor.getUndoManager().canUndo());
         redoButton.setEnabled (processor.getUndoManager().canRedo());
-        abA.setToggleState (processor.getActiveAB() == 0, juce::dontSendNotification);
-        abB.setToggleState (processor.getActiveAB() == 1, juce::dontSendNotification);
+        for (int s = 0; s < 3; ++s)
+            abButtons[(std::size_t) s].setToggleState (processor.getActiveAB() == s, juce::dontSendNotification);
     }
 }
 

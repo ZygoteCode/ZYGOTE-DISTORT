@@ -21,7 +21,7 @@ struct MeterState
     std::array<std::atomic<float>, 2> inputPeak {}, outputPeak {};
     std::atomic<float> inLufsS { -120.0f }, outLufsS { -120.0f }, inLufsM { -120.0f }, outLufsM { -120.0f };
     std::atomic<float> crestIn {}, crestOut {}, correlation { 1.0f }, dcOut {};
-    std::atomic<float> harmonicRatioDb { -120.0f }, budgetReductionDb {}, budgetTrimDb {}, budgetRatioDb { -120.0f };
+    std::atomic<float> harmonicRatioDb { -120.0f }, generatedDb { -120.0f }, budgetReductionDb {}, budgetTrimDb {}, budgetRatioDb { -120.0f };
     std::array<std::atomic<float>, 4> conflictGainDb {}, conflictExcessDb {};
     std::array<std::atomic<float>, 4> moduleActivityDb {};
     std::atomic<float> transient {}, autoGainDb {}, exciterAdaptive { 1.0f };
@@ -37,48 +37,53 @@ struct MeterState
     static float take (std::atomic<float>& a) noexcept { return a.exchange (0.0f, std::memory_order_relaxed); }
 };
 
-/** Single-producer (audio thread) / single-consumer (GUI) ring of the three mono analysis taps.
-    The writer never blocks: when the reader is behind, the oldest samples are overwritten. */
+/** Single-producer (audio thread) / single-consumer (GUI) ring of the stereo analysis taps:
+    streams 0/1 input L/R, 2/3 output L/R, 4/5 generated L/R. The writer never blocks: when the
+    reader is behind, the oldest samples are overwritten. */
 class TapRing
 {
 public:
     static constexpr int kSize = 1 << 15;
+    static constexpr int kStreams = 6;
 
-    void push (const float* in, const float* out, const float* gen, int n) noexcept
+    // On the heap (about 0.8 MB): processors may be created on the stack (tests, some hosts).
+    TapRing() : ring ((std::size_t) kStreams, std::vector<float> ((std::size_t) kSize, 0.0f)) {}
+
+    void push (const std::array<const float*, kStreams>& src, int n) noexcept
     {
         int w = write.load (std::memory_order_relaxed);
         for (int i = 0; i < n; ++i)
         {
-            ringIn[(std::size_t) w] = in[i];
-            ringOut[(std::size_t) w] = out[i];
-            ringGen[(std::size_t) w] = gen[i];
+            for (int s = 0; s < kStreams; ++s)
+                ring[(std::size_t) s][(std::size_t) w] = src[(std::size_t) s][i];
             w = (w + 1) & (kSize - 1);
         }
         write.store (w, std::memory_order_release);
     }
 
-    /** Copies the latest n samples of each tap (n <= kSize / 2). */
-    void readLatest (float* in, float* out, float* gen, int n) const noexcept
+    /** Copies the latest n samples of every stream (n <= kSize / 2). */
+    void readLatest (const std::array<float*, kStreams>& dst, int n) const noexcept
     {
         const int w = write.load (std::memory_order_acquire);
-        int r = (w - n + kSize) & (kSize - 1);
-        for (int i = 0; i < n; ++i)
+        for (int s = 0; s < kStreams; ++s)
         {
-            in[i] = ringIn[(std::size_t) r];
-            out[i] = ringOut[(std::size_t) r];
-            gen[i] = ringGen[(std::size_t) r];
-            r = (r + 1) & (kSize - 1);
+            int r = (w - n + kSize) & (kSize - 1);
+            for (int i = 0; i < n; ++i)
+            {
+                dst[(std::size_t) s][i] = ring[(std::size_t) s][(std::size_t) r];
+                r = (r + 1) & (kSize - 1);
+            }
         }
     }
 
 private:
-    std::array<float, kSize> ringIn {}, ringOut {}, ringGen {};
+    std::vector<std::vector<float>> ring;
     std::atomic<int> write { 0 };
 };
 
 /** ZYGOTE DISTORT audio processor (JUCE side): adapts host callbacks, parameters, state, meters
     and analysis taps to the JUCE-independent ZHIA engine. */
-class ZygoteDistortProcessor final : public juce::AudioProcessor, private juce::Timer
+class ZygoteDistortProcessor final : public juce::AudioProcessor, private juce::Timer, private juce::ValueTree::Listener
 {
 public:
     ZygoteDistortProcessor();
@@ -114,15 +119,18 @@ public:
     const TapRing& getTaps() const noexcept { return taps; }
     double getCurrentSampleRate() const noexcept { return currentRate.load (std::memory_order_relaxed); }
 
-    /** Routing order (four distinct modules) and Split lanes; message thread. Also stored in the
-        plugin state and in presets. */
-    void setRouting (const std::array<dsp::ModuleId, dsp::kNumModules>& order, const std::array<int, dsp::kNumModules>& lanes);
+    /** Routing order (four distinct modules) and Split lanes; message thread. Stored in the plugin
+        state (undoable unless undoable = false) and in presets. */
+    void setRouting (const std::array<dsp::ModuleId, dsp::kNumModules>& order, const std::array<int, dsp::kNumModules>& lanes,
+                     bool undoable = true);
     std::array<dsp::ModuleId, dsp::kNumModules> getOrder() const noexcept;
     std::array<int, dsp::kNumModules> getLanes() const noexcept;
 
-    /** A/B comparison slots (message thread). */
+    /** A/B/C comparison slots (message thread). Switching is one undo step and keeps the undo
+        history; an empty slot starts as a copy of the current settings. */
+    static constexpr int kNumSlots = 3;
     void selectAB (int slot);
-    void copyABToOther();
+    void copyABTo (int slot);
     int getActiveAB() const noexcept { return abActive; }
 
     /** Current engine parameters as the audio thread sees them (message thread snapshot). */
@@ -140,6 +148,10 @@ private:
     void publishMeters() noexcept;
     void timerCallback() override;
     void routingFromState();
+    void applySnapshot (const juce::ValueTree& snapshot);
+    juce::ValueTree captureSnapshot();
+    void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property) override;
+    void valueTreeRedirected (juce::ValueTree& tree) override;
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState state;
@@ -149,13 +161,13 @@ private:
     dsp::EngineParams engineParams;
     MeterState meters;
     TapRing taps;
-    std::vector<float> tapIn, tapOut, tapGen;
+    std::array<std::vector<float>, TapRing::kStreams> tapBuf;
     std::atomic<std::uint32_t> orderCode { 0x1032 }, laneCode { 0x0C };
     std::atomic<double> currentRate { 48000.0 };
     juce::AudioParameterBool* bypassParameter = nullptr;
     std::unique_ptr<presets::PresetManager> presetManager;
     std::unique_ptr<HarmonicAnalyzer> analyzer;
-    std::array<juce::ValueTree, 2> abSlots;
+    std::array<juce::ValueTree, kNumSlots> abSlots;
     int abActive = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZygoteDistortProcessor)

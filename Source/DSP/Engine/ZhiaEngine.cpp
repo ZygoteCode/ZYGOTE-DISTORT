@@ -579,8 +579,10 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             blockInSq += u[c][i] * u[c][i];
         }
         mono[i] = C == 2 ? 0.5 * (x[0][i] + x[1][i]) : x[0][i];
-        if (tap != nullptr && tap->input != nullptr)
-            tap->input[off + i] = (float) mono[i];
+        if (tap != nullptr)
+            for (int c = 0; c < 2; ++c)
+                if (tap->input[(std::size_t) c] != nullptr)
+                    tap->input[(std::size_t) c][off + i] = (float) x[std::min (c, C - 1)][i];
         for (int c = 0; c < C; ++c)
         {
             const double det = link * peakAbs + (1.0 - link) * std::abs (x[c][i]);
@@ -664,6 +666,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     {
         const double h = harmonicsSm.step();
         const double trim = budget.nextTrim();
+        double dRaw[kMaxChannels] {}, rrv[kMaxChannels] {}, gNow[kMaxChannels] {};
         for (int c = 0; c < C; ++c)
         {
             const double yy = postEqY[(std::size_t) c].process (y[c][i]);
@@ -674,14 +677,17 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             d = harmHighCut[(std::size_t) c].process (harmLowCut[(std::size_t) c].process (harmTilt[(std::size_t) c].process (d)));
             if (appliedLowPreserve >= 20.0)
                 d = lowPreserve[(std::size_t) c].process (d);
-            // The budget measures the generated components before its own trim (drive control
-            // loop) and then trims them by the remaining excess.
-            budget.measure (h * d, rr);
-            gen[c][i] = h * d * trim;
+            dRaw[c] = h * d;
+            rrv[c] = rr;
+            gen[c][i] = gNow[c] = dRaw[c] * trim;
             wet[c][i] = rr + gen[c][i];
             blockGenSq += gen[c][i] * gen[c][i];
             blockRefSq += rr * rr;
         }
+        // The budget measures the generated components before its own trim (drive control loop,
+        // then the trim by the remaining excess); the unweighted meter sees the final ones.
+        budget.measure (dRaw, rrv, C);
+        budget.observe (gNow, rrv, C);
         if (ms)
         {
             const double m0 = wet[0][i], s0 = wet[1][i];
@@ -769,17 +775,14 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             blockRR += lr[1] * lr[1];
         }
         if (tap != nullptr)
-        {
-            if (tap->output != nullptr)
-                tap->output[off + i] = (float) (C == 2 ? 0.5 * (lr[0] + lr[1]) : lr[0]);
-            if (tap->generated != nullptr)
-                tap->generated[off + i] = (float) (C == 2 ? 0.5 * (gen[0][i] + gen[1][i]) : gen[0][i]);
-            if (tap->reference != nullptr)
+            for (int c = 0; c < 2; ++c)
             {
-                const double r0 = wet[0][i] - gen[0][i];
-                tap->reference[off + i] = (float) (C == 2 ? 0.5 * (r0 + wet[1][i] - gen[1][i]) : r0);
+                const int cc = std::min (c, C - 1);
+                if (tap->output[(std::size_t) c] != nullptr)
+                    tap->output[(std::size_t) c][off + i] = (float) lr[cc];
+                if (tap->generated[(std::size_t) c] != nullptr)
+                    tap->generated[(std::size_t) c][off + i] = (float) gen[cc][i];
             }
-        }
     }
     {
         const double* fp[kMaxChannels] = { fin[0], fin[1] };
@@ -844,6 +847,7 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     // ring modulation, rectifiers: no linear component) the ratio is capped at +60 dB, not hidden.
     meters.harmonicRatioDb = (float) (blockGenSq <= 1.0e-12 ? -120.0
                                                             : std::min (60.0, powerToDb (blockGenSq) - powerToDb (std::max (blockRefSq, blockGenSq * 1.0e-6))));
+    meters.generatedDb = (float) budget.generatedDb();
     meters.generatedEnergy = blockGenSq;
     meters.referenceEnergy = blockRefSq;
     meters.budgetReductionDb = (float) budget.reduction;
