@@ -423,6 +423,8 @@ void ZhiaEngine::reset() noexcept
     mixSm.snap();
     harmonicsSm.snap();
     autoGainSm.target = autoGainSm.current = 0.0;
+    lastAutoGainDb = 0.0;
+    lastAutoGainLin = 1.0;
     bypassFade = params.bypass ? 1.0 : 0.0;
     structFade = 1.0;
     structState = 0;
@@ -1166,7 +1168,12 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     for (int i = 0; i < n; ++i)
     {
         const double ag = autoGainSm.step();
-        const double og = outGain.step() * (autoOn ? dbToAmplitude (ag) : 1.0);
+        if (autoOn && ag != lastAutoGainDb) // the smoother settles exactly: skip the exp when it has
+        {
+            lastAutoGainDb = ag;
+            lastAutoGainLin = dbToAmplitude (ag);
+        }
+        const double og = outGain.step() * (autoOn ? lastAutoGainLin : 1.0);
         if (bypassFade < bypassTarget)
             bypassFade = std::min (bypassTarget, bypassFade + bypassStep);
         else if (bypassFade > bypassTarget)

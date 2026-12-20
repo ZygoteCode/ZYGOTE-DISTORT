@@ -43,11 +43,17 @@ template <typename T>
 /** Replaces NaN / infinity by zero, so one corrupt host sample cannot poison recursive state. */
 [[nodiscard]] inline double sanitise (double x) noexcept { return std::isfinite (x) ? x : 0.0; }
 
-/** log(cosh(x)) without overflow: |x| + log1p(exp(-2|x|)) - log 2. */
+/** log(cosh(x)) without overflow: |x| + log1p(exp(-2|x|)) - log 2. Fast paths that are exact in
+    double precision: beyond |x| = 18, u = exp(-2|x|) < 2.4e-16 and log1p(u) = u - u^2/2 + ...
+    equals u to far below one ulp of the result; beyond 37 the term is below 1e-32 and vanishes.
+    (Hard driving keeps the argument large most of the time.) */
 [[nodiscard]] inline double logCosh (double x) noexcept
 {
     const double a = std::abs (x);
-    return a + std::log1p (std::exp (-2.0 * a)) - kLn2;
+    if (a > 37.0)
+        return a - kLn2;
+    const double u = std::exp (-2.0 * a);
+    return a + (a > 18.0 ? u : std::log1p (u)) - kLn2;
 }
 
 [[nodiscard]] inline double sign (double x) noexcept { return x < 0.0 ? -1.0 : 1.0; }

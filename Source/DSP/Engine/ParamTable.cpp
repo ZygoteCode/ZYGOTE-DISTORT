@@ -93,7 +93,7 @@ namespace
              [] (EngineParams& p, int, float v) { p.monitorModule = (ModuleId) idx (v); });
         B.b ("ceilingOn", "Ceiling On", "Global", false, [] (EngineParams& p, int, float v) { p.ceilingEnabled = on (v); });
         B.f ("ceiling", "Ceiling", "Global", -24, 0, -0.3f, "dB", [] (EngineParams& p, int, float v) { p.ceilingDb = v; });
-        B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency" }, 0,
+        B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency", "Minimum Phase", "Ultra" }, 0,
              [] (EngineParams& p, int, float v) { p.oversamplingQuality = idx (v); });
         B.b ("adaa", "Antiderivative Antialiasing", "Global", true, [] (EngineParams& p, int, float v) { p.antialias = on (v); });
         B.f ("driveComp", "Drive Compensation", "Global", 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.driveCompensation = v; });

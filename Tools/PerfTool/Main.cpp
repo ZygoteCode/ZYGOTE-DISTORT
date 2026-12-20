@@ -5,8 +5,10 @@
 #include "DSP/Engine/ParamTable.h"
 #include "DSP/Engine/ZhiaEngine.h"
 #include "DSP/Nonlinear/HarmonicShaper.h"
+#include "DSP/Oversampling/FirKernels.h"
 #include "DSP/Oversampling/Oversampler.h"
 #include <string>
+#include <cstdlib>
 
 #include <chrono>
 #include <cstdio>
@@ -75,6 +77,22 @@ double measure (const EngineParams& p, double fs, double seconds)
 }
 } // namespace
 
+std::string environmentValue (const char* name)
+{
+#if defined(_MSC_VER)
+    char* buf = nullptr;
+    std::size_t len = 0;
+    std::string v;
+    if (_dupenv_s (&buf, &len, name) == 0 && buf != nullptr)
+        v = buf;
+    std::free (buf);
+    return v;
+#else
+    const char* v = std::getenv (name);
+    return v != nullptr ? v : "";
+#endif
+}
+
 void micro()
 {
     const int N = 4800000; // 100 s of audio at 48 kHz (mono)
@@ -97,6 +115,23 @@ void micro()
         for (int k = 0; k < N; k += 512) { double* u = os.upsample (x.data(), 512); os.downsample (u, y.data(), 512); }
         report ("oversampler 4x up+down (per base sample)", threadCpuSeconds() - t0);
     }
+    std::printf ("FIR kernels: %s\n", fir::kernels().name);
+    for (auto q : { OversamplingQuality::High, OversamplingQuality::MinimumPhase, OversamplingQuality::Ultra })
+        for (int st : { 1, 3 })
+        {
+            Oversampler os; os.prepare (512); os.configure (st, q);
+            std::vector<double> y (512), y2 (512);
+            const double t0 = threadCpuSeconds();
+            for (int k = 0; k < N; k += 512)
+            {
+                double* a = nullptr; double* b = nullptr;
+                os.upsample2 (x.data(), x.data(), 512, a, b);
+                os.downsample2 (a, b, y.data(), y2.data(), 512);
+            }
+            const char* qn = q == OversamplingQuality::High ? "High" : (q == OversamplingQuality::MinimumPhase ? "MinPhase" : "Ultra");
+            const std::string name = std::string ("dual ") + qn + " " + std::to_string (1 << st) + "x up+down (2 streams)";
+            report (name.c_str(), threadCpuSeconds() - t0);
+        }
     for (auto type : { ShapeType::Tanh, ShapeType::KneeClip, ShapeType::AsymSoft })
         for (bool adaa : { false, true })
             for (double bias : { 0.0, 0.2 })
@@ -149,7 +184,9 @@ int main (int argc, char** argv)
               p.preEq.enabled = p.postEq.enabled = true; p.preEq.bell1Db = 3.0; p.postEq.highShelfDb = -2.0; p.autoGain = true; } },
     };
     std::printf ("| Configuration | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |\n|---|---|---|---|---|\n");
+    const std::string only = environmentValue ("ZD_CASE"); // optional filter: run only matching cases
     for (const auto& c : cases)
+        if (only.empty() || std::string (c.name).find (only) != std::string::npos)
     {
         auto p = paramsFromValues (defaultValues());
         c.setup (p);

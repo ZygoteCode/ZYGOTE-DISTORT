@@ -84,7 +84,7 @@ private:
     std::array<ModuleId, kMaxMembers> ids {};
     std::array<MemberControl, kMaxMembers> control {};
 
-    std::array<Oversampler, kMaxChannels> osW {}, osT {}, osMon {};
+    std::array<Oversampler, kMaxChannels> os {}, osMon {}; // os: processed path and linear reference together
     std::array<DelayLine, kMaxChannels> padW {}, padT {}, padMon {};
     // Parallel members: aligned to the deepest member.
     std::array<std::array<DelayLine, kMaxChannels>, kMaxMembers> alignW {}, alignT {}, alignMon {};

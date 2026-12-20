@@ -209,6 +209,7 @@ private:
     HarmonicShaper::Settings ceilingSettings {};
 
     SmoothedValue inGain, outGain, mixSm, harmonicsSm, autoGainSm;
+    double lastAutoGainDb = 0.0, lastAutoGainLin = 1.0;
     double bypassFade = 0.0, bypassStep = 0.0;
     double structFade = 1.0, structStep = 0.0;
     int structState = 0; // stereo-mode change: 0 steady, -1 fading out, +1 fading in

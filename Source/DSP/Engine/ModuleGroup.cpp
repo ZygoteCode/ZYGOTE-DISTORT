@@ -12,8 +12,7 @@ void ModuleGroup::prepare (double baseRate)
     fs = baseRate > 0.0 ? baseRate : 48000.0;
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        osW[(std::size_t) c].prepare (kSubBlock);
-        osT[(std::size_t) c].prepare (kSubBlock);
+        os[(std::size_t) c].prepare (kSubBlock);
         osMon[(std::size_t) c].prepare (kSubBlock);
         padW[(std::size_t) c].prepare (kMaxPad);
         padT[(std::size_t) c].prepare (kMaxPad);
@@ -34,8 +33,7 @@ void ModuleGroup::reset() noexcept
 {
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        osW[(std::size_t) c].reset();
-        osT[(std::size_t) c].reset();
+        os[(std::size_t) c].reset();
         osMon[(std::size_t) c].reset();
         padW[(std::size_t) c].reset();
         padT[(std::size_t) c].reset();
@@ -92,8 +90,7 @@ void ModuleGroup::configure (ModuleBase* const* m, const ModuleId* id, int n, in
     latency = latencyFor (depths.data(), count, stages, quality, parallel);
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        osW[(std::size_t) c].configure (stages, quality);
-        osT[(std::size_t) c].configure (stages, quality);
+        os[(std::size_t) c].configure (stages, quality);
         osMon[(std::size_t) c].configure (stages, quality);
         padW[(std::size_t) c].setDelay (pad);
         padT[(std::size_t) c].setDelay (pad);
@@ -200,8 +197,7 @@ void ModuleGroup::process (double* const* w, double* const* t, int numChannels, 
                 // the group latency before it can be heard.
                 for (int c = 0; c < kMaxChannels; ++c)
                 {
-                    osW[(std::size_t) c].reset();
-                    osT[(std::size_t) c].reset();
+                    os[(std::size_t) c].reset();
                     osMon[(std::size_t) c].reset();
                     padW[(std::size_t) c].reset();
                     padT[(std::size_t) c].reset();
@@ -276,8 +272,7 @@ void ModuleGroup::processActive (double* const* w, double* const* t, int C, int 
     double* upT[kMaxChannels] {};
     for (int c = 0; c < C; ++c)
     {
-        upW[c] = osW[(std::size_t) c].upsample (w[c], n);
-        upT[c] = osT[(std::size_t) c].upsample (t[c], n);
+        os[(std::size_t) c].upsample2 (w[c], t[c], n, upW[c], upT[c]); // both paths, identical filters
     }
     int monitored = -1;
     for (int k = 0; k < count; ++k)
@@ -350,8 +345,7 @@ void ModuleGroup::processActive (double* const* w, double* const* t, int C, int 
     {
         padW[(std::size_t) c].process (upW[c], nr);
         padT[(std::size_t) c].process (upT[c], nr);
-        osW[(std::size_t) c].downsample (upW[c], w[c], n);
-        osT[(std::size_t) c].downsample (upT[c], t[c], n);
+        os[(std::size_t) c].downsample2 (upW[c], upT[c], w[c], t[c], n);
         if (monitor != nullptr)
         {
             if (monitored >= 0)
