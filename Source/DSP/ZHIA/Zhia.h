@@ -1,0 +1,351 @@
+#pragma once
+
+#include "DSP/Core/Smoothing.h"
+#include "DSP/Engine/EngineParams.h"
+#include "DSP/Filters/Crossover.h"
+#include "DSP/Filters/Svf.h"
+
+#include <array>
+
+namespace zygote::distort::dsp
+{
+//==================================================================================================
+/** ITU-R BS.1770 K-weighting at any sample rate: the analog-prototype parameters used by
+    libebur128 (MIT), which reproduce the standard's 48 kHz coefficients (RESEARCH, multiband/EQ/
+    loudness notes):
+        shelf:     f0 = 1681.974450955533 Hz, G = 3.999843853973347 dB, Q = 0.7071752369554196
+        high-pass: f0 = 38.13547087602444 Hz, Q = 0.5003270373238773                          */
+class KWeighting
+{
+public:
+    void prepare (double fs) noexcept
+    {
+        {
+            const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+            const double K = std::tan (kPi * f0 / fs);
+            const double Vh = std::pow (10.0, G / 20.0);
+            const double Vb = std::pow (Vh, 0.4996667741545416);
+            const double a0 = 1.0 + K / Q + K * K;
+            s1 = { (Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0,
+                   2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0 };
+        }
+        {
+            const double f0 = 38.13547087602444, Q = 0.5003270373238773;
+            const double K = std::tan (kPi * f0 / fs);
+            const double a0 = 1.0 + K / Q + K * K;
+            s2 = { 1.0, -2.0, 1.0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0 };
+        }
+        reset();
+    }
+    void reset() noexcept { z1 = z2 = w1 = w2 = 0.0; }
+    double process (double x) noexcept
+    {
+        // Direct form II transposed, double precision.
+        const double y1 = s1.b0 * x + z1;
+        z1 = s1.b1 * x - s1.a1 * y1 + z2;
+        z2 = s1.b2 * x - s1.a2 * y1;
+        const double y2 = s2.b0 * y1 + w1;
+        w1 = s2.b1 * y1 - s2.a1 * y2 + w2;
+        w2 = s2.b2 * y1 - s2.a2 * y2;
+        return y2;
+    }
+    struct Biquad
+    {
+        double b0, b1, b2, a1, a2;
+    };
+    [[nodiscard]] Biquad stage1() const noexcept { return s1; }
+    [[nodiscard]] Biquad stage2() const noexcept { return s2; }
+
+private:
+    Biquad s1 {}, s2 {};
+    double z1 = 0.0, z2 = 0.0, w1 = 0.0, w2 = 0.0;
+};
+
+/** Loudness of a 1-2 channel signal: K-weighted mean square summed over channels (G = 1 for
+    L/R), smoothed with first-order filters (momentary 0.4 s, short-term 3 s); LUFS = -0.691 +
+    10 log10(z). The "matching" value integrates only while the signal is above -70 LUFS (gate). */
+class LoudnessMeter
+{
+public:
+    void prepare (double fs) noexcept
+    {
+        for (auto& k : kw)
+            k.prepare (fs);
+        aM = onePoleCoefficient (0.4, fs);
+        aS = onePoleCoefficient (3.0, fs);
+        reset();
+    }
+    void reset() noexcept
+    {
+        for (auto& k : kw)
+            k.reset();
+        zM = zS = zGated = 0.0;
+    }
+    void process (const double* const* x, int numChannels, int n) noexcept
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            double z = 0.0;
+            for (int c = 0; c < std::min (numChannels, 2); ++c)
+            {
+                const double y = kw[(std::size_t) c].process (x[c][i]);
+                z += y * y;
+            }
+            zM = z + aM * (zM - z);
+            zS = z + aS * (zS - z);
+            if (momentaryLufs() > -70.0)
+                zGated = z + aS * (zGated - z);
+        }
+    }
+    [[nodiscard]] double momentaryLufs() const noexcept { return -0.691 + powerToDb (zM); }
+    [[nodiscard]] double shortTermLufs() const noexcept { return -0.691 + powerToDb (zS); }
+    [[nodiscard]] double gatedLufs() const noexcept { return -0.691 + powerToDb (zGated); }
+
+private:
+    std::array<KWeighting, 2> kw {};
+    double aM = 0.0, aS = 0.0, zM = 0.0, zS = 0.0, zGated = 0.0;
+};
+
+//==================================================================================================
+/** HAE (part): transient index from a fast and a slow envelope of the rectified signal,
+        tau = S(L_fast - L_slow; 2 dB, 10 dB)
+    plus a running level and its slowly decaying maximum (for the low-level and peak indices).
+    Works on any signal (no periodicity assumption). */
+class TransientDetector
+{
+public:
+    void prepare (double fs) noexcept
+    {
+        fast.setTimes (0.001, 0.030, fs);
+        slow.setTimes (0.030, 0.300, fs);
+        level.setTimes (0.010, 0.200, fs);
+        maxDecay = 6.0 / fs; // 6 dB/s decay of the running maximum
+        reset();
+    }
+    void reset() noexcept
+    {
+        fast.reset();
+        slow.reset();
+        level.reset();
+        maxDb = -120.0;
+    }
+    /** Returns the transient index for one sample of the (linked) detector input. */
+    double process (double x) noexcept
+    {
+        const double a = std::abs (x);
+        const double f = amplitudeToDb (fast.process (a));
+        const double s = amplitudeToDb (slow.process (a));
+        levelDb = amplitudeToDb (level.process (a));
+        maxDb = std::max (levelDb, maxDb - maxDecay);
+        return smoothstep (f - s, 2.0, 10.0);
+    }
+    [[nodiscard]] double lowLevelIndex() const noexcept { return levelDb > -90.0 ? smoothstep (maxDb - levelDb, 10.0, 30.0) : 0.0; }
+    [[nodiscard]] double peakIndex() const noexcept { return smoothstep (levelDb, -12.0, -3.0); }
+    [[nodiscard]] double getLevelDb() const noexcept { return levelDb; }
+
+private:
+    EnvelopeFollower fast, slow, level;
+    double maxDb = -120.0, levelDb = -120.0, maxDecay = 0.0;
+};
+
+/** HAE (descriptors for display and verification): octave filter bank (63 Hz - 8 kHz) on the
+    mono sum, spectral centroid, flatness and flux per sub-block. Never used to steer the audio
+    path from another thread (reproducible renders). */
+class SpectralDescriptors
+{
+public:
+    static constexpr int kBands = 8;
+    void prepare (double fs) noexcept
+    {
+        for (int k = 0; k < kBands; ++k)
+        {
+            freq[(std::size_t) k] = 62.5 * std::pow (2.0, k);
+            filters[(std::size_t) k].setup (FilterType::BandPass, std::min (freq[(std::size_t) k], 0.45 * fs), 1.414, 0.0, fs);
+            env[(std::size_t) k].setTimeConstant (0.050, fs);
+        }
+        reset();
+    }
+    void reset() noexcept
+    {
+        for (auto& f : filters)
+            f.reset();
+        for (auto& e : env)
+            e.reset();
+        prev.fill (0.0);
+        centroid = flatness = flux = 0.0;
+    }
+    void process (const double* mono, int n) noexcept
+    {
+        for (int i = 0; i < n; ++i)
+            for (int k = 0; k < kBands; ++k)
+            {
+                const double y = filters[(std::size_t) k].process (mono[i]);
+                env[(std::size_t) k].process (y * y);
+            }
+        double sum = 0.0, wsum = 0.0, logSum = 0.0, fl = 0.0;
+        for (int k = 0; k < kBands; ++k)
+        {
+            const double e = std::max (env[(std::size_t) k].value(), 1.0e-14);
+            sum += e;
+            wsum += e * freq[(std::size_t) k];
+            logSum += std::log (e);
+            fl += std::max (0.0, e - prev[(std::size_t) k]);
+            prev[(std::size_t) k] = e;
+        }
+        centroid = sum > 1.0e-12 ? wsum / sum : 0.0;
+        flatness = sum > 1.0e-12 ? std::exp (logSum / kBands) / (sum / kBands) : 0.0;
+        flux = sum > 1.0e-12 ? fl / sum : 0.0;
+    }
+    double centroid = 0.0, flatness = 0.0, flux = 0.0;
+
+private:
+    std::array<Svf, kBands> filters {};
+    std::array<OnePole, kBands> env {};
+    std::array<double, kBands> freq {}, prev {};
+};
+
+//==================================================================================================
+/** HBC: closed-loop limit on the weighted energy of the generated components.
+        R = 10 log10( E[(W d)^2] / E[r^2] )   (d: generated components, r: linear reference,
+                                              W: weighting profile, E: 200 ms averages)
+    When R exceeds the budget B, a drive reduction rho (dB) integrates at 20 dB/s per dB of
+    excess; below the budget it recovers at 6 dB/s; 0 <= rho <= 24 dB. rho is applied to every
+    module drive (and to the excitation). The budget is a measured reference, not a promise of
+    independent control of individual harmonics. */
+class BudgetController
+{
+public:
+    void prepare (double fs) noexcept
+    {
+        rate = fs;
+        aE = onePoleCoefficient (0.200, fs);
+        setProfile (profile, true);
+        reset();
+    }
+    void reset() noexcept
+    {
+        weight.reset();
+        weight2.reset();
+        ed = er = 0.0;
+        reduction = 0.0;
+    }
+    void setProfile (BudgetProfile p, bool force = false) noexcept
+    {
+        if (p == profile && ! force)
+            return;
+        profile = p;
+        switch (p)
+        {
+            case BudgetProfile::Presence:  weight.setup (FilterType::Bell, 2500.0, 0.7, 6.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+            case BudgetProfile::Harshness: weight.setup (FilterType::HighShelf, 3000.0, 0.7, 6.0, rate); weight2.setup (FilterType::Bell, 6000.0, 1.0, 4.0, rate); break;
+            case BudgetProfile::LowEnd:    weight.setup (FilterType::LowShelf, 200.0, 0.7, 9.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+            case BudgetProfile::Air:       weight.setup (FilterType::HighShelf, 9000.0, 0.7, 9.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+            default:                       weight.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); weight2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
+        }
+    }
+    /** Measures one sample of the (channel-summed) generated and reference signals. */
+    void measure (double d, double r) noexcept
+    {
+        const double w = weight2.process (weight.process (d));
+        ed = w * w + aE * (ed - w * w);
+        er = r * r + aE * (er - r * r);
+    }
+    /** Control update once per sub-block of n samples. */
+    void update (int n, double budgetDb, bool act) noexcept
+    {
+        ratioDb = er > 1.0e-12 ? powerToDb (ed) - powerToDb (er) : -120.0;
+        const double dt = (double) n / rate;
+        if (! act)
+        {
+            reduction = std::max (0.0, reduction - 24.0 * dt);
+            return;
+        }
+        const double excess = ratioDb - budgetDb;
+        if (excess > 0.0)
+            reduction += 20.0 * excess * dt;
+        else
+            reduction -= 6.0 * dt;
+        reduction = std::clamp (reduction, 0.0, 24.0);
+    }
+    double reduction = 0.0, ratioDb = -120.0;
+
+private:
+    BudgetProfile profile = BudgetProfile::Flat;
+    Svf weight, weight2;
+    double rate = 48000.0, aE = 0.0, ed = 0.0, er = 0.0;
+};
+
+/** SCM: monitoring and optional control of the build-up of generated components per region
+    (< 250 Hz, 250 Hz - 2 kHz, 2 - 6 kHz, > 6 kHz). The generated signal d is split with a
+    subtractive splitter (parts sum exactly to d), the reference r with an identical one; region
+    excess x_k = L(d_k) - L(r_k) - T; Guard applies g_k = -(1 - 1/2) max(0, x_k) dB, Strict
+    -(1 - 1/4) max(0, x_k) dB, smoothed (20 ms attack, 200 ms release). Only the generated
+    components are attenuated; the input signal is never touched. */
+class ConflictManager
+{
+public:
+    static constexpr int kRegions = SubtractiveSplitter::kRegions;
+
+    void prepare (double fs) noexcept
+    {
+        static constexpr double edges[3] = { 250.0, 2000.0, 6000.0 };
+        for (auto& s : splitD)
+            s.setup (edges, fs);
+        for (auto& s : splitR)
+            s.setup (edges, fs);
+        aE = onePoleCoefficient (0.100, fs);
+        aAtt = onePoleCoefficient (0.020, fs);
+        aRel = onePoleCoefficient (0.200, fs);
+        reset();
+    }
+    void reset() noexcept
+    {
+        for (auto& s : splitD)
+            s.reset();
+        for (auto& s : splitR)
+            s.reset();
+        ed.fill (0.0);
+        er.fill (0.0);
+        gainDb.fill (0.0);
+        excessDb.fill (-120.0);
+    }
+
+    /** Processes one sample of channel c: returns the controlled generated component. */
+    double process (int c, double d, double r, ConflictMode mode, double thresholdDb) noexcept
+    {
+        std::array<double, kRegions> dk {}, rk {};
+        splitD[(std::size_t) c].process (d, dk.data());
+        splitR[(std::size_t) c].process (r, rk.data());
+        double out = 0.0;
+        for (int k = 0; k < kRegions; ++k)
+        {
+            // Energies average both channels (each channel updates them); gains update once per sample.
+            ed[(std::size_t) k] = dk[(std::size_t) k] * dk[(std::size_t) k] + aE * (ed[(std::size_t) k] - dk[(std::size_t) k] * dk[(std::size_t) k]);
+            er[(std::size_t) k] = rk[(std::size_t) k] * rk[(std::size_t) k] + aE * (er[(std::size_t) k] - rk[(std::size_t) k] * rk[(std::size_t) k]);
+            if (c == 0)
+            {
+                const double x = powerToDb (ed[(std::size_t) k]) - powerToDb (er[(std::size_t) k]) - thresholdDb;
+                excessDb[(std::size_t) k] = x;
+                double target = 0.0;
+                if (mode == ConflictMode::Guard)
+                    target = -0.5 * std::max (0.0, x);
+                else if (mode == ConflictMode::Strict)
+                    target = -0.75 * std::max (0.0, x);
+                target = std::max (target, -24.0);
+                const double a = target < gainDb[(std::size_t) k] ? aAtt : aRel;
+                gainDb[(std::size_t) k] = target + a * (gainDb[(std::size_t) k] - target);
+            }
+            out += dk[(std::size_t) k] * dbToAmplitude (gainDb[(std::size_t) k]);
+        }
+        return out;
+    }
+
+    std::array<double, kRegions> gainDb {}, excessDb {};
+
+private:
+    std::array<SubtractiveSplitter, 2> splitD {}, splitR {};
+    std::array<double, kRegions> ed {}, er {};
+    double aE = 0.0, aAtt = 0.0, aRel = 0.0;
+};
+
+} // namespace zygote::distort::dsp

@@ -65,11 +65,18 @@ TEST_CASE ("Every curve: F' = f and f' matches the analytic slope (numerical che
             // Skip points within h of a corner (hard clip, folds, rectifiers, Chebyshev clamp).
             bool nearCorner = std::abs (u) < 2 * h || std::abs (std::abs (u) - 1.0) < 2 * h || std::abs (std::abs (u) - 3.0) < 2 * h
                               || std::abs (std::abs (u) - 1.5) < 2 * h;
+            if (type == ShapeType::Quantizer)
+            {
+                const double q = std::abs (u) / p.step;
+                nearCorner = nearCorner || std::abs (q - std::floor (q) - 0.5) < 4 * h / p.step;
+            }
             if (nearCorner)
                 continue;
             const double dF = (shapeAntiderivative (type, u + h, p) - shapeAntiderivative (type, u - h, p)) / (2 * h);
             INFO (shapeName (type) << " u=" << u);
             REQUIRE (std::abs (dF - shapeValue (type, u, p)) < 1.0e-6);
+            if (type == ShapeType::Quantizer)
+                continue; // the staircase has zero slope almost everywhere; its declared small-signal gain is statistical
             const double df = (shapeValue (type, u + h, p) - shapeValue (type, u - h, p)) / (2 * h);
             REQUIRE (std::abs (df - shapeSlope (type, u, p)) < 1.0e-5);
         }

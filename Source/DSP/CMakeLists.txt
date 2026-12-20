@@ -5,6 +5,13 @@ add_library(zdist_dsp STATIC
     Core/DspInfo.cpp
     Nonlinear/Shapers.cpp
     Oversampling/Oversampler.cpp
+    Modules/ModuleBase.cpp
+    Modules/DistortionModule.cpp
+    Modules/DriverModule.cpp
+    Modules/ExciterModule.cpp
+    Modules/SaturatorModule.cpp
+    Engine/EngineParams.cpp
+    Engine/ZhiaEngine.cpp
 )
 
 target_include_directories(zdist_dsp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

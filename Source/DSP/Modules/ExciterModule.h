@@ -1,0 +1,62 @@
+#pragma once
+
+#include "DSP/Filters/Svf.h"
+#include "DSP/Modules/ModuleBase.h"
+#include "DSP/Nonlinear/HarmonicShaper.h"
+
+namespace zygote::distort::dsp
+{
+/** EXCITER engine: generates and manages harmonics in a chosen region (docs/DSP_MATHEMATICS.md 4.3).
+
+        x (oversampled) -> sidechain band (HP lowLimit, LP highLimit, focus bell)
+        -> generator: two curves blended by Harmonic Order (low order: asymmetric soft; high order:
+           hard knee), drive from Saturation, exact even/odd balance, softness -> knee
+        -> only the generated part (curve residual) is kept -> placement filter of the mode
+        -> scaled by Amount x adaptive gain -> added to the dry signal
+
+    The dry path is never filtered, so the exciter adds components without equalising the input
+    (its linear reference is the dry signal). The adaptive gain (computed at fs from measured
+    descriptors) lowers the excitation when the input is sibilant, dense or flux-heavy and when the
+    generated energy exceeds a self-limit relative to the input; Transient mode gates it with the
+    transient index. Low-End Harmonics follows the published virtual-bass chain shape (half-wave
+    rectifier and odd curve on the low band, band-pass fc..4fc). Core depth K = 2. */
+class ExciterModule final : public ModuleBase
+{
+public:
+    void setParameters (const ExciterParams& p) noexcept;
+    /** Current adaptive excitation gain (0..1), for the meters. */
+    [[nodiscard]] double adaptiveGain() const noexcept { return lastAdaptive; }
+
+protected:
+    int coreDepth() const noexcept override { return 2; }
+    void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
+    void pre (int, double*, int, bool) noexcept override {}
+    double core (int ch, double x, int i) noexcept override;
+    int coreDelayUsed() const noexcept override { return params.mode == ExciterMode::LowEndHarmonics ? 2 : 1; }
+    void coreLinear (int, double*, int) noexcept override {}
+    void post (int, double*, int, bool) noexcept override {}
+    void prepareModule() override;
+    void resetModule() noexcept override;
+
+private:
+    struct Channel
+    {
+        Svf bandHp, bandLp, focus, placeA, placeB;
+        HarmonicShaper lowOrder, highOrder, rectifier, odd;
+        double xPrev = 0.0, xPrev2 = 0.0, sPrev = 0.0, sPrev2 = 0.0;
+        double corrSR = 0.0, corrSS = 0.0;   // running E[res s], E[s^2] (fundamental removal)
+        // Fs-rate descriptors for the adaptive gain.
+        Svf sibBand, bodyBand, hiBand;
+        OnePole sibEnv, bodyEnv, hiFast, hiSlow, inEnv, genEnv;
+        std::array<double, kSubBlock> gain {};
+    };
+    void configureFilters() noexcept;
+
+    ExciterParams params;
+    std::array<Channel, kMaxChannels> ch {};
+    HarmonicShaper::Settings sLow, sHigh, sRect, sOdd;
+    double orderMix = 0.5, lastAdaptive = 1.0, corrA = 0.01;
+    std::array<double, kMaxChannels> genDbSnapshot { -120.0, -120.0 }; // updated on control ticks only
+};
+
+} // namespace zygote::distort::dsp

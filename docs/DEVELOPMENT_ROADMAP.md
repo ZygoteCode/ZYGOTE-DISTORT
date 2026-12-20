@@ -12,16 +12,16 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
-| M0 | Audit repository, ricerca, gap analysis, architettura, piano test | In corso: repository nuovo, 6 filoni di ricerca agentica avviati (antialiasing, modelli non lineari, psicoacustica, concorrenti e lamentele, crossover/EQ/stereo/loudness, analisi e misure) |
+| M0 | Audit repository, ricerca, gap analysis, architettura, piano test | Ricerca fatta: 6 note di ricerca (antialiasing, modelli non lineari, psicoacustica, concorrenti e lamentele, crossover/EQ/stereo/loudness, analisi e misure); report di sintesi in scrittura |
 | M1 | Core: skeleton plugin, audio engine, parametri, real-time safety, bypass, I/O, metering | Da fare |
 | M2 | Fondamenta non lineari: waveshaping, soft/hard clip, asimmetria, polinomi, analisi armonica, test | **Prima versione fatta**: 16 curve con antiderivata chiusa, motore HGE (scomposizione esatta pari/dispari, bias, compensazione drive), test armonici |
 | M3 | Anti-aliasing: oversampling, filtri, ADAA, misure alias e CPU | **Prima versione fatta**: oversampling half-band polifase 1x–32x (due qualità, latenza intera), ADAA a box di due campioni con latenza intera; misure iniziali nei test |
-| M4 | Distortion Engine | Da fare |
-| M5 | Saturator Engine | Da fare |
-| M6 | Driver Engine (multistadio) | Da fare |
-| M7 | Exciter Engine | Da fare |
-| M8 | ZHIA: integrazione (HAE, HBC, DHEE, SCM, TIE, HRE, HVE) | Da fare |
-| M9 | Routing, multibanda, crossover, stereo, Mid/Side, EQ | Da fare |
+| M4 | Distortion Engine | **Prima versione fatta e testata** |
+| M5 | Saturator Engine | **Prima versione fatta e testata** |
+| M6 | Driver Engine (multistadio) | **Prima versione fatta e testata** |
+| M7 | Exciter Engine | **Prima versione fatta e testata** |
+| M8 | ZHIA: integrazione (HAE, HBC, DHEE, SCM, TIE, HRE, HVE) | **Prima versione fatta**: riferimento lineare, budget, conflitti, transienti, ricostruzione, meter |
+| M9 | Routing, multibanda, crossover, stereo, Mid/Side, EQ | **Prima versione fatta** (EQ grafico ed EQ dinamico rimandati) |
 | M10 | GUI professionale (stile grafico ZYGOTE COMP) e visualizzatori | Da fare |
 | M11 | Preset (obiettivo 250+) | Da fare |
 | M12 | Validazione e release | Da fare |

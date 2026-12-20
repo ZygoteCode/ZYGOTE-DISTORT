@@ -31,3 +31,31 @@ Ogni numero riportato qui proviene da un test o da una misura ripetibile del rep
   Misure: reiezione immagini e alias a 2x −122.5 dB; null test fino a 20 kHz tra −89 e −104 dB per
   2x–32x; risposta all'impulso simmetrica (fase lineare); uscita indipendente dalla suddivisione in
   blocchi.
+
+### Quattro motori e motore ZHIA (M4–M9, prima versione)
+
+- **Telaio comune dei moduli** (`ModuleBase`): guadagno d'ingresso → filtri lineari a fs →
+  oversampling → core non lineare → ritardo di riempimento → decimazione → filtri lineari → mix con
+  l'ingresso allineato. Ogni modulo ha una profondità massima del core K (Distortion 4, Driver 5,
+  Exciter 2, Saturator 3) e latenza intera L = L_os(F) + ceil(K/F), indipendente dall'algoritmo scelto.
+- **Riferimento lineare ("gemello")**: ogni modulo applica a un secondo segnale la propria risposta
+  lineare a piccolo segnale; d = y − r isola ciò che la non linearità aggiunge. Problema trovato
+  con i test: con filtri interni al core (cascate, enfasi, split, Driver) il gemello a fs non
+  coincide con il percorso reale a F·fs (null da −69 dB a 59 Hz fino a 0 dB a 11.7 kHz, causa: le
+  risposte TPT alla stessa frequenza di taglio divergono verso la Nyquist di base). Soluzione:
+  per quei core il gemello passa per lo stesso oversampling (`twinOversampled`). Misura dopo la
+  correzione: null < −60 dB per tutte le curve a piccolo segnale (−50 dB per il Driver, soglia del test).
+- **Distortion**: 24 algoritmi; **Saturator**: 13 tipi (Transformer a flusso: THD a 50 Hz +0.66 dB
+  contro −52.5 dB a 2 kHz con drive +18 dB — le basse saturano per prime come previsto);
+  **Driver**: 9 modi, 1–4 stadi con filtri interstadio, sag, compressione, tone stack, load;
+  **Exciter**: 8 modi, generazione sulla banda laterale con rimozione della componente proporzionale
+  al segnale (la fondamentale non cambia: −0.002 dB; H2 −36 dB, H3 −17 dB su tono a 2 kHz in Presence).
+- **Motore ZHIA**: routing seriale/parallelo/a due corsie, multibanda 1–8 bande LR4/LR8 compensate
+  (ricostruzione piatta entro 6e-7 dB su 20 Hz–20 kHz), EQ pre/post, EQ delle armoniche, Mid/Side,
+  budget armonico (budget −30 dB su hard clip +30 dB: −30.8 dB misurati, riduzione 21.5 dB; in
+  Manual nessuna azione automatica), gestione conflitti per regione, transient integrity, auto-gain
+  BS.1770 (scarto finale 0.001 LU su rumore a 30 s), monitor Delta e Harmonics (null −154 dB).
+- **Invarianza ai blocchi**: due difetti trovati dai test (lavoro di controllo per chiamata invece
+  che per segmento di 32 campioni: aggiornamento dell'auto-gain e snapshot dell'exciter) e corretti;
+  ora l'uscita con blocchi da 1, 32, 512 e casuali è identica bit per bit.
+- Suite: 32 casi di test, 1 452 592 asserzioni, tutte superate.

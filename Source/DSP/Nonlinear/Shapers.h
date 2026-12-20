@@ -28,6 +28,7 @@ enum class ShapeType : int
     FullRectifier,   // |u|                                      even only (octave)
     HalfRectifier,   // max(u, 0)                                linear + even
     Chebyshev,       // u + sum c_n T_n(u), |u| <= 1 (clamped)    harmonic targeting
+    Quantizer,       // step round(u / step), mid-tread staircase   quantization (antialiased by ADAA)
     Count
 };
 
@@ -38,6 +39,7 @@ struct ShapeParams
     double knee = 0.5;                       // KneeClip / AsymKnee: k in [0.02, 1]
     double asym = 0.5;                       // DiodeAsym / AsymSoft / AsymKnee: negative ceiling a in [0.1, 1]
     std::array<double, 7> cheb {};           // c_2..c_6 in cheb[2..6]
+    double step = 1.0 / 128.0;               // Quantizer step (2^(1 - bits))
 };
 
 namespace shapes
@@ -133,6 +135,7 @@ inline double shapeValue (ShapeType type, double u, const ShapeParams& p) noexce
         case ShapeType::FullRectifier: return std::abs (u);
         case ShapeType::HalfRectifier: return std::max (u, 0.0);
         case ShapeType::Chebyshev:     return chebP (std::clamp (u, -1.0, 1.0), p);
+        case ShapeType::Quantizer:     return p.step * std::round (u / p.step);
         case ShapeType::Count:         break;
     }
     return u;
@@ -182,6 +185,16 @@ inline double shapeAntiderivative (ShapeType type, double u, const ShapeParams& 
                 return chebP1 (-1.0, p) + chebP (-1.0, p) * (u + 1.0);
             return chebP1 (u, p);
         }
+        case ShapeType::Quantizer:
+        {
+            // Staircase q(t) = step round(t / step): with k = round(|u| / step),
+            // F(u) = step^2 k (k - 1) / 2 + k step (|u| - (k - 1/2) step) for k >= 1, 0 for k = 0 (even).
+            const double s = p.step;
+            const double k = std::round (a / s);
+            if (k < 1.0)
+                return 0.0;
+            return s * s * k * (k - 1.0) * 0.5 + k * s * (a - (k - 0.5) * s);
+        }
         case ShapeType::Count:         break;
     }
     return 0.5 * u * u;
@@ -223,6 +236,7 @@ inline double shapeSlope (ShapeType type, double u, const ShapeParams& p) noexce
         case ShapeType::FullRectifier: return u > 0.0 ? 1.0 : (u < 0.0 ? -1.0 : 0.0);
         case ShapeType::HalfRectifier: return u > 0.0 ? 1.0 : (u < 0.0 ? 0.0 : 0.5);
         case ShapeType::Chebyshev:     return a <= 1.0 ? chebDp (u, p) : 0.0;
+        case ShapeType::Quantizer:     return 1.0; // statistical small-signal gain (quantiser = x + error)
         case ShapeType::Count:         break;
     }
     return 1.0;

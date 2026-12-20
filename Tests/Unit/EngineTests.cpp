@@ -1,0 +1,330 @@
+// ZHIA engine: routing, latency, multiband, stereo, reconstruction, controllers, real-time
+// contract (docs/ARCHITECTURE.md, docs/MEASUREMENT_PROTOCOL.md).
+#include "DSP/Engine/ZhiaEngine.h"
+#include "Support/AllocationCounter.h"
+#include "Support/Spectrum.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <cmath>
+#include <memory>
+#include <random>
+#include <vector>
+
+using namespace zygote::distort::dsp;
+using namespace zygote::test;
+
+namespace
+{
+constexpr double kFs = 48000.0;
+using Stereo = std::vector<std::vector<float>>;
+
+Stereo noiseSignal (std::size_t n, unsigned seed, double rms)
+{
+    std::mt19937 rng (seed);
+    std::normal_distribution<double> d (0.0, rms);
+    Stereo s (2, std::vector<float> (n));
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        s[0][i] = (float) d (rng);
+        s[1][i] = (float) (0.6 * s[0][i] + 0.4 * d (rng));
+    }
+    return s;
+}
+
+Stereo sineSignal (std::size_t n, std::size_t binK, std::size_t frame, double amp)
+{
+    Stereo s (2, std::vector<float> (n));
+    for (std::size_t i = 0; i < n; ++i)
+        s[0][i] = s[1][i] = (float) (amp * std::sin (kTwoPi * (double) binK * (double) i / (double) frame));
+    return s;
+}
+
+Stereo render (ZhiaEngine& e, Stereo x, int block, unsigned randomSeed = 0)
+{
+    std::mt19937 rng (randomSeed);
+    std::uniform_int_distribution<int> len (1, 700);
+    for (std::size_t off = 0; off < x[0].size();)
+    {
+        const int n = (int) std::min<std::size_t> ((std::size_t) (randomSeed ? len (rng) : block), x[0].size() - off);
+        float* p[2] = { x[0].data() + off, x[1].data() + off };
+        e.process (p, 2, n);
+        off += (std::size_t) n;
+    }
+    return x;
+}
+
+std::unique_ptr<ZhiaEngine> makeEngine (const EngineParams& p)
+{
+    auto e = std::make_unique<ZhiaEngine>();
+    e->setParameters (p);
+    e->prepare (kFs, 512, 2);
+    return e;
+}
+
+EngineParams fullParams()
+{
+    EngineParams p;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 12.0;
+    p.distortion.type = DistortionType::TubeInspired;
+    p.driver.common.enabled = true;
+    p.driver.common.driveDb = 6.0;
+    p.exciter.common.enabled = true;
+    p.exciter.amount = 0.4;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 6.0;
+    p.saturator.type = SaturatorType::Tape;
+    p.bands = 3;
+    p.zhia.intelligence = IntelligenceMode::Adaptive;
+    p.zhia.budgetEnabled = true;
+    p.zhia.conflict = ConflictMode::Guard;
+    p.zhia.dynamicsAmount = 0.5;
+    p.zhia.attackDriveDb = -6.0;
+    p.zhia.transientMode = TransientMode::Punch;
+    p.preEq.enabled = true;
+    p.preEq.hpSlope = 2;
+    p.postEq.enabled = true;
+    p.postEq.highShelfDb = -2.0;
+    p.autoGain = true;
+    p.stereo = StereoMode::MidSide;
+    p.harmonicSpread = 0.5;
+    return p;
+}
+} // namespace
+
+TEST_CASE ("With no module enabled the engine is an exact one-sample delay", "[engine][transparency]")
+{
+    EngineParams p;
+    auto e = makeEngine (p);
+    REQUIRE (e->getLatencySamples() == 1);
+    const auto x = noiseSignal (6000, 1, 0.3);
+    const auto y = render (*e, x, 256);
+    for (int c = 0; c < 2; ++c)
+        for (std::size_t i = 1; i < x[0].size(); ++i)
+            REQUIRE (y[(std::size_t) c][i] == x[(std::size_t) c][i - 1]);
+}
+
+TEST_CASE ("Reported latency matches the measured delay for every topology", "[engine][latency]")
+{
+    const auto topo = GENERATE (Topology::Serial, Topology::Parallel, Topology::Split);
+    // Modules with a flat linear response (the Driver's tone filters would move the impulse peak).
+    EngineParams p;
+    p.topology = topo;
+    p.distortion.common.enabled = true;
+    p.saturator.common.enabled = true;
+    p.saturator.common.oversampling = 3; // 4x
+    p.saturator.type = SaturatorType::Soft;
+    p.exciter.common.enabled = true;
+    p.exciter.common.oversampling = 2;   // 2x
+    p.driveCompensation = 1.0;
+    auto e = makeEngine (p);
+    const int L = e->getLatencySamples();
+    REQUIRE (L == e->latencyFor (p));
+    Stereo x (2, std::vector<float> (4096, 0.0f));
+    x[0][1000] = x[1][1000] = 1.0e-4f; // small: every stage is in its linear region
+    const auto y = render (*e, x, 512);
+    std::size_t peak = 0;
+    for (std::size_t i = 0; i < y[0].size(); ++i)
+        if (std::abs (y[0][i]) > std::abs (y[0][peak]))
+            peak = i;
+    INFO ("topology " << (int) topo << " latency " << L);
+    REQUIRE ((int) peak - 1000 == L);
+}
+
+TEST_CASE ("Engine output does not depend on the host block size", "[engine][realtime]")
+{
+    const auto p = fullParams();
+    const auto x = noiseSignal (12000, 3, 0.25);
+    auto a = makeEngine (p);
+    auto b = makeEngine (p);
+    auto c = makeEngine (p);
+    const auto ya = render (*a, x, 512);
+    const auto yb = render (*b, x, 1);
+    const auto yc = render (*c, x, 0, 99);
+    REQUIRE (ya == yb);
+    REQUIRE (ya == yc);
+}
+
+TEST_CASE ("Engine never allocates while processing", "[engine][realtime]")
+{
+    auto p = fullParams();
+    p.bands = 4;
+    auto e = makeEngine (p);
+    auto x = noiseSignal (4800, 4, 0.3);
+    ScopedAllocationCounter counter;
+    for (std::size_t off = 0; off + 480 <= x[0].size(); off += 480)
+    {
+        float* ptr[2] = { x[0].data() + off, x[1].data() + off };
+        e->setParameters (p);
+        e->process (ptr, 2, 480);
+    }
+    REQUIRE (counter.allocations() == 0);
+}
+
+TEST_CASE ("Engine stays finite on pathological input", "[engine][stability]")
+{
+    auto p = fullParams();
+    p.distortion.type = DistortionType::Feedback;
+    p.distortion.feedback = 0.95;
+    p.distortion.common.driveDb = 40.0;
+    auto e = makeEngine (p);
+    auto x = noiseSignal (8000, 5, 0.5);
+    x[0][100] = std::numeric_limits<float>::quiet_NaN();
+    x[1][200] = std::numeric_limits<float>::infinity();
+    x[0][300] = 1.0e30f;
+    x[1][301] = -1.0e30f;
+    const auto y = render (*e, x, 333);
+    for (const auto& ch : y)
+        for (float v : ch)
+        {
+            REQUIRE (std::isfinite (v));
+            REQUIRE (std::abs (v) < 100.0f);
+        }
+}
+
+TEST_CASE ("Multiband split reconstructs a flat magnitude (all-pass compensated)", "[engine][multiband]")
+{
+    const int bandsN = GENERATE (2, 4, 8);
+    const int order = GENERATE (4, 8);
+    EngineParams p;
+    p.bands = bandsN;
+    p.crossoverOrder = order;
+    auto e = makeEngine (p);
+    Stereo x (2, std::vector<float> (65536, 0.0f));
+    x[0][0] = x[1][0] = 1.0f;
+    const auto y = render (*e, x, 512);
+    std::vector<Complex> spec (y[0].begin(), y[0].end());
+    fft (spec);
+    double worst = 0.0;
+    for (std::size_t k = 28; k < 27307; ++k) // 20 Hz .. 20 kHz
+        worst = std::max (worst, std::abs (20.0 * std::log10 (std::abs (spec[k]))));
+    WARN (bandsN << " bands LR" << order << ": worst deviation " << worst << " dB");
+    REQUIRE (worst < 0.01);
+}
+
+TEST_CASE ("Mid/Side domain round trip is transparent", "[engine][stereo]")
+{
+    EngineParams p;
+    p.stereo = StereoMode::MidSide;
+    auto e = makeEngine (p);
+    const auto x = noiseSignal (6000, 6, 0.3);
+    const auto y = render (*e, x, 256);
+    for (int c = 0; c < 2; ++c)
+        for (std::size_t i = 1; i < x[0].size(); ++i)
+            REQUIRE (std::abs (y[(std::size_t) c][i] - x[(std::size_t) c][i - 1]) < 1.0e-6f);
+}
+
+TEST_CASE ("Harmonics monitor and Harmonics amount separate the generated components", "[engine][reconstruction]")
+{
+    EngineParams p;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.saturator.type = SaturatorType::Soft;
+    p.driveCompensation = 1.0;
+    const auto x = sineSignal (32768, 101, 16384, 0.4);
+    auto eNormal = makeEngine (p);
+    const auto yN = render (*eNormal, x, 512);
+    p.monitor = MonitorMode::Harmonics;
+    auto eHarm = makeEngine (p);
+    const auto yH = render (*eHarm, x, 512);
+    p.monitor = MonitorMode::Normal;
+    p.zhia.harmonics = 0.0;
+    auto eLin = makeEngine (p);
+    const auto yL = render (*eLin, x, 512);
+    const int L = eNormal->getLatencySamples();
+    // Normal = linear reference + generated; with unity small-signal gain the reference is the
+    // delayed input, so Normal - Harmonics and the Harmonics-amount-0 output both null against it.
+    double e1 = 0.0, e2 = 0.0, ref = 0.0;
+    for (std::size_t i = 8192; i < x[0].size(); ++i)
+    {
+        const double xd = x[0][i - (std::size_t) L];
+        e1 += std::pow ((double) yN[0][i] - (double) yH[0][i] - xd, 2.0);
+        e2 += std::pow ((double) yL[0][i] - xd, 2.0);
+        ref += xd * xd;
+    }
+    WARN ("null Normal-Harmonics vs input " << 10.0 * std::log10 (e1 / ref) << " dB, harmonics=0 " << 10.0 * std::log10 (e2 / ref) << " dB");
+    REQUIRE (10.0 * std::log10 (e1 / ref) < -60.0);
+    REQUIRE (10.0 * std::log10 (e2 / ref) < -60.0);
+    // ...and the generated part is substantial at this drive.
+    const auto th = analyseTone (std::vector<double> (yN[0].begin() + 16384, yN[0].end()).data(), 16384, 101);
+    REQUIRE (th.thdDb() > -40.0);
+}
+
+TEST_CASE ("Harmonic budget holds the generated energy near the budget", "[engine][zhia]")
+{
+    EngineParams p;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 30.0;
+    p.distortion.type = DistortionType::HardClip;
+    p.driveCompensation = 1.0;
+    p.zhia.intelligence = IntelligenceMode::Adaptive;
+    p.zhia.budgetEnabled = false;
+    const auto x = sineSignal (48000 * 3, 101, 16384, 0.4);
+    auto free = makeEngine (p);
+    render (*free, x, 512);
+    const float freeRatio = free->getMeters().harmonicRatioDb;
+    p.zhia.budgetEnabled = true;
+    p.zhia.budgetDb = -30.0;
+    auto limited = makeEngine (p);
+    render (*limited, x, 512);
+    const float limRatio = limited->getMeters().harmonicRatioDb;
+    WARN ("free " << freeRatio << " dB, budget -30: " << limRatio << " dB, reduction " << limited->getMeters().budgetReductionDb << " dB");
+    REQUIRE (freeRatio > -20.0f);
+    REQUIRE (limRatio < -26.0f);
+    // Manual mode never changes anything automatically.
+    p.zhia.intelligence = IntelligenceMode::Manual;
+    auto manual = makeEngine (p);
+    render (*manual, x, 512);
+    REQUIRE (manual->getMeters().budgetReductionDb == 0.0f);
+}
+
+TEST_CASE ("Auto gain matches the output loudness to the input (BS.1770)", "[engine][loudness]")
+{
+    EngineParams p;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.saturator.type = SaturatorType::Soft;
+    p.driveCompensation = 0.0; // raw gain: the processed signal is much louder
+    p.autoGain = true;
+    auto e = makeEngine (p);
+    // 30 s: the matching loop (3 s gated loudness, 1 s smoothing) and the 3 s short-term meter
+    // that checks it have both settled.
+    const auto x = noiseSignal (48000 * 30, 8, 0.05);
+    render (*e, x, 512);
+    const auto& m = e->getMeters();
+    WARN ("in " << m.inLufsS << " LUFS, out " << m.outLufsS << " LUFS, auto gain " << m.autoGainDb << " dB");
+    REQUIRE (std::abs (m.outLufsS - m.inLufsS) < 0.25f);
+}
+
+TEST_CASE ("Engine bypass outputs the input delayed by the latency", "[engine][transparency]")
+{
+    auto p = fullParams();
+    p.bypass = true;
+    auto e = makeEngine (p);
+    const auto x = noiseSignal (8000, 9, 0.3);
+    const auto y = render (*e, x, 256);
+    const int L = e->getLatencySamples();
+    for (int c = 0; c < 2; ++c)
+        for (std::size_t i = 2000; i < x[0].size(); ++i)
+            REQUIRE (y[(std::size_t) c][i] == x[(std::size_t) c][i - (std::size_t) L]);
+}
+
+TEST_CASE ("Structural changes update the latency without invalid output", "[engine][realtime]")
+{
+    EngineParams p;
+    auto e = makeEngine (p);
+    auto x = noiseSignal (9600, 10, 0.3);
+    REQUIRE (e->getLatencySamples() == 1);
+    p.distortion.common.enabled = true;
+    p.distortion.common.oversampling = 3;
+    e->setParameters (p);
+    const auto y = render (*e, x, 480);
+    REQUIRE (e->getLatencySamples() == e->latencyFor (p));
+    REQUIRE (e->getLatencySamples() > 1);
+    for (const auto& ch : y)
+        for (float v : ch)
+            REQUIRE (std::isfinite (v));
+}
+
