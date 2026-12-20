@@ -4,6 +4,7 @@
 #include "DSP/Core/Smoothing.h"
 #include "DSP/Engine/EngineParams.h"
 #include "DSP/Engine/ModuleGroup.h"
+#include "DSP/Filters/Cabinet.h"
 #include "DSP/Filters/Crossover.h"
 #include "DSP/Filters/DynamicEq.h"
 #include "DSP/Filters/EqChain.h"
@@ -15,6 +16,7 @@
 #include "DSP/ZHIA/Zhia.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -83,7 +85,15 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset() noexcept;
     void setParameters (const EngineParams& p) noexcept;
-    void process (float* const* io, int numChannels, int numSamples, const Tap* tap = nullptr) noexcept;
+    /** sidechain: optional external detection input (numSamples samples per channel). */
+    void process (float* const* io, int numChannels, int numSamples, const Tap* tap = nullptr, const float* const* sidechain = nullptr,
+                  int sidechainChannels = 0) noexcept;
+
+    /** Hands a user cabinet response (at `sampleRate`, resampled here linearly is not done: the
+        caller passes it at the engine rate) to the audio thread. Any thread; never blocks: the
+        newest response is picked up at the next 32-sample boundary. */
+    void submitUserCabinet (const float* taps, int numTaps) noexcept;
+    [[nodiscard]] double getSampleRate() const noexcept { return fs; }
 
     [[nodiscard]] int getLatencySamples() const noexcept { return latency; }
     [[nodiscard]] const EngineMeters& getMeters() const noexcept { return meters; }
@@ -108,6 +118,7 @@ private:
         int quality = 0;
         int bands = 1;
         int crossoverType = 0;
+        int cabinet = 0;                       // Cabinet::Model (0 = off: no convolution, no latency)
         StereoMode stereo = StereoMode::Stereo;
         SendPoint sendPoint = SendPoint::Pre;
         std::array<std::array<bool, kNumModules>, kMaxBands> use {};
@@ -152,6 +163,8 @@ private:
         int chain = 0;                               // slot latency without the output stage
         std::array<DelayLine, kMaxChannels> dryMix {}, dryBypass {}, transientDelay {};
         std::array<DelayLine, kMaxChannels> ctlTransient {}, ctlDrive {}; // controls aligned with linear-phase bands
+        Cabinet cabinet;
+        std::array<DelayLine, kMaxChannels> cabDryY {}, cabDryR {};       // uncabinet paths for the Cabinet Mix
     };
 
     enum class Phase
@@ -180,7 +193,9 @@ private:
     void runBand (Slot& s, int b, double* const* w, double* const* t, double* const* mon, int C, int n, const ModuleControl& ctl) noexcept;
     void runLane (BandGraph& bg, int lane, double* const* w, double* const* t, double* const* mon, int C, int n,
                   const ModuleControl& ctl) noexcept;
-    void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap) noexcept;
+    void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap,
+                          const float* const* sidechain, int sidechainChannels) noexcept;
+    double lfoValue (double phase) noexcept;
     void updateModuleParameters() noexcept;
     void startTransitionIfNeeded() noexcept;
 
@@ -201,6 +216,13 @@ private:
     GraphicEq graphicEq;
     DynamicEq dynamicEq;
     int appliedGeqPosition = -1;
+    // Modulation
+    double lfoPhase = 0.0, lfoRandom = 0.0, lfoRandomTarget = 0.0, lfoRandomSmooth = 0.0, modEnv = 0.0;
+    std::uint32_t lfoSeed = 0x1234567u;
+    // User cabinet mailbox (0 free, 1 writing, 2 ready, 3 reading)
+    std::vector<double> cabStaging;
+    std::atomic<int> cabStagingState { 0 };
+    int cabStagingTaps = 0;
     std::array<TiltFilter, kMaxChannels> harmTilt {};
     std::array<Svf, kMaxChannels> harmLowCut {}, harmHighCut {};
     std::array<ButterworthFilter, kMaxChannels> lowPreserve {};

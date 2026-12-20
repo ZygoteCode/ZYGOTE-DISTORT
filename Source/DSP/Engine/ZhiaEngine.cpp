@@ -262,6 +262,7 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
     c.quality = std::clamp (p.oversamplingQuality, 0, (int) OversamplingQuality::Count - 1);
     c.bands = std::clamp (p.bands, 1, kMaxBands);
     c.crossoverType = std::clamp (p.crossoverType, 0, (int) CrossoverType::Count - 1);
+    c.cabinet = std::clamp (p.cabinetModel, 0, (int) Cabinet::ModelCount - 1);
     c.stereo = (int) p.stereo < (int) StereoMode::Count ? p.stereo : StereoMode::Stereo;
     c.sendPoint = p.sendPoint == SendPoint::Post ? SendPoint::Post : SendPoint::Pre;
     for (int b = 0; b < c.bands; ++b)
@@ -285,7 +286,7 @@ int ZhiaEngine::slotLatency (const Config& c) const noexcept
     int l = 0;
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, bandLatency (c, b));
-    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs);
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latency() : 0);
 }
 
 int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
@@ -295,7 +296,7 @@ int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, planBand (c, p, b).latency);
     // + the linear-phase crossover, + the output ceiling's one-sample delay
-    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + 1;
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latency() : 0) + 1;
 }
 
 //==================================================================================================
@@ -333,6 +334,10 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
                 d.prepare (kSlotDelayCapacity);
         for (auto& sp : s.splitter)
             sp.prepare (fs);
+        s.cabinet.prepare (fs);
+        for (auto* arr : { &s.cabDryY, &s.cabDryR })
+            for (auto& d : *arr)
+                d.prepare (Cabinet::latency() + 1);
         s.valid = false;
     }
     for (int c = 0; c < kMaxChannels; ++c)
@@ -345,6 +350,9 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     graphicEq.prepare (fs);
     dynamicEq.prepare (fs);
     appliedGeqPosition = -1;
+    cabStaging.assign ((std::size_t) Cabinet::maxTapsFor (fs), 0.0);
+    cabStagingTaps = 0;
+    cabStagingState.store (0);
     descriptors.prepare (fs);
     loudIn.prepare (fs);
     loudOut.prepare (fs);
@@ -403,9 +411,10 @@ void ZhiaEngine::resetSlot (Slot& s) noexcept
     }
     for (auto& sp : s.splitter)
         sp.reset();
-    for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive })
+    for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive, &s.cabDryY, &s.cabDryR })
         for (auto& d : *arr)
             d.reset();
+    s.cabinet.reset();
 }
 
 void ZhiaEngine::reset() noexcept
@@ -426,6 +435,8 @@ void ZhiaEngine::reset() noexcept
     }
     graphicEq.reset();
     dynamicEq.reset();
+    lfoPhase = lfoRandom = lfoRandomSmooth = modEnv = 0.0;
+    lfoSeed = 0x1234567u;
     descriptors.reset();
     loudIn.reset();
     loudOut.reset();
@@ -533,7 +544,9 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
     }
     // The bands leave the splitter xover samples late (linear phase); they are aligned to the
     // slowest band, and the dry paths to the whole slot.
-    s.chain = chain + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs);
+    const int cab = c.cabinet != 0 ? Cabinet::latency() : 0;
+    s.chain = chain + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + cab;
+    s.cabinet.setModel (c.cabinet);
     for (int b = 0; b < c.bands; ++b)
     {
         auto& bg = s.band[(std::size_t) b];
@@ -549,8 +562,10 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
         s.dryMix[(std::size_t) ch].setDelay (s.chain);
         s.dryBypass[(std::size_t) ch].setDelay (s.chain + 1);
         s.transientDelay[(std::size_t) ch].setDelay (s.chain);
-        s.ctlTransient[(std::size_t) ch].setDelay (s.chain - chain);
-        s.ctlDrive[(std::size_t) ch].setDelay (s.chain - chain);
+        s.ctlTransient[(std::size_t) ch].setDelay (s.chain - chain - cab);
+        s.ctlDrive[(std::size_t) ch].setDelay (s.chain - chain - cab);
+        s.cabDryY[(std::size_t) ch].setDelay (cab);
+        s.cabDryR[(std::size_t) ch].setDelay (cab);
     }
     s.appliedCrossover.fill (-1.0); // re-run the splitter set-up with the band count and slope
     resetSlot (s);
@@ -966,6 +981,21 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
                 io.mon[c][i] += tm[c][i];
             }
     }
+    if (s.cfg.cabinet != 0)
+    {
+        // Speaker cabinet on the processed path and its reference alike (Mix blends the delayed
+        // uncabinet signals, so the blend stays linear and aligned).
+        const double cm = clamp01 (params.cabinetMix);
+        for (int c = 0; c < C; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                double y = io.y[c][i], r = io.r[c][i];
+                const double dy = s.cabDryY[(std::size_t) c].process (y), dr = s.cabDryR[(std::size_t) c].process (r);
+                s.cabinet.process (c, y, r);
+                io.y[c][i] = dy + cm * (y - dy);
+                io.r[c][i] = dr + cm * (r - dr);
+            }
+    }
     for (int c = 0; c < C; ++c)
         for (int i = 0; i < n; ++i)
         {
@@ -976,7 +1006,20 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
 }
 
 //==================================================================================================
-void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int off, int n, int C, const Tap* tap) noexcept
+double ZhiaEngine::lfoValue (double ph) noexcept
+{
+    switch (params.modulation.lfoShape)
+    {
+        case 1: return 1.0 - 4.0 * std::abs (ph - 0.5);                                   // triangle
+        case 2: return std::tanh (6.0 * std::sin (kTwoPi * ph)) / std::tanh (6.0);       // square (soft edges)
+        case 3: return 2.0 * ph - 1.0;                                                     // saw (smoothed below)
+        case 4: return lfoRandom;                                                          // random steps (smoothed below)
+        default: return std::sin (kTwoPi * ph);
+    }
+}
+
+void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int off, int n, int C, const Tap* tap,
+                                  const float* const* sc, int scC) noexcept
 {
     // Control-rate work happens on 32-sample boundaries of the global counter only (start of a
     // segment) or when a segment completes, never per host call: the output is then independent
@@ -1058,8 +1101,19 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
 
     Block x {}, u {}, s {}, tauIn {};
     ModuleControl ctl;
-    double mono[kSubBlock] {};
+    double mono[kSubBlock] {}, modMix[kSubBlock] {};
     const double link = act.cfg.stereo == StereoMode::DualMono ? 0.0 : clamp01 (params.stereoLink);
+    // External side-chain: the transient / dynamic-drive detection (and optionally the modulation
+    // envelope) read it instead of the input.
+    const bool useSc = params.sidechain && sc != nullptr && scC > 0;
+    const auto& md = params.modulation;
+    const bool modOn = md.lfoDriveDb != 0.0 || md.lfoMix != 0.0 || md.lfoBias != 0.0 || md.envDriveDb != 0.0 || md.envMix != 0.0
+                       || md.envBias != 0.0;
+    const double envAtt = std::exp (-1.0 / (std::max (0.1, md.envAttackMs) * 0.001 * fs));
+    const double envRel = std::exp (-1.0 / (std::max (1.0, md.envReleaseMs) * 0.001 * fs));
+    const double lfoStep = std::clamp (md.lfoRateHz, 0.001, 50.0) / fs;
+    const double smooth = std::exp (-1.0 / (0.003 * fs));
+    double lfoAtStart = 0.0, envAtStart = 0.0;
 
     for (int i = 0; i < n; ++i)
     {
@@ -1079,9 +1133,47 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             for (int c = 0; c < 2; ++c)
                 if (tap->input[(std::size_t) c] != nullptr)
                     tap->input[(std::size_t) c][off + i] = (float) x[std::min (c, C - 1)][i];
+        double detIn[kMaxChannels] { std::abs (x[0][i]), C == 2 ? std::abs (x[1][i]) : 0.0 };
+        if (useSc)
+        {
+            double scPeak = 0.0;
+            for (int c = 0; c < C; ++c)
+            {
+                detIn[c] = std::abs (std::clamp (sanitise ((double) sc[std::min (c, scC - 1)][off + i]), -64.0, 64.0));
+                scPeak = std::max (scPeak, detIn[c]);
+            }
+            peakAbs = scPeak;
+        }
+        // Modulation sources: LFO (smoothed for the shapes with steps) and envelope follower.
+        double lfo = 0.0, env = 0.0;
+        if (modOn)
+        {
+            lfoPhase += lfoStep;
+            if (lfoPhase >= 1.0)
+            {
+                lfoPhase -= 1.0;
+                lfoSeed ^= lfoSeed << 13;
+                lfoSeed ^= lfoSeed >> 17;
+                lfoSeed ^= lfoSeed << 5;
+                lfoRandom = ((double) lfoSeed / 4294967296.0) * 2.0 - 1.0;
+            }
+            const double raw = lfoValue (lfoPhase);
+            lfoRandomSmooth = raw + smooth * (lfoRandomSmooth - raw);
+            lfo = md.lfoShape >= 2 ? lfoRandomSmooth : raw;
+            const double envDet = (md.envSource == 1 && useSc) ? 0.5 * (detIn[0] + detIn[C - 1]) : 0.5 * (std::abs (x[0][i]) + std::abs (x[C - 1][i]));
+            modEnv = envDet + (envDet > modEnv ? envAtt : envRel) * (modEnv - envDet);
+            env = std::clamp ((amplitudeToDb (modEnv) + 48.0) / 48.0, 0.0, 1.0);
+            modMix[i] = lfo * md.lfoMix + env * md.envMix;
+            if (i == 0)
+            {
+                lfoAtStart = lfo;
+                envAtStart = env;
+            }
+        }
+        const double modDrive = modOn ? lfo * md.lfoDriveDb + env * md.envDriveDb : 0.0;
         for (int c = 0; c < C; ++c)
         {
-            const double det = link * peakAbs + (1.0 - link) * std::abs (x[c][i]);
+            const double det = link * peakAbs + (1.0 - link) * detIn[c];
             const double tau = transient[(std::size_t) c].process (det);
             ctl.transient[(std::size_t) c][(std::size_t) i] = tau;
             tauIn[c][i] = tau;
@@ -1091,7 +1183,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                                 * (z.attackDriveDb * tau + z.sustainDriveDb * (1.0 - tau) + z.lowLevelDb * td.lowLevelIndex()
                                    - 12.0 * clamp01 (z.peakGuard) * td.peakIndex());
             const double tieOff = tieAmt * (tie.attackDb * tau + tie.sustainDb * (1.0 - tau));
-            ctl.driveOffsetDb[(std::size_t) c][(std::size_t) i] = dhee + tieOff - budget.reduction;
+            ctl.driveOffsetDb[(std::size_t) c][(std::size_t) i] = dhee + tieOff - budget.reduction + modDrive;
         }
         if (C == 1)
         {
@@ -1120,6 +1212,12 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     {
         ctl.channelDriveDb = { std::clamp (params.channelOffsetDb, -12.0, 12.0), -std::clamp (params.channelOffsetDb, -12.0, 12.0) };
         ctl.channelBias = { 0.15 * clamp01 (params.harmonicSpread), -0.15 * clamp01 (params.harmonicSpread) };
+    }
+    if (modOn)
+    {
+        const double biasMod = 0.5 * (lfoAtStart * md.lfoBias + envAtStart * md.envBias); // control rate
+        for (auto& b : ctl.channelBias)
+            b = std::clamp (b + biasMod, -0.6, 0.6);
     }
     ctl.excitation = dbToAmplitude (-budget.reduction);
     ctl.controlTick = segmentStart;
@@ -1198,7 +1296,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     const double bypassTarget = params.bypass ? 1.0 : 0.0;
     for (int i = 0; i < n; ++i)
     {
-        const double mx = mixSm.step();
+        const double mx = clamp01 (mixSm.step() + modMix[i]);
         for (int c = 0; c < C; ++c)
         {
             const double tau = A.tau[c][i];
@@ -1337,7 +1435,24 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     blockSamples += n;
 }
 
-void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, const Tap* tap) noexcept
+void ZhiaEngine::submitUserCabinet (const float* taps, int numTaps) noexcept
+{
+    int expected = 0;
+    if (! cabStagingState.compare_exchange_strong (expected, 1))
+    {
+        expected = 2; // replace an unconsumed response
+        if (! cabStagingState.compare_exchange_strong (expected, 1))
+            return;   // the audio thread is reading it right now: the caller may retry
+    }
+    const int n = std::clamp (numTaps, 0, (int) cabStaging.size());
+    for (int i = 0; i < n; ++i)
+        cabStaging[(std::size_t) i] = (double) taps[i];
+    cabStagingTaps = n;
+    cabStagingState.store (2, std::memory_order_release);
+}
+
+void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, const Tap* tap, const float* const* sidechain,
+                          int sidechainChannels) noexcept
 {
     const int C = std::clamp (std::min (numChannels, preparedChannels), 1, kMaxChannels);
     if (numSamples <= 0)
@@ -1371,7 +1486,17 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
         }
         const int toBoundary = kSubBlock - (int) (sampleCounter % (std::uint64_t) kSubBlock);
         const int n = std::min (toBoundary, numSamples - offset);
-        processSubBlock (io, io, offset, n, C, tap);
+        if ((sampleCounter % (std::uint64_t) kSubBlock) == 0 && cabStagingState.load (std::memory_order_acquire) == 2)
+        {
+            int expected = 2;
+            if (cabStagingState.compare_exchange_strong (expected, 3))
+            {
+                for (auto& sl : slots)
+                    sl.cabinet.setUserResponse (cabStaging.data(), cabStagingTaps);
+                cabStagingState.store (0, std::memory_order_release);
+            }
+        }
+        processSubBlock (io, io, offset, n, C, tap, sidechain, sidechainChannels);
         sampleCounter += (std::uint64_t) n;
         offset += n;
     }

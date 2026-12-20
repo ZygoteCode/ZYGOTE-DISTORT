@@ -5,6 +5,7 @@ add_library(zdist_dsp STATIC
     Core/DspInfo.cpp
     Core/Fft.cpp
     Filters/PartitionedConvolver.cpp
+    Filters/Cabinet.cpp
     Nonlinear/Shapers.cpp
     Oversampling/FirKernels.cpp
     Oversampling/Oversampler.cpp

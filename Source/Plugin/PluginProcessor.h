@@ -139,6 +139,12 @@ public:
     presets::PresetManager& getPresetManager();
     HarmonicAnalyzer& getAnalyzer();
 
+    /** User cabinet impulse response (message thread): reads the file (first channels mixed),
+        resamples it to the current rate (windowed sinc), normalises it to 0 dB at 800 Hz and hands
+        it to the engine; the path is stored in the plugin state. Returns false if unreadable. */
+    bool loadCabinetIr (const juce::File& file);
+    juce::String getCabinetIrName() const;
+
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -152,6 +158,7 @@ private:
     juce::ValueTree captureSnapshot();
     void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property) override;
     void valueTreeRedirected (juce::ValueTree& tree) override;
+    void submitCabinetIr();
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState state;
@@ -169,6 +176,9 @@ private:
     std::unique_ptr<HarmonicAnalyzer> analyzer;
     std::array<juce::ValueTree, kNumSlots> abSlots;
     int abActive = 0;
+    std::vector<float> irSource;          // the loaded file, mono, at irSourceRate
+    double irSourceRate = 0.0;
+    std::vector<float> irAtRate;          // resampled to the engine rate (message thread)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZygoteDistortProcessor)
 };

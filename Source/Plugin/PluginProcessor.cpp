@@ -1,5 +1,7 @@
 #include "Plugin/PluginProcessor.h"
 
+#include <juce_audio_formats/juce_audio_formats.h>
+
 #include "DSP/Engine/ParamTable.h"
 #include "Plugin/PluginEditor.h"
 
@@ -43,7 +45,8 @@ namespace
 ZygoteDistortProcessor::ZygoteDistortProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
       state (*this, &undoManager, "ZYGOTE_DISTORT_STATE", params::createParameterLayout()),
       reader (state),
       guiReader (state),
@@ -78,6 +81,13 @@ bool ZygoteDistortProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
     const auto& out = layouts.getMainOutputChannelSet();
     if (in != out)
         return false;
+    if (layouts.inputBuses.size() > 1)
+    {
+        // The side-chain is optional: disabled, mono or stereo.
+        const auto& sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
     return in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo();
 }
 
@@ -100,19 +110,30 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
     engineParams.lane = decodeLaneCode (laneCode.load());
     reader.read (engineParams);
     engine->setParameters (engineParams);
-    engine->prepare (sampleRate, block, juce::jmax (1, getTotalNumInputChannels()));
+    engine->prepare (sampleRate, block, juce::jmax (1, getMainBusNumInputChannels()));
     meters.latency.store (engine->getLatencySamples(), std::memory_order_relaxed);
     setLatencySamples (engine->getLatencySamples());
+    submitCabinetIr(); // a loaded response, resampled to this rate
 }
 
 void ZygoteDistortProcessor::releaseResources() {}
 
 void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept
 {
-    const int numIn = getTotalNumInputChannels();
+    const int numIn = getMainBusNumInputChannels();
     const int numSamples = buffer.getNumSamples();
-    for (int c = numIn; c < getTotalNumOutputChannels(); ++c)
+    for (int c = numIn; c < getMainBusNumOutputChannels(); ++c)
         buffer.clear (c, 0, numSamples);
+    // Optional side-chain bus (its channels follow the main ones in the buffer).
+    const float* scPtr[2] = { nullptr, nullptr };
+    int scChannels = 0;
+    if (getBusCount (true) > 1 && getBus (true, 1) != nullptr && getBus (true, 1)->isEnabled())
+    {
+        auto sc = getBusBuffer (buffer, true, 1);
+        scChannels = juce::jmin (2, sc.getNumChannels());
+        for (int c = 0; c < scChannels; ++c)
+            scPtr[c] = sc.getReadPointer (c);
+    }
     engineParams.order = decodeOrderCode (orderCode.load (std::memory_order_relaxed));
     engineParams.lane = decodeLaneCode (laneCode.load (std::memory_order_relaxed));
     reader.read (engineParams);
@@ -134,7 +155,8 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool f
     {
         const int n = juce::jmin (cap, numSamples - off);
         float* ptr[2] = { io[0] + off, channels > 1 ? io[1] + off : nullptr };
-        engine->process (ptr, channels, n, &tap);
+        const float* sc[2] = { scPtr[0] != nullptr ? scPtr[0] + off : nullptr, scPtr[1] != nullptr ? scPtr[1] + off : nullptr };
+        engine->process (ptr, channels, n, &tap, scChannels > 0 ? sc : nullptr, scChannels);
         taps.push (src, n);
         publishMeters();
     }
@@ -263,7 +285,80 @@ void ZygoteDistortProcessor::setStateInformation (const void* data, int sizeInBy
         {
             state.replaceState (juce::ValueTree::fromXml (*xml));
             routingFromState();
+            const auto path = state.state.getProperty ("cabIrPath").toString();
+            if (path.isNotEmpty() && juce::File::isAbsolutePath (path))
+                loadCabinetIr (juce::File (path));
         }
+}
+
+//==================================================================================================
+bool ZygoteDistortProcessor::loadCabinetIr (const juce::File& file)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (file));
+    if (r == nullptr || r->lengthInSamples <= 0 || r->sampleRate <= 0.0)
+        return false;
+    // At most two seconds are read (cabinet responses are far shorter).
+    const int len = (int) juce::jmin<juce::int64> (r->lengthInSamples, (juce::int64) (2.0 * r->sampleRate));
+    juce::AudioBuffer<float> buf ((int) juce::jmax (1u, r->numChannels), len);
+    r->read (&buf, 0, len, 0, true, true);
+    irSource.assign ((std::size_t) len, 0.0f);
+    for (int c = 0; c < buf.getNumChannels(); ++c)
+        for (int i = 0; i < len; ++i)
+            irSource[(std::size_t) i] += buf.getSample (c, i) / (float) buf.getNumChannels();
+    irSourceRate = r->sampleRate;
+    state.state.setProperty ("cabIrPath", file.getFullPathName(), nullptr);
+    submitCabinetIr();
+    return true;
+}
+
+juce::String ZygoteDistortProcessor::getCabinetIrName() const
+{
+    const auto path = state.state.getProperty ("cabIrPath").toString();
+    return path.isEmpty() ? juce::String() : juce::File (path).getFileNameWithoutExtension();
+}
+
+void ZygoteDistortProcessor::submitCabinetIr()
+{
+    if (irSource.empty() || irSourceRate <= 0.0)
+        return;
+    const double rate = currentRate.load (std::memory_order_relaxed);
+    const int maxTaps = dsp::Cabinet::maxTapsFor (rate);
+    // Windowed-sinc resampling (Blackman, 32 zero crossings; the cut-off follows the lower rate).
+    const double ratio = irSourceRate / rate;
+    const int outLen = juce::jmin (maxTaps, (int) std::ceil ((double) irSource.size() / ratio));
+    const double cutoff = juce::jmin (1.0, 1.0 / ratio);
+    constexpr int kZeros = 32;
+    std::vector<double> out ((std::size_t) outLen, 0.0);
+    for (int n = 0; n < outLen; ++n)
+    {
+        const double t = (double) n * ratio;
+        const int k0 = (int) std::floor (t) - (int) std::ceil (kZeros / cutoff);
+        const int k1 = (int) std::floor (t) + (int) std::ceil (kZeros / cutoff);
+        double acc = 0.0;
+        for (int k = juce::jmax (0, k0); k <= juce::jmin ((int) irSource.size() - 1, k1); ++k)
+        {
+            const double d = (t - (double) k) * cutoff;
+            const double w = std::abs (d) >= kZeros ? 0.0 : 0.42 + 0.5 * std::cos (juce::MathConstants<double>::pi * d / kZeros)
+                                                               + 0.08 * std::cos (2.0 * juce::MathConstants<double>::pi * d / kZeros);
+            const double sinc = d == 0.0 ? 1.0 : std::sin (juce::MathConstants<double>::pi * d) / (juce::MathConstants<double>::pi * d);
+            acc += (double) irSource[(std::size_t) k] * sinc * w * cutoff;
+        }
+        out[(std::size_t) n] = acc;
+    }
+    // Normalised like the built-in responses: 0 dB at 800 Hz.
+    double re = 0.0, im = 0.0;
+    for (int n = 0; n < outLen; ++n)
+    {
+        re += out[(std::size_t) n] * std::cos (2.0 * juce::MathConstants<double>::pi * 800.0 * n / rate);
+        im -= out[(std::size_t) n] * std::sin (2.0 * juce::MathConstants<double>::pi * 800.0 * n / rate);
+    }
+    const double g = std::sqrt (re * re + im * im);
+    irAtRate.assign ((std::size_t) outLen, 0.0f);
+    for (int n = 0; n < outLen; ++n)
+        irAtRate[(std::size_t) n] = (float) (g > 1.0e-9 ? out[(std::size_t) n] / g : out[(std::size_t) n]);
+    engine->submitUserCabinet (irAtRate.data(), outLen);
 }
 
 juce::AudioProcessorParameter* ZygoteDistortProcessor::getBypassParameter() const

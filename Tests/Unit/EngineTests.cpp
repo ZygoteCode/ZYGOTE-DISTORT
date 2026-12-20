@@ -1,6 +1,7 @@
 // ZHIA engine: routing, latency, multiband, stereo, reconstruction, controllers, real-time
 // contract (docs/ARCHITECTURE.md, docs/MEASUREMENT_PROTOCOL.md).
 #include "DSP/Engine/ZhiaEngine.h"
+#include "DSP/Filters/Cabinet.h"
 #include "Support/AllocationCounter.h"
 #include "Support/Spectrum.h"
 
@@ -739,4 +740,108 @@ TEST_CASE ("Per-module Harmonics, Low Preserve and module monitor", "[engine][re
         WARN ("fundamental " << 20.0 * std::log10 (t0.fundamental / 0.4) << " -> " << 20.0 * std::log10 (t1.fundamental / 0.4) << " dB");
         REQUIRE (std::abs (20.0 * std::log10 (t1.fundamental / 0.4)) < 0.5);
     }
+}
+
+TEST_CASE ("Cabinet: built-in and user responses, 32 samples of latency, no generated part", "[engine][cabinet]")
+{
+    auto p = plainParams();
+    p.cabinetModel = 1; // Open 1x12
+    auto e = makeEngine (p);
+    REQUIRE (e->getLatencySamples() == 1 + Cabinet::latency());
+    REQUIRE (e->getLatencySamples() == e->latencyFor (p));
+    Stereo x (2, std::vector<float> (16384, 0.0f));
+    x[0][2000] = x[1][2000] = 0.5f;
+    const auto y = render (*e, x, 256);
+    std::vector<double> ir (8192);
+    Cabinet::renderBuiltIn (1, kFs, ir.data(), Cabinet::maxTapsFor (kFs));
+    const int L = e->getLatencySamples();
+    double err = 0.0, ref = 0.0;
+    for (int k = 0; k < Cabinet::maxTapsFor (kFs); ++k)
+    {
+        const double want = 0.5 * ir[(std::size_t) k];
+        err += std::pow ((double) y[0][(std::size_t) (2000 + L + k)] - want, 2.0);
+        ref += want * want;
+    }
+    WARN ("cabinet impulse null " << 10.0 * std::log10 (err / ref) << " dB");
+    REQUIRE (10.0 * std::log10 (err / ref) < -100.0);
+    REQUIRE (e->getMeters().harmonicRatioDb < -100.0f); // same convolution on both paths
+    // A user response replaces it.
+    const float user[4] = { 0.0f, 1.0f, 0.0f, -0.5f };
+    e->submitUserCabinet (user, 4);
+    p.cabinetModel = 6;
+    e->setParameters (p);
+    Stereo x2 (2, std::vector<float> (16384, 0.0f));
+    x2[0][9000] = x2[1][9000] = 1.0f;
+    const auto y2 = render (*e, x2, 256);
+    const int L2 = e->getLatencySamples();
+    REQUIRE (std::abs (y2[0][(std::size_t) (9000 + L2 + 1)] - 1.0f) < 1.0e-5f);
+    REQUIRE (std::abs (y2[0][(std::size_t) (9000 + L2 + 3)] + 0.5f) < 1.0e-5f);
+}
+
+TEST_CASE ("LFO and envelope modulate the drive", "[engine][modulation]")
+{
+    auto p = plainParams();
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 6.0;
+    const auto x = sineSignal (96000, 1001, 16384, 0.3);
+    auto spread = [&] (const EngineParams& q) {
+        auto e = makeEngine (q);
+        auto y = x;
+        double lo = 1.0e9, hi = -1.0e9;
+        for (std::size_t off = 0; off < x[0].size(); off += 2400)
+        {
+            float* io[2] = { y[0].data() + off, y[1].data() + off };
+            e->process (io, 2, 2400);
+            if (off >= 24000)
+            {
+                const double g = e->getMeters().harmonicRatioDb;
+                lo = std::min (lo, g);
+                hi = std::max (hi, g);
+            }
+        }
+        return hi - lo;
+    };
+    const double still = spread (p);
+    p.modulation.lfoRateHz = 2.0;
+    p.modulation.lfoDriveDb = 12.0;
+    const double moving = spread (p);
+    WARN ("generated level spread: static " << still << " dB, LFO " << moving << " dB");
+    REQUIRE (still < 1.0);
+    REQUIRE (moving > 6.0);
+}
+
+TEST_CASE ("Side-chain detection drives the dynamic drive", "[engine][sidechain]")
+{
+    auto p = plainParams();
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 3.0;
+    p.zhia.dynamicsAmount = 1.0;
+    p.zhia.attackDriveDb = 18.0;
+    const auto x = sineSignal (48000, 1001, 16384, 0.2);
+    Stereo sc (2, std::vector<float> (48000, 0.0f));
+    for (std::size_t i = 4800; i < sc[0].size(); i += 4800)
+        for (std::size_t k = 0; k < 64; ++k)
+            sc[0][i + k] = sc[1][i + k] = 0.9f; // clicks
+    auto spread = [&] (bool useSc) {
+        auto q = p;
+        q.sidechain = useSc;
+        auto e = makeEngine (q);
+        auto y = x;
+        double lo = 1.0e9, hi = -1.0e9;
+        for (std::size_t off = 0; off < x[0].size(); off += 240)
+        {
+            float* io[2] = { y[0].data() + off, y[1].data() + off };
+            const float* s[2] = { sc[0].data() + off, sc[1].data() + off };
+            e->process (io, 2, 240, nullptr, s, 2);
+            if (off >= 9600)
+            {
+                lo = std::min (lo, (double) e->getMeters().harmonicRatioDb);
+                hi = std::max (hi, (double) e->getMeters().harmonicRatioDb);
+            }
+        }
+        return hi - lo;
+    };
+    const double internal = spread (false), external = spread (true);
+    WARN ("generated spread: input detection " << internal << " dB, side-chain clicks " << external << " dB");
+    REQUIRE (external > internal + 6.0);
 }

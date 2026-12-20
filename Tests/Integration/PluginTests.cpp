@@ -56,16 +56,21 @@ TEST_CASE ("Processor supports mono and stereo, rejects mismatched layouts", "[p
 {
     juce::ScopedJuceInitialiser_GUI juce;
     ZygoteDistortProcessor p;
-    juce::AudioProcessor::BusesLayout stereo, mono, mismatched;
-    stereo.inputBuses.add (juce::AudioChannelSet::stereo());
-    stereo.outputBuses.add (juce::AudioChannelSet::stereo());
-    mono.inputBuses.add (juce::AudioChannelSet::mono());
-    mono.outputBuses.add (juce::AudioChannelSet::mono());
-    mismatched.inputBuses.add (juce::AudioChannelSet::mono());
-    mismatched.outputBuses.add (juce::AudioChannelSet::stereo());
-    REQUIRE (p.checkBusesLayoutSupported (stereo));
-    REQUIRE (p.checkBusesLayoutSupported (mono));
-    REQUIRE_FALSE (p.checkBusesLayoutSupported (mismatched));
+    // Main input, then the optional side-chain input bus.
+    auto layout = [] (juce::AudioChannelSet in, juce::AudioChannelSet out, juce::AudioChannelSet sc) {
+        juce::AudioProcessor::BusesLayout l;
+        l.inputBuses.add (in);
+        l.inputBuses.add (sc);
+        l.outputBuses.add (out);
+        return l;
+    };
+    using S = juce::AudioChannelSet;
+    REQUIRE (p.checkBusesLayoutSupported (layout (S::stereo(), S::stereo(), S::disabled())));
+    REQUIRE (p.checkBusesLayoutSupported (layout (S::mono(), S::mono(), S::disabled())));
+    REQUIRE (p.checkBusesLayoutSupported (layout (S::stereo(), S::stereo(), S::stereo())));
+    REQUIRE (p.checkBusesLayoutSupported (layout (S::stereo(), S::stereo(), S::mono())));
+    REQUIRE_FALSE (p.checkBusesLayoutSupported (layout (S::mono(), S::stereo(), S::disabled())));
+    REQUIRE_FALSE (p.checkBusesLayoutSupported (layout (S::stereo(), S::stereo(), S::create5point1())));
 }
 
 TEST_CASE ("Every table parameter is a host parameter with the right default", "[plugin]")
@@ -194,6 +199,7 @@ TEST_CASE ("Mono processing works", "[plugin]")
     ZygoteDistortProcessor p;
     juce::AudioProcessor::BusesLayout mono;
     mono.inputBuses.add (juce::AudioChannelSet::mono());
+    mono.inputBuses.add (juce::AudioChannelSet::disabled()); // side-chain
     mono.outputBuses.add (juce::AudioChannelSet::mono());
     REQUIRE (p.setBusesLayout (mono));
     p.setPlayConfigDetails (1, 1, 48000.0, 128);
