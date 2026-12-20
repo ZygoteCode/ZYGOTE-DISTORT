@@ -24,12 +24,12 @@ enum class DistortionType : int
     SoftClip = 0, HardClip, SymmetricClip, AsymmetricClip, TubeInspired, DiodeInspired, TransistorInspired,
     Foldback, Wavefold, Rectifier, FullWave, HalfWave, Polynomial, Chebyshev, SineShaper, Quantization,
     BitReduction, SampleRateReduction, RingModulation, FrequencyModulation, Feedback, MultiStage, Dynamic,
-    Spectral, Count
+    Spectral, FftSpectral, Count
 };
 
 enum class DriverMode : int
 {
-    Clean = 0, Warm, Tube, SolidState, Transformer, Push, Crunch, Heavy, Extreme, Count
+    Clean = 0, Warm, Tube, SolidState, Transformer, Push, Crunch, Heavy, Extreme, TriodeWdf, Count
 };
 
 enum class ExciterMode : int
@@ -40,7 +40,7 @@ enum class ExciterMode : int
 enum class SaturatorType : int
 {
     Tube = 0, Tape, Transformer, Console, Diode, Transistor, Soft, Asymmetric, Dynamic, FrequencyDependent,
-    MultiStage, Harmonic, Parallel, Count
+    MultiStage, Harmonic, Parallel, TapeHysteresis, Count
 };
 
 enum class Topology : int
@@ -159,6 +159,7 @@ struct DistortionParams
     double rateHz = 8000.0;        // SampleRateReduction
     double ringHz = 120.0;         // RingModulation carrier
     std::array<double, 7> harmonics { 0.0, 0.0, 0.10, 0.05, 0.02, 0.01, 0.005 }; // H2..H6 targets (Chebyshev), linear amplitudes (= ParamTable defaults)
+    bool chebyshevLevelLock = false; // Chebyshev: harmonic amounts independent of the input level
 };
 
 struct DriverParams
@@ -210,6 +211,8 @@ struct SaturatorParams
     double highSat = 1.0;          // relative drive of the high band
     double dynamicResponse = 0.0;  // -1..1
     double noiseDb = -120.0;       // added noise floor (off at -120)
+    double wow = 0.0;              // Tape Hysteresis: slow speed variation 0..1
+    double flutter = 0.0;          // Tape Hysteresis: fast speed variation 0..1
 };
 
 struct BandParams
@@ -254,6 +257,17 @@ struct DynamicEqParams
 {
     bool enabled = false;
     std::array<DynamicEqBandParams, 4> band {};
+};
+
+/** LFO and envelope follower modulating drive, mix and bias (engine level). */
+struct ModulationParams
+{
+    double lfoRateHz = 1.0;
+    int lfoShape = 0;              // 0 sine, 1 triangle, 2 square, 3 saw, 4 random (smoothed steps)
+    double lfoDriveDb = 0.0, lfoMix = 0.0, lfoBias = 0.0;
+    double envAttackMs = 10.0, envReleaseMs = 200.0;
+    double envDriveDb = 0.0, envMix = 0.0, envBias = 0.0;
+    int envSource = 0;             // 0 input, 1 external side-chain
 };
 
 struct HarmonicEqParams
@@ -312,6 +326,10 @@ struct EngineParams
 
     EqParams preEq, postEq;
     GraphicEqParams graphicEq;
+    ModulationParams modulation;
+    bool sidechain = false;        // dynamic drive (DHEE, transients) detects the external side-chain
+    int cabinetModel = 0;          // Cabinet::Model (0 = off)
+    double cabinetMix = 1.0;
     DynamicEqParams dynamicEq;
     HarmonicEqParams harmonicEq;
     ZhiaParams zhia;

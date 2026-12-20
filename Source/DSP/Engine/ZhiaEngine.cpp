@@ -59,15 +59,17 @@ namespace
         }
     }
 
-    /** Core depth (latency at the module rate) of a module with these parameters. */
-    int depthOf (const EngineParams&, ModuleId m) noexcept
+    /** Core depth (latency at the module rate) of a module with these parameters (must match the
+        module's coreDepth() once configured with the same parameters and stages). */
+    int depthOf (const EngineParams& p, ModuleId m, int stages, double fs) noexcept
     {
         switch (m)
         {
-            case ModuleId::Distortion: return 4;
+            case ModuleId::Distortion: return DistortionModule::depthFor (p.distortion.type);
             case ModuleId::Driver:     return 5;
             case ModuleId::Exciter:    return 2;
-            default:                   return 3;
+            default:
+                return SaturatorModule::depthFor (p.saturator.type, p.saturator.wow > 0.0 || p.saturator.flutter > 0.0, stages, fs);
         }
     }
 
@@ -124,10 +126,11 @@ namespace
         BandPlan plan;
         const auto q = (OversamplingQuality) c.quality;
         auto eligible = [&] (ModuleId m) { return c.enabled[(std::size_t) m] && c.use[(std::size_t) b][(std::size_t) m]; };
+        (void) p;
         auto finish = [&] (GroupSpec& g) {
             std::array<int, kNumModules> depth {};
             for (int k = 0; k < g.count; ++k)
-                depth[(std::size_t) k] = depthOf (p, g.ids[(std::size_t) k]);
+                depth[(std::size_t) k] = c.depth[(std::size_t) b][(std::size_t) g.ids[(std::size_t) k]];
             g.latency = ModuleGroup::latencyFor (depth.data(), g.count, g.stages, q, g.parallel);
         };
         // One chain: consecutive eligible modules of the same kind (oversampled or not) share a
@@ -229,6 +232,8 @@ ZhiaEngine::ZhiaEngine()
 
 int ZhiaEngine::stagesFor (const EngineParams& p, ModuleId m, int band) const noexcept
 {
+    if (m == ModuleId::Distortion && p.distortion.type == DistortionType::FftSpectral)
+        return 0; // spectral processing works on bins: no oversampling
     const int choice = commonOf (p, (int) m).oversampling;
     if (choice >= 1)
         return std::clamp (choice - 1, 0, Oversampler::kMaxStages);
@@ -265,6 +270,7 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
         {
             c.use[(std::size_t) b][(std::size_t) m] = p.band[(std::size_t) b].useModule[(std::size_t) m];
             c.stages[(std::size_t) b][(std::size_t) m] = c.enabled[(std::size_t) m] ? stagesFor (p, (ModuleId) m, b) : 0;
+            c.depth[(std::size_t) b][(std::size_t) m] = depthOf (p, (ModuleId) m, c.stages[(std::size_t) b][(std::size_t) m], fs);
         }
         c.bandStereo[(std::size_t) b] = (int) p.band[(std::size_t) b].stereo < (int) BandStereo::Count ? p.band[(std::size_t) b].stereo
                                                                                                          : BandStereo::Global;

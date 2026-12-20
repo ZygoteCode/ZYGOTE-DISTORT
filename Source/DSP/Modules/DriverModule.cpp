@@ -16,6 +16,7 @@ DriverModule::ModeSpec DriverModule::specFor (DriverMode m) noexcept
         case DriverMode::Crunch:      return { ShapeType::AsymKnee,  0.7,  0.4,  0.08, 0.15, 10000.0, FilterType::Bell,    1200.0,  3.0, false };
         case DriverMode::Heavy:       return { ShapeType::KneeClip,  1.0,  0.2,  0.04, 0.10,  9000.0, FilterType::HighPass, 110.0,  0.0, false };
         case DriverMode::Extreme:     return { ShapeType::KneeClip,  1.0,  0.05, 0.06, 0.10,  8000.0, FilterType::HighPass, 150.0,  0.0, false };
+        case DriverMode::TriodeWdf:   return { ShapeType::AsymSoft,  0.6,  0.5,  0.00, 0.00, 12000.0, FilterType::Off,      100.0,  0.0, false };
         case DriverMode::Count:       break;
     }
     return specFor (DriverMode::Warm);
@@ -23,7 +24,7 @@ DriverModule::ModeSpec DriverModule::specFor (DriverMode m) noexcept
 
 int DriverModule::autoStagesFor (DriverMode m, double baseRate) noexcept
 {
-    const int at48 = (m == DriverMode::Crunch || m == DriverMode::Heavy || m == DriverMode::Extreme) ? 2 : 1;
+    const int at48 = (m == DriverMode::Crunch || m == DriverMode::Heavy || m == DriverMode::Extreme) ? 2 : 1; // Triode (WDF): 2x
     const int down = baseRate >= 150000.0 ? 2 : (baseRate >= 75000.0 ? 1 : 0);
     return std::max (0, at48 - down);
 }
@@ -34,6 +35,7 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
     spec = specFor (p.mode);
     stageCount = std::clamp (p.stages, 1, kMaxStages);
     fluxStage = spec.flux;
+    triode = p.mode == DriverMode::TriodeWdf;
     sStage = HarmonicShaper::Settings {};
     sStage.type = spec.curve;
     sStage.params.asym = spec.asym;
@@ -83,6 +85,20 @@ void DriverModule::prepareModule() noexcept
     {
         c.envelope.setTimes (0.010, 0.150, fs);
         c.compEnv.setTimes (0.005, 0.120, fs);
+        for (auto& t : c.tube)
+        {
+            t.setGridBias (0.6 * std::clamp (params.bias, -1.0, 1.0));
+            t.prepare (osRate);
+        }
+    }
+    {
+        // Linear model of one triode stage (bilinear cathode shelf, as the WDF capacitor).
+        const double k = ch[0].tube[0].shelfK(), tau = TriodeWdf::tau(), cc = 2.0 * osRate;
+        const double a0 = (1.0 + k) + tau * cc, a1 = (1.0 + k) - tau * cc;
+        shB0 = (1.0 + tau * cc) / a0;
+        shB1 = (1.0 - tau * cc) / a0;
+        shA1 = a1 / a0;
+        triHp = ch[0].tube[0].hpCoefficient();
     }
     setParameters (params);
 }
@@ -93,6 +109,8 @@ void DriverModule::resetModule() noexcept
     {
         for (auto& s : c.stage)
             s.reset();
+        for (auto& t : c.tube)
+            t.reset();
         c.fluxShaper.reset();
         for (auto& f : c.path)
         {
@@ -102,6 +120,7 @@ void DriverModule::resetModule() noexcept
                 f.band[(std::size_t) s].reset();
             }
             f.voicing.reset(); f.low.reset(); f.presence.reset(); f.high.reset(); f.loadBump.reset(); f.loadLp.reset(); f.tilt.reset();
+            f.shX.fill (0.0); f.shY.fill (0.0); f.hpX.fill (0.0); f.hpY.fill (0.0);
         }
         c.envelope.reset();
         c.ctrlEnv = 0.0;
@@ -156,6 +175,11 @@ void DriverModule::beginBlock (const double* const* io, int numChannels, int n, 
                 s.stageGain[(std::size_t) i] = s.stageGain[(std::size_t) i - 1];
                 continue;
             }
+            if (triode)
+            {
+                s.stageGain[(std::size_t) i] = std::pow (gs, 1.0 - compensation); // normalised stage: unity at rest
+                continue;
+            }
             HarmonicShaper::Settings st = sStage;
             st.drive = gs;
             st.bias = s.bStage[(std::size_t) i];
@@ -179,6 +203,21 @@ double DriverModule::core (int c, double x, int i) noexcept
     sStage.bias = s.bStage[(std::size_t) i];
     double v = x;
     auto& f = s.path[0];
+    if (triode)
+    {
+        // Each stage: the drive share sets the grid swing; Bias moves the grid operating point.
+        const double gs = s.gStage[(std::size_t) i];
+        const double biasV = 0.6 * std::clamp (params.bias, -1.0, 1.0) + kGridVolts * chBias[(std::size_t) c];
+        const double outScale = std::pow (gs, -compensation) / kGridVolts;
+        for (int st = 0; st < stageCount; ++st)
+        {
+            s.tube[(std::size_t) st].setGridBias (biasV);
+            v = s.tube[(std::size_t) st].process (kGridVolts * gs * v) * outScale;
+            if (st < stageCount - 1)
+                v = f.band[(std::size_t) st].process (f.couple[(std::size_t) st].process (v));
+        }
+        return v;
+    }
     for (int st = 0; st < stageCount; ++st)
     {
         v = s.stage[(std::size_t) st].process (v, sStage);
@@ -208,6 +247,16 @@ double DriverModule::coreLinearSample (int c, double x, int i, int path) noexcep
     for (int st = 0; st < stageCount; ++st)
     {
         v *= g1;
+        if (triode)
+        {
+            const auto k = (std::size_t) st;
+            const double sh = shB0 * v + shB1 * f.shX[k] - shA1 * f.shY[k];
+            f.shX[k] = v;
+            f.shY[k] = sh;
+            f.hpY[k] = triHp * (f.hpY[k] + sh - f.hpX[k]);
+            f.hpX[k] = sh;
+            v = f.hpY[k];
+        }
         if (st < stageCount - 1)
             v = f.band[(std::size_t) st].process (f.couple[(std::size_t) st].process (v));
     }

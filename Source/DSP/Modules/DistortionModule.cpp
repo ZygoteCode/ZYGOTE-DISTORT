@@ -17,6 +17,8 @@ int DistortionModule::autoStagesAt48k (DistortionType t) noexcept
         case DistortionType::BitReduction:
         case DistortionType::SampleRateReduction:
             return 0; // the aliasing is the effect
+        case DistortionType::FftSpectral:
+            return 0; // bins are processed directly: nothing to oversample
         case DistortionType::HardClip:
         case DistortionType::Foldback:
         case DistortionType::Wavefold:
@@ -54,6 +56,7 @@ bool DistortionModule::isShaperType() const noexcept
         case DistortionType::RingModulation:
         case DistortionType::SampleRateReduction:
         case DistortionType::FrequencyModulation:
+        case DistortionType::FftSpectral:
             return false;
         default:
             return true;
@@ -63,6 +66,8 @@ bool DistortionModule::isShaperType() const noexcept
 int DistortionModule::coreDelayUsed() const noexcept
 {
     // Every path ends with the ceiling shaper (one sample).
+    if (spectralActive())
+        return kSpectralFrame + 1;
     switch (params.type)
     {
         case DistortionType::MultiStage:
@@ -118,6 +123,7 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
             break;
         case DistortionType::Dynamic:             curve = ShapeType::KneeClip; sp.knee = 0.05 + 0.95 * clamp01 (p.knee); break;
         case DistortionType::Spectral:            curve = ShapeType::KneeClip; sp.knee = 0.05 + 0.95 * clamp01 (p.knee); break;
+        case DistortionType::FftSpectral:         curve = ShapeType::KneeClip; sp.knee = 0.5; break; // fallback while not configured
         default:                                  curve = ShapeType::Tanh; break;
     }
     const double sym = std::clamp (p.symmetry, -1.0, 1.0);
@@ -188,16 +194,33 @@ void DistortionModule::allocateModule()
 {
     // Sized for the highest module rate, so that a rate change never allocates.
     const auto size = (std::size_t) std::ceil (kFmMaxDelayS * fs * kMaxFactor) + 8;
+    const auto n = (std::size_t) kSpectralFrame;
+    spectralFft.prepare (kSpectralFrame);
+    window.resize (n);
+    for (std::size_t k = 0; k < n; ++k)
+        window[k] = 0.5 - 0.5 * std::cos (kTwoPi * (double) k / (double) n); // periodic Hann
     for (auto& c : ch)
     {
         c.fmLine.assign (size, 0.0);
         for (auto& l : c.lin)
             l.fmLine.assign (size, 0.0);
+        auto& st = c.stft;
+        st.in.assign (n, 0.0);
+        st.acc.assign (n, 0.0);
+        st.frame.assign (n, 0.0);
+        st.spec.assign (n / 2 + 1, Fft::Complex());
+        st.scratch.assign (n / 2, Fft::Complex());
+        st.mag.assign (n / 2 + 1, 0.0);
+        st.mag2.assign (n / 2 + 1, 0.0);
+        st.phase.assign (n / 2 + 1, 0.0);
     }
 }
 
 void DistortionModule::prepareModule() noexcept
 {
+    configuredDepth = depthFor (params.type);
+    chebAttack = std::exp (-1.0 / (0.0005 * osRate));
+    chebRelease = std::exp (-1.0 / (0.150 * osRate));
     for (auto& c : ch)
     {
         c.interHp1.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
@@ -233,7 +256,123 @@ void DistortionModule::resetModule() noexcept
         c.ringPhase = c.srPhase = c.srHeld = c.srPrevHeld = 0.0;
         c.envelope.reset();
         c.ctrlEnv = 0.0;
+        c.chebEnv = 0.0;
+        auto& st = c.stft;
+        std::fill (st.in.begin(), st.in.end(), 0.0);
+        std::fill (st.acc.begin(), st.acc.end(), 0.0);
+        st.write = st.hopCount = 0;
+        st.noise = 0x2545F491u;
     }
+}
+
+double DistortionModule::spectralSample (Channel& s, double x, double g) noexcept
+{
+    auto& st = s.stft;
+    const int n = kSpectralFrame;
+    st.in[(std::size_t) st.write] = x;
+    const double y = st.acc[(std::size_t) st.write];
+    st.acc[(std::size_t) st.write] = 0.0;
+    st.write = (st.write + 1 == n) ? 0 : st.write + 1;
+    if (++st.hopCount == n / 4)
+    {
+        st.hopCount = 0;
+        processSpectralFrame (st, g);
+    }
+    return y;
+}
+
+void DistortionModule::processSpectralFrame (Stft& st, double g) noexcept
+{
+    // Frame of the last n inputs (oldest first), Hann-windowed. The frame covering inputs
+    // [t-n+1, t] overlap-adds into the outputs of [t+1, t+n]: every sample comes out n late.
+    const int n = kSpectralFrame, bins = n / 2 + 1;
+    for (int k = 0; k < n; ++k)
+        st.frame[(std::size_t) k] = st.in[(std::size_t) ((st.write + k) % n)] * window[(std::size_t) k];
+    spectralFft.forwardReal (st.frame.data(), st.spec.data(), st.scratch.data());
+    double energy = 0.0, peak = 0.0;
+    for (int k = 0; k < bins; ++k)
+    {
+        const double m = std::abs (st.spec[(std::size_t) k]);
+        st.mag[(std::size_t) k] = m;
+        st.phase[(std::size_t) k] = std::arg (st.spec[(std::size_t) k]);
+        energy += m * m;
+        peak = std::max (peak, m);
+    }
+    if (peak > 1.0e-12)
+    {
+        // 1. Spectral clipping: no bin above peak / drive (0 dB drive: nothing changes).
+        const double threshold = peak / std::max (1.0, g);
+        for (int k = 0; k < bins; ++k)
+            st.mag[(std::size_t) k] = std::min (st.mag[(std::size_t) k], threshold);
+        // 2. Magnitude crush (Density): magnitudes quantised in dB steps.
+        const double stepDb = 12.0 * clamp01 (params.density);
+        if (stepDb > 0.05)
+            for (int k = 0; k < bins; ++k)
+            {
+                const double m = st.mag[(std::size_t) k];
+                if (m > 1.0e-12)
+                    st.mag[(std::size_t) k] = dbToAmplitude (stepDb * std::round (amplitudeToDb (m) / stepDb));
+            }
+        // 3. Smear (Shape): moving average over +-r bins.
+        const int r = (int) std::lround (12.0 * clamp01 (params.shape));
+        if (r > 0)
+        {
+            double run = 0.0;
+            int lo = 0, hi = -1;
+            for (int k = 0; k < bins; ++k)
+            {
+                while (hi < std::min (bins - 1, k + r))
+                    run += st.mag[(std::size_t) ++hi];
+                while (lo < k - r)
+                    run -= st.mag[(std::size_t) lo++];
+                st.mag2[(std::size_t) k] = run / (double) (hi - lo + 1);
+            }
+            std::swap (st.mag, st.mag2);
+        }
+        // 4. Bin shift (Bias): the whole spectrum moved by up to +-24 bins (inharmonic).
+        const int shift = (int) std::lround (24.0 * std::clamp (params.bias, -1.0, 1.0));
+        if (shift != 0)
+        {
+            for (int k = 0; k < bins; ++k)
+            {
+                const int src = k - shift;
+                st.mag2[(std::size_t) k] = (src >= 1 && src < bins - 1) ? st.mag[(std::size_t) src] : 0.0;
+            }
+            std::swap (st.mag, st.mag2);
+            for (int k = 0; k < bins; ++k)
+            {
+                const int src = std::clamp (k - shift, 0, bins - 1);
+                st.mag2[(std::size_t) k] = st.phase[(std::size_t) src];
+            }
+            std::swap (st.phase, st.mag2);
+        }
+        // 5. Phase scramble (Symmetry amount), deterministic noise.
+        const double scramble = std::abs (std::clamp (params.symmetry, -1.0, 1.0)) * kPi;
+        // Energy kept: the effect reshapes the spectrum, it does not change the frame level.
+        double outEnergy = 0.0;
+        for (int k = 0; k < bins; ++k)
+            outEnergy += st.mag[(std::size_t) k] * st.mag[(std::size_t) k];
+        const double norm = outEnergy > 1.0e-24 ? std::sqrt (energy / outEnergy) : 0.0;
+        for (int k = 0; k < bins; ++k)
+        {
+            double ph = st.phase[(std::size_t) k];
+            if (scramble > 0.0 && k > 0 && k < bins - 1)
+            {
+                st.noise ^= st.noise << 13;
+                st.noise ^= st.noise >> 17;
+                st.noise ^= st.noise << 5;
+                ph += scramble * (((double) st.noise / 4294967296.0) * 2.0 - 1.0);
+            }
+            const double m = st.mag[(std::size_t) k] * norm;
+            st.spec[(std::size_t) k] = (k == 0 || k == bins - 1) ? Fft::Complex (st.spec[(std::size_t) k].real() >= 0.0 ? m : -m, 0.0)
+                                                                 : std::polar (m, ph);
+        }
+    }
+    spectralFft.inverseReal (st.spec.data(), st.frame.data(), st.scratch.data());
+    // Hann analysis x Hann synthesis at 75 % overlap sums to 1.5.
+    constexpr double kOla = 1.0 / 1.5;
+    for (int k = 0; k < n; ++k)
+        st.acc[(std::size_t) ((st.write + k) % n)] += st.frame[(std::size_t) k] * window[(std::size_t) k] * kOla;
 }
 
 void DistortionModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
@@ -408,6 +547,13 @@ double DistortionModule::core (int c, double x, int i) noexcept
             y = fractionalRead (s.fmLine, s.fmWrite, std::clamp (d, 1.0, (double) size - 4.0));
             break;
         }
+        case DistortionType::FftSpectral:
+            if (spectralActive())
+            {
+                y = spectralSample (s, x, g);
+                break;
+            }
+            [[fallthrough]]; // configured for another algorithm (outgoing graph of a crossfade)
         default:
         {
             sMain.drive = g;
@@ -421,7 +567,26 @@ double DistortionModule::core (int c, double x, int i) noexcept
             // Bit Reduction is the plain uniform bitcrusher.
             if (companding)
                 in = compand (in);
-            double v = s.main.process (in, sMain);
+            double v;
+            if (params.type == DistortionType::Chebyshev && params.chebyshevLevelLock)
+            {
+                // Level lock: the driven signal is normalised by its peak envelope, so the
+                // Chebyshev polynomials always see a near full-scale signal and the harmonic
+                // amounts no longer follow the input level; the envelope restores the level.
+                const double d = g * in;
+                const double a = std::abs (d);
+                s.chebEnv = a + (a > s.chebEnv ? chebAttack : chebRelease) * (s.chebEnv - a);
+                const double e = std::max (s.chebEnv, 0.01) / 0.98;
+                HarmonicShaper::Settings st = sMain;
+                st.drive = 1.0;
+                st.bias = std::clamp (b / e, -1.5, 1.5);
+                st.compensation = 0.0;
+                v = s.main.process (d / e, st) * e * std::pow (g, -compensation); // small signal: f'(b) g^(1-k) in, as unlocked
+            }
+            else
+            {
+                v = s.main.process (in, sMain);
+            }
             if (companding)
                 v = expand (v);
             if (densityMix > 0.0)
@@ -469,6 +634,10 @@ double DistortionModule::coreLinearSample (int c, double x, int i, int path) noe
         case DistortionType::RingModulation:
         case DistortionType::SampleRateReduction:
             return x * g1;
+        case DistortionType::FftSpectral:
+            if (spectralActive())
+                return x; // the effect reshapes spectra; its linear part is the delayed input
+            [[fallthrough]];
         default:
             // Pre/de-emphasis around the curve: the small-signal path is the emphasis pair with the gain.
             if (emphasisDb == 0.0)

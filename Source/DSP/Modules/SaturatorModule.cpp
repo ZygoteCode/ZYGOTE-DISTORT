@@ -13,6 +13,8 @@ namespace
 
 int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
 {
+    if (t == SaturatorType::TapeHysteresis) // the magnetisation curve is sharp: about 4x 48 kHz
+        return baseRate >= 150000.0 ? 0 : (baseRate >= 75000.0 ? 1 : 2);
     if (t == SaturatorType::Transformer || baseRate >= 75000.0)
         return 0;
     return 1;
@@ -20,7 +22,98 @@ int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
 
 int SaturatorModule::coreDelayUsed() const noexcept
 {
+    if (params.type == SaturatorType::TapeHysteresis)
+        return 0; // the magnetisation follows the field within the sample
     return params.type == SaturatorType::MultiStage ? stagesUsed : 1;
+}
+
+void SaturatorModule::allocateModule()
+{
+    const auto size = (std::size_t) (2 * wowCentre (Oversampler::kMaxStages, fs) + 8);
+    for (auto& c : ch)
+        for (auto& line : c.wowLine)
+            line.assign (size, 0.0);
+}
+
+double SaturatorModule::hysteresisSlope (double h, double m, int direction) const noexcept
+{
+    // dM/dH of the Jiles-Atherton model (Ms = 1):
+    //   [(1-c) dM (Man - M) / ((1-c) d k - alpha (Man - M)) + c Man'] / (1 - c alpha Man'),
+    //   Man = L(Q), Q = (H + alpha M) / a, Man' = L'(Q) / a, L = Langevin, d = sign(dH),
+    //   dM = 1 when Man - M has the sign of dH (irreversible motion), else 0.
+    const double q = (h + jaAlpha * m) / jaA;
+    double lq, dlq;
+    if (std::abs (q) < 1.0e-3)
+    {
+        lq = q / 3.0 - q * q * q / 45.0;
+        dlq = 1.0 / 3.0 - q * q / 15.0;
+    }
+    else if (std::abs (q) > 30.0)
+    {
+        lq = (q > 0.0 ? 1.0 : -1.0) - 1.0 / q;
+        dlq = 1.0 / (q * q);
+    }
+    else
+    {
+        const double sh = std::sinh (q);
+        lq = std::cosh (q) / sh - 1.0 / q;
+        dlq = 1.0 / (q * q) - 1.0 / (sh * sh);
+    }
+    const double diff = lq - m;
+    const double dM = (direction > 0) == (diff > 0.0) ? 1.0 : 0.0;
+    const double den1 = (1.0 - jaC) * (double) direction * jaK - jaAlpha * diff;
+    const double irr = (dM > 0.0 && std::abs (den1) > 1.0e-9) ? (1.0 - jaC) * diff / den1 : 0.0;
+    const double rev = jaC * dlq / jaA;
+    const double den = 1.0 - jaC * jaAlpha * dlq / jaA;
+    return (irr + rev) / (std::abs (den) > 1.0e-9 ? den : 1.0e-9);
+}
+
+double SaturatorModule::hysteresis (Channel& s, double h) noexcept
+{
+    // RK4 in the field: the field moves linearly from hPrev to h during the sample.
+    const double dh = h - s.hPrev;
+    const int dir = dh >= 0.0 ? 1 : -1;
+    const double hm = s.hPrev + 0.5 * dh;
+    const double m = s.magnet;
+    const double k1 = hysteresisSlope (s.hPrev, m, dir);
+    const double k2 = hysteresisSlope (hm, m + 0.5 * dh * k1, dir);
+    const double k3 = hysteresisSlope (hm, m + 0.5 * dh * k2, dir);
+    const double k4 = hysteresisSlope (h, m + dh * k3, dir);
+    double mn = m + dh * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+    if (! std::isfinite (mn))
+        mn = m;
+    s.magnet = std::clamp (mn, -1.0, 1.0);
+    s.hPrev = h;
+    return s.magnet;
+}
+
+double SaturatorModule::tapeOutput (Channel& s, double h) noexcept
+{
+    const double m = hysteresis (s, h);
+    const double q = h / jaA;
+    const double anhysteretic = std::abs (q) < 1.0e-3 ? q / 3.0 - q * q * q / 45.0
+                                                      : (std::abs (q) > 30.0 ? (q > 0.0 ? 1.0 : -1.0) - 1.0 / q : 1.0 / std::tanh (q) - 1.0 / q);
+    return biasBlend * anhysteretic + (1.0 - biasBlend) * m;
+}
+
+void SaturatorModule::calibrateHysteresis() noexcept
+{
+    // Small-signal gain of the model (the in-phase fundamental of a tiny sine around the
+    // demagnetised state): the output is normalised by it, so the type has unity small-signal
+    // gain at 0 dB drive like every other curve.
+    Channel probe;
+    const int period = 64;
+    const double amp = 1.0e-4;
+    double acc = 0.0;
+    for (int n = 0; n < 6 * period; ++n)
+    {
+        const double sn = std::sin (kTwoPi * (double) n / (double) period);
+        const double m = tapeOutput (probe, amp * sn);
+        if (n >= 5 * period)
+            acc += m * sn;
+    }
+    const double mu = 2.0 * acc / ((double) period * amp);
+    outScale = mu > 1.0e-6 ? 1.0 / (mu * hScale) : 1.0;
 }
 
 void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
@@ -60,6 +153,7 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
             break;
         }
         case SaturatorType::Parallel:    curve = ShapeType::AsymSoft; a0 = 0.7; driveScale = 4.0; residualScale *= 0.5; break;
+        case SaturatorType::TapeHysteresis: curve = ShapeType::Tanh; break; // the curve is the magnetisation model
         case SaturatorType::Count:       break;
     }
     if (p.type == SaturatorType::Transistor)
@@ -95,6 +189,22 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
 
     thresholdLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
     noiseLin = p.noiseDb > -119.0 ? dbToAmplitude (std::clamp (p.noiseDb, -120.0, -30.0)) : 0.0;
+    if (p.type == SaturatorType::TapeHysteresis)
+    {
+        // Softness widens the magnetisation curve, Density widens the hysteresis loop.
+        const double a = 0.045 + 0.06 * clamp01 (p.softness);
+        const double k = 0.03 + 0.12 * clamp01 (p.density);
+        const double blend = 0.9 + 0.1 * std::clamp (p.bias, -1.0, 1.0) - 0.2 * std::max (0.0, -p.bias); // 0.6 .. 1.0
+        beta0 = 0.0; // Bias is the tape bias here, not an operating-point offset
+        if (a != jaA || k != jaK || blend != biasBlend)
+        {
+            jaA = a;
+            jaK = k;
+            biasBlend = blend;
+            hScale = 3.0 * jaA; // full scale at 0 dB drive reaches Q = 3: the knee of the curve
+            calibrateHysteresis();
+        }
+    }
     configureFilters();
 }
 
@@ -102,7 +212,7 @@ void SaturatorModule::configureFilters() noexcept
 {
     const double tilt = std::clamp (params.tilt, -12.0, 12.0);
     const double nyqOs = 0.45 * osRate;
-    const bool tape = params.type == SaturatorType::Tape;
+    const bool tape = params.type == SaturatorType::Tape || params.type == SaturatorType::TapeHysteresis;
     auto setupLinear = [&] (TiltFilter& emph, TiltFilter& deEmph, Svf& tEmph, Svf& tDeEmph, Svf& bump, Svf& loss,
                             Svf& hp1, Svf& lp1, Svf& hp2, Svf& lp2) {
         emph.setup (1000.0, tilt, osRate);
@@ -145,6 +255,10 @@ void SaturatorModule::prepareModule() noexcept
     for (auto& c : ch)
         c.envelope.setTimes (0.010, 0.150, fs);
     lastOs = lastFs = 0.0;
+    wowOn = params.type == SaturatorType::TapeHysteresis && (params.wow > 0.0 || params.flutter > 0.0);
+    wowDelay = wowCentre (stages, fs);
+    configuredDepth = depthFor (params.type, wowOn, stages, fs);
+    jaA = -1.0; // force the calibration
     setParameters (params);
 }
 
@@ -168,13 +282,37 @@ void SaturatorModule::resetModule() noexcept
         c.envelope.reset();
         c.ctrlEnv = 0.0;
         c.noiseLp.reset();
+        c.magnet = c.hPrev = 0.0;
+        for (auto& line : c.wowLine)
+            std::fill (line.begin(), line.end(), 0.0);
+        c.wowWrite.fill (0);
     }
+    for (auto& ph : wowPhase)
+        ph = 0.0;
     ch[0].noiseState = 0x9E3779B9u;
     ch[1].noiseState = 0x7F4A7C15u;
 }
 
 void SaturatorModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
 {
+    if (wowOn)
+    {
+        // Two slow (wow) and two fast (flutter) partials, deterministic, advanced per base sample:
+        // the delay is the same for both channels (one tape) and for the linear paths.
+        static constexpr double rates[4] = { 0.55, 0.37, 7.3, 11.9 };
+        const double wow = 0.85 * clamp01 (params.wow), flutter = 0.06 * clamp01 (params.flutter);
+        for (int i = 0; i < n; ++i)
+        {
+            for (int k = 0; k < 4; ++k)
+            {
+                wowPhase[k] += rates[k] / fs;
+                wowPhase[k] -= std::floor (wowPhase[k]);
+            }
+            const double slow = 0.7 * std::sin (kTwoPi * wowPhase[0]) + 0.3 * std::sin (kTwoPi * wowPhase[1]);
+            const double fast = 0.75 * std::sin (kTwoPi * wowPhase[2]) + 0.25 * std::sin (kTwoPi * wowPhase[3]);
+            wowSamples[(std::size_t) i] = (double) wowDelay * (1.0 + std::clamp (wow * slow + flutter * fast, -0.9, 0.9));
+        }
+    }
     for (int c = 0; c < kMaxChannels; ++c)
     {
         auto& s = ch[(std::size_t) c];
@@ -210,6 +348,7 @@ void SaturatorModule::beginBlock (const double* const* io, int numChannels, int 
             switch (params.type)
             {
                 case SaturatorType::Transformer:
+                case SaturatorType::TapeHysteresis:
                     s.gain[(std::size_t) i] = std::pow (g, 1.0 - compensation);
                     break;
                 case SaturatorType::MultiStage:
@@ -233,6 +372,25 @@ void SaturatorModule::beginBlock (const double* const* io, int numChannels, int 
 }
 
 void SaturatorModule::pre (int, double*, int, int) noexcept {}
+
+namespace
+{
+    double hermite (const std::vector<double>& line, int write, double d) noexcept
+    {
+        const int size = (int) line.size();
+        const int k = (int) d;
+        const double f = d - k;
+        auto at = [&] (int back) {
+            int idx = write - back;
+            idx += idx < 0 ? size : 0;
+            idx += idx < 0 ? size : 0;
+            return line[(std::size_t) idx];
+        };
+        const double y0 = at (k - 1), y1 = at (k), y2 = at (k + 1), y3 = at (k + 2);
+        const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        return ((c3 * f + c2) * f + c1) * f + y1;
+    }
+} // namespace
 
 double SaturatorModule::core (int c, double x, int i) noexcept
 {
@@ -258,6 +416,12 @@ double SaturatorModule::core (int c, double x, int i) noexcept
             s.residualPrev = r;
             y = std::pow (g, -compensation) * (g * s.xPrev + back);
             s.xPrev = in;
+            break;
+        }
+        case SaturatorType::TapeHysteresis:
+        {
+            const double m = tapeOutput (s, g * in * hScale);
+            y = m * outScale * std::pow (g, -compensation);
             break;
         }
         case SaturatorType::MultiStage:
@@ -340,6 +504,7 @@ double SaturatorModule::coreLinearSample (int c, double x, int i, int path) noex
             return s.gainLow[(std::size_t) i] * lo + s.gainHigh[(std::size_t) i] * hi;
         }
         case SaturatorType::Transformer:
+        case SaturatorType::TapeHysteresis:
             return x * s.gain[(std::size_t) i];
         default:
         {
@@ -365,6 +530,19 @@ void SaturatorModule::post (int c, double* x, int nRate, int path) noexcept
     auto& loss = path == kMainPath ? s.hfLoss : s.lin[(std::size_t) path].hfLoss;
     for (int j = 0; j < nRate; ++j)
         x[j] = loss.process (bump.process (x[j]));
+    if (wowOn)
+    {
+        // Wow and flutter: the same modulated delay (centre wowDelay) on every path.
+        auto& line = s.wowLine[(std::size_t) (path + 1)];
+        int& w = s.wowWrite[(std::size_t) (path + 1)];
+        const int size = (int) line.size();
+        for (int j = 0; j < nRate; ++j)
+        {
+            w = (w + 1 == size) ? 0 : w + 1;
+            line[(std::size_t) w] = x[j];
+            x[j] = hermite (line, w, wowSamples[(std::size_t) (j >> stages)]);
+        }
+    }
     if (path == kMainPath && noiseLin > 0.0)
     {
         // Deterministic noise floor (xorshift32, fixed seed per channel): renders are reproducible.

@@ -211,6 +211,25 @@ namespace
                  [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].releaseMs = v; }, 150.0f, k);
         }
 
+        // ---- Modulation, side-chain, cabinet ------------------------------------------------------
+        B.f ("lfoRate", "LFO Rate", "Modulation", 0.01f, 20, 1, "Hz", [] (EngineParams& p, int, float v) { p.modulation.lfoRateHz = v; }, 1.0f);
+        B.c ("lfoShape", "LFO Shape", "Modulation", { "Sine", "Triangle", "Square", "Saw", "Random" }, 0,
+             [] (EngineParams& p, int, float v) { p.modulation.lfoShape = std::clamp (idx (v), 0, 4); });
+        B.f ("lfoDrive", "LFO to Drive", "Modulation", -24, 24, 0, "dB", [] (EngineParams& p, int, float v) { p.modulation.lfoDriveDb = v; });
+        B.f ("lfoMix", "LFO to Mix", "Modulation", -1, 1, 0, "%", [] (EngineParams& p, int, float v) { p.modulation.lfoMix = v; });
+        B.f ("lfoBias", "LFO to Bias", "Modulation", -1, 1, 0, "", [] (EngineParams& p, int, float v) { p.modulation.lfoBias = v; });
+        B.f ("envAttack", "Envelope Attack", "Modulation", 0.1f, 200, 10, "ms", [] (EngineParams& p, int, float v) { p.modulation.envAttackMs = v; }, 10.0f);
+        B.f ("envRelease", "Envelope Release", "Modulation", 5, 2000, 200, "ms", [] (EngineParams& p, int, float v) { p.modulation.envReleaseMs = v; }, 200.0f);
+        B.f ("envDrive", "Envelope to Drive", "Modulation", -24, 24, 0, "dB", [] (EngineParams& p, int, float v) { p.modulation.envDriveDb = v; });
+        B.f ("envMix", "Envelope to Mix", "Modulation", -1, 1, 0, "%", [] (EngineParams& p, int, float v) { p.modulation.envMix = v; });
+        B.f ("envBias", "Envelope to Bias", "Modulation", -1, 1, 0, "", [] (EngineParams& p, int, float v) { p.modulation.envBias = v; });
+        B.c ("envSource", "Envelope Source", "Modulation", { "Input", "Side-chain" }, 0,
+             [] (EngineParams& p, int, float v) { p.modulation.envSource = std::clamp (idx (v), 0, 1); });
+        B.b ("sidechain", "Side-chain Detection", "Modulation", false, [] (EngineParams& p, int, float v) { p.sidechain = on (v); });
+        B.c ("cabModel", "Cabinet", "Cabinet", { "Off", "Open 1x12", "Closed 2x12", "Vintage 4x12", "Bright 1x10", "Dark Room", "User IR" }, 0,
+             [] (EngineParams& p, int, float v) { p.cabinetModel = std::clamp (idx (v), 0, 6); });
+        B.f ("cabMix", "Cabinet Mix", "Cabinet", 0, 1, 1, "%", [] (EngineParams& p, int, float v) { p.cabinetMix = v; });
+
         // ---- Module common ------------------------------------------------------------------------
         static const char* prefixes[kNumModules] = { "dist", "drv", "exc", "sat" };
         const std::vector<std::string> osChoices { "Auto", "1x", "2x", "4x", "8x", "16x", "32x" };
@@ -306,6 +325,8 @@ namespace
         B.f ("satHighSat", "High Saturation", S, 0, 2, 1, "x", [] (EngineParams& p, int, float v) { p.saturator.highSat = v; });
         B.f ("satDynamic", "Dynamic Response", S, -1, 1, 0, "", [] (EngineParams& p, int, float v) { p.saturator.dynamicResponse = v; });
         B.f ("satNoise", "Noise", S, -120, -40, -120, "dB", [] (EngineParams& p, int, float v) { p.saturator.noiseDb = v; });
+        B.f ("satWow", "Wow", S, 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.saturator.wow = v; });
+        B.f ("satFlutter", "Flutter", S, 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.saturator.flutter = v; });
 
         // ---- Bands --------------------------------------------------------------------------------
         for (int k = 0; k < 8; ++k)
@@ -326,6 +347,7 @@ namespace
             B.c (p + "Stereo", nm + "Stereo", grp, { "Global", "L/R", "M/S" }, 0,
                  [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].stereo = (BandStereo) idx (v); }, k);
         }
+        B.b ("distChebLock", "Chebyshev Level Lock", D, false, [] (EngineParams& p, int, float v) { p.distortion.chebyshevLevelLock = on (v); });
         // Host-visible names must be unique (automation lists show names, not IDs): module-specific
         // parameters carry the module name ("Saturator Bias"); the editor shows the short form.
         for (auto& spec : B.t)

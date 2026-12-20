@@ -109,6 +109,10 @@ protected:
                 buf[j] = core (channel, buf[j], i);
     }
     virtual int coreDelayUsed() const noexcept = 0;
+    /** Delay that post() adds on every path (the same on the linear paths), part of coreDepth(). */
+    virtual int postDelay() const noexcept { return 0; }
+    /** Largest coreDepth() the module can need at base rate fs (sizes the alignment delays). */
+    virtual int maxCoreDepth (double) const noexcept { return 16; }
     /** Small-signal model of the core for one sample at the module rate (zero delay) on a linear path. */
     virtual double coreLinearSample (int ch, double x, int i, int path) noexcept = 0;
     /** Linear processing after the core, nRate samples at the module rate. */

@@ -1,5 +1,6 @@
 #include "DSP/Modules/ModuleBase.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace zygote::distort::dsp
@@ -13,14 +14,15 @@ namespace
 void ModuleBase::prepare (double sampleRate)
 {
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
+    const int capacity = std::max (kMaxCoreDelay, maxCoreDepth (fs));
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        padDelay[(std::size_t) c].prepare (kMaxCoreDelay);
-        dryDelay[(std::size_t) c].prepare (kMaxCoreDelay);
+        padDelay[(std::size_t) c].prepare (capacity);
+        dryDelay[(std::size_t) c].prepare (capacity);
         for (int p = 0; p < 2; ++p)
         {
-            linPad[(std::size_t) p][(std::size_t) c].prepare (kMaxCoreDelay);
-            linDry[(std::size_t) p][(std::size_t) c].prepare (kMaxCoreDelay);
+            linPad[(std::size_t) p][(std::size_t) c].prepare (capacity);
+            linDry[(std::size_t) p][(std::size_t) c].prepare (capacity);
         }
     }
     inGain.setTimeConstant (kGainTauS, fs);
@@ -72,11 +74,11 @@ void ModuleBase::updateDelays() noexcept
     for (int c = 0; c < kMaxChannels; ++c)
     {
         dryDelay[(std::size_t) c].setDelay (k);
-        padDelay[(std::size_t) c].setDelay (k - coreDelayUsed());
+        padDelay[(std::size_t) c].setDelay (k - coreDelayUsed() - postDelay());
         for (int p = 0; p < 2; ++p)
         {
             linDry[(std::size_t) p][(std::size_t) c].setDelay (k);
-            linPad[(std::size_t) p][(std::size_t) c].setDelay (k);
+            linPad[(std::size_t) p][(std::size_t) c].setDelay (k - postDelay());
         }
     }
 }
@@ -124,7 +126,7 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
     beginBlock (io, numChannels, n, factor, ctl);
     // The padding depends on the algorithm's actual core delay (it may change with the type).
     for (int c = 0; c < kMaxChannels; ++c)
-        padDelay[(std::size_t) c].setDelay (coreDepth() - coreDelayUsed());
+        padDelay[(std::size_t) c].setDelay (coreDepth() - coreDelayUsed() - postDelay());
 
     double inPower = 0.0, outPower = 0.0;
     for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)

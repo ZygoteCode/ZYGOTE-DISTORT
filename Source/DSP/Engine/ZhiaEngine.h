@@ -104,6 +104,7 @@ private:
         std::array<int, kNumModules> lane {};
         std::array<bool, kNumModules> enabled {};
         std::array<std::array<int, kNumModules>, kMaxBands> stages {}; // resolved per band and module
+        std::array<std::array<int, kNumModules>, kMaxBands> depth {};  // core depth at the module rate
         int quality = 0;
         int bands = 1;
         int crossoverType = 0;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DSP/Core/Fft.h"
 #include "DSP/Filters/Svf.h"
 #include "DSP/Modules/ModuleBase.h"
 #include "DSP/Nonlinear/HarmonicShaper.h"
@@ -25,9 +26,15 @@ public:
         is the effect (bit and sample-rate reduction), 2 (4x) for hard and folding curves, 1 (2x) else. */
     static int autoStagesAt48k (DistortionType t) noexcept;
     static int autoStagesFor (DistortionType t, double baseRate) noexcept;
+    /** Core depth of an algorithm at the module rate: 4, or the STFT frame (+ margin) for FFT Spectral. */
+    static int depthFor (DistortionType t) noexcept { return t == DistortionType::FftSpectral ? kSpectralDepth : 4; }
+
+    static constexpr int kSpectralFrame = 1024; // STFT frame (latency), hop = frame / 4
+    static constexpr int kSpectralDepth = kSpectralFrame + 4;
 
 protected:
-    int coreDepth() const noexcept override { return 4; }
+    int coreDepth() const noexcept override { return configuredDepth; }
+    int maxCoreDepth (double) const noexcept override { return kSpectralDepth + 8; }
     void beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept override;
     void pre (int ch, double* x, int nRate, int path) noexcept override;
     double core (int ch, double x, int i) noexcept override;
@@ -64,9 +71,21 @@ private:
         std::vector<double> fmLine;
         int fmWrite = 0;
     };
+    /** Short-time Fourier transform of one channel (Hann analysis and synthesis, 75 % overlap):
+        the output is the input frame-processed and exactly kSpectralFrame samples late. */
+    struct Stft
+    {
+        std::vector<double> in, acc, frame;
+        std::vector<Fft::Complex> spec, scratch;
+        std::vector<double> mag, mag2, phase;
+        int write = 0, hopCount = 0;
+        std::uint32_t noise = 0x2545F491u;
+    };
     struct Channel
     {
         HarmonicShaper main, dense, ceiling, stage2, stage3, pre;
+        Stft stft;
+        double chebEnv = 0.0;
         TiltFilter emphasis, deEmphasis;
         Svf interHp1, interLp1, interHp2, interLp2;          // cascade, at the module rate
         Svf feedbackLp;
@@ -80,6 +99,12 @@ private:
     };
 
     [[nodiscard]] bool isShaperType() const noexcept;
+    [[nodiscard]] bool spectralActive() const noexcept
+    {
+        return params.type == DistortionType::FftSpectral && configuredDepth >= kSpectralDepth;
+    }
+    double spectralSample (Channel& s, double x, double g) noexcept;
+    void processSpectralFrame (Stft& st, double g) noexcept;
     [[nodiscard]] double fractionalRead (const std::vector<double>& line, int write, double delaySamples) const noexcept;
 
     DistortionParams params;
@@ -89,6 +114,10 @@ private:
     bool ceilingOn = false, mirror = false;
     double feedbackNorm = 0.0;
     double fmBaseDelayS = 0.0005;
+    int configuredDepth = 4;     // fixed when the stages are set (the group's latency accounting)
+    Fft spectralFft;
+    std::vector<double> window;
+    double chebAttack = 0.0, chebRelease = 0.0;
 };
 
 } // namespace zygote::distort::dsp

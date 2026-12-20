@@ -4,6 +4,7 @@
 #include "DSP/Modules/DriverModule.h"
 #include "DSP/Modules/ExciterModule.h"
 #include "DSP/Modules/SaturatorModule.h"
+#include "DSP/Nonlinear/TriodeWdf.h"
 #include "Support/Spectrum.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -105,7 +106,9 @@ TEST_CASE ("Distortion: small signals follow the linear reference exactly (laten
     DistortionParams p;
     p.common = enabledCommon (0);
     p.type = type;
-    p.shape = type == DistortionType::RingModulation ? 0.0 : 0.5;
+    // FFT Spectral is scale-invariant (no small-signal regime): at 0 dB drive with no smear it
+    // must be transparent instead (exact STFT round trip).
+    p.shape = (type == DistortionType::RingModulation || type == DistortionType::FftSpectral) ? 0.0 : 0.5;
     m.setShaping (true, 0.5);
     m.setParameters (p);
     m.prepare (kFs);
@@ -135,7 +138,9 @@ TEST_CASE ("Saturator and Driver: small signals follow the linear reference", "[
         const auto r = run (m, sine (1.0e-4, 101, 16384, 16384));
         const double nd = nullDb (r.y, r.twin, 4096);
         INFO (saturatorTypeName ((SaturatorType) t) << " stages " << stages << " null " << nd << " dB");
-        REQUIRE (nd < -60.0);
+        // Magnetic hysteresis stays lossy and nonlinear at any level (Rayleigh region): its
+        // linear model is the in-phase small-signal gain, about 50 dB below the signal.
+        REQUIRE (nd < ((SaturatorType) t == SaturatorType::TapeHysteresis ? -45.0 : -60.0));
     }
     for (int md = 0; md < (int) DriverMode::Count; ++md)
     {
@@ -498,4 +503,175 @@ TEST_CASE ("Driver sag compresses loud passages", "[modules]")
     };
     REQUIRE (rmsOut (1.0) < rmsOut (0.0) - 1.0);
 }
+
+
+
+TEST_CASE ("FFT Spectral: transparent at 0 dB, scale-invariant when driven, energy kept", "[modules][spectral]")
+{
+    auto make = [] (DistortionModule& m, double driveDb, double shape) {
+        DistortionParams p;
+        p.common = enabledCommon (0);
+        p.common.driveDb = driveDb;
+        p.type = DistortionType::FftSpectral;
+        p.shape = shape;
+        m.setShaping (true, 0.0);
+        m.setParameters (p);
+        m.prepare (kFs);
+        configureOversampling (m, 0, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        m.reset();
+    };
+    std::mt19937 rng (4);
+    std::normal_distribution<double> d (0.0, 0.05);
+    std::vector<double> x (32768);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = 0.3 * std::sin (kTwoPi * 440.0 * (double) i / kFs) + d (rng);
+    DistortionModule a, b;
+    make (a, 18.0, 0.3);
+    make (b, 18.0, 0.3);
+    std::vector<double> xs (x.size());
+    for (std::size_t i = 0; i < x.size(); ++i)
+        xs[i] = 0.01 * x[i];
+    const auto ya = run (a, x);
+    const auto yb = run (b, xs);
+    // Driven: the spectrum is reshaped (far from the linear reference)...
+    REQUIRE (nullDb (ya.y, ya.twin, 8192) > -20.0);
+    // ...but the process is homogeneous: 40 dB less input, exactly 40 dB less output.
+    std::vector<double> scaled (yb.y.size());
+    for (std::size_t i = 0; i < scaled.size(); ++i)
+        scaled[i] = 100.0 * yb.y[i];
+    const double hom = nullDb (scaled, ya.y, 8192);
+    WARN ("FFT Spectral homogeneity null " << hom << " dB");
+    REQUIRE (hom < -80.0);
+    // Frame energy is kept (within the ceiling's gentle knee).
+    double ex = 0.0, ey = 0.0;
+    for (std::size_t i = 8192; i < x.size(); ++i)
+    {
+        ex += ya.twin[i] * ya.twin[i];
+        ey += ya.y[i] * ya.y[i];
+    }
+    WARN ("FFT Spectral energy change " << 10.0 * std::log10 (ey / ex) << " dB");
+    REQUIRE (std::abs (10.0 * std::log10 (ey / ex)) < 1.5);
+}
+
+TEST_CASE ("Chebyshev Level Lock keeps the harmonic amounts independent of the level", "[modules][harmonics]")
+{
+    auto h3At = [] (bool lock, double amp) {
+        DistortionModule m;
+        DistortionParams p;
+        p.common = enabledCommon (1);
+        p.type = DistortionType::Chebyshev;
+        p.harmonics = { 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0 };
+        p.chebyshevLevelLock = lock;
+        m.setShaping (true, 0.5);
+        m.setParameters (p);
+        m.prepare (kFs);
+        configureOversampling (m, 1, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        const auto r = run (m, sine (amp, 101, 16384, 32768));
+        const auto t = analyseTone (r.y.data() + 16384, 16384, 101);
+        return t.harmonicDb (3);
+    };
+    const double lockLoud = h3At (true, 0.5), lockQuiet = h3At (true, 0.03);
+    const double freeLoud = h3At (false, 0.5), freeQuiet = h3At (false, 0.03);
+    WARN ("H3 locked " << lockLoud << " / " << lockQuiet << " dB, free " << freeLoud << " / " << freeQuiet << " dB");
+    REQUIRE (std::abs (lockLoud - lockQuiet) < 1.0);
+    REQUIRE (freeLoud - freeQuiet > 10.0);
+}
+
+TEST_CASE ("Tape Hysteresis: odd harmonics grow with drive; wow and flutter reach the linear paths", "[modules][tape]")
+{
+    auto render = [] (double driveDb, double wow, double flutter, double amp) {
+        SaturatorModule m;
+        SaturatorParams p;
+        p.common = enabledCommon (2);
+        p.common.driveDb = driveDb;
+        p.type = SaturatorType::TapeHysteresis;
+        p.wow = wow;
+        p.flutter = flutter;
+        m.setShaping (true, 0.5);
+        m.setParameters (p);
+        m.prepare (kFs);
+        configureOversampling (m, 2, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        return run (m, sine (amp, 101, 16384, 32768));
+    };
+    const auto soft = render (0.0, 0.0, 0.0, 0.03), hard = render (18.0, 0.0, 0.0, 0.03);
+    const auto ts = analyseTone (soft.y.data() + 16384, 16384, 101), th = analyseTone (hard.y.data() + 16384, 16384, 101);
+    WARN ("tape H3 " << ts.harmonicDb (3) << " -> " << th.harmonicDb (3) << " dB, H2 " << th.harmonicDb (2) << " dB");
+    REQUIRE (th.harmonicDb (3) > ts.harmonicDb (3) + 6.0);
+    REQUIRE (th.harmonicDb (2) < th.harmonicDb (3) - 20.0); // symmetric loop: odd harmonics
+    // With wow and flutter the processed path and its reference share the modulated delay.
+    const auto wobble = render (0.0, 1.0, 1.0, 1.0e-4);
+    const double nd = nullDb (wobble.y, wobble.twin, 8192);
+    WARN ("tape with wow/flutter small-signal null " << nd << " dB");
+    REQUIRE (nd < -40.0);
+    for (double v : render (24.0, 1.0, 1.0, 0.9).y)
+        REQUIRE (std::isfinite (v));
+}
+
+TEST_CASE ("Triode WDF: plausible operating point, unity small-signal gain, asymmetric overdrive", "[modules][triode]")
+{
+    TriodeWdf t;
+    t.prepare (96000.0);
+    WARN ("12AX7 stage: Vp " << t.platePlateDc() << " V, Vk " << t.cathodeDc() << " V, gain " << t.smallSignalGain());
+    REQUIRE (t.platePlateDc() > 120.0);
+    REQUIRE (t.platePlateDc() < 220.0);
+    REQUIRE (t.cathodeDc() > 0.4);
+    REQUIRE (t.cathodeDc() < 2.5);
+    REQUIRE (t.smallSignalGain() < -30.0);
+    REQUIRE (t.smallSignalGain() > -80.0);
+    // Small grid signal: the normalised output follows it (1 kHz, after the coupling high-pass settles).
+    std::vector<double> x (96000), y (x.size());
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        x[i] = 0.001 * std::sin (kTwoPi * 1000.0 * (double) i / 96000.0);
+        y[i] = t.process (x[i]);
+    }
+    REQUIRE (nullDb (y, x, 48000) < -30.0);
+    // Large swing: cut-off and grid conduction clip the two half-waves differently (even harmonics).
+    t.reset();
+    const std::size_t frame = 16384, bin = 171; // ~1 kHz at 96 kHz
+    std::vector<double> big (frame * 2), out (big.size());
+    for (std::size_t i = 0; i < big.size(); ++i)
+    {
+        big[i] = 4.0 * std::sin (kTwoPi * (double) bin * (double) i / (double) frame);
+        out[i] = t.process (big[i]);
+        REQUIRE (std::isfinite (out[i]));
+    }
+    const auto a = analyseTone (out.data() + frame, frame, bin);
+    WARN ("triode overdrive H2 " << a.harmonicDb (2) << " dB, H3 " << a.harmonicDb (3) << " dB");
+    REQUIRE (a.harmonicDb (2) > -30.0);
+}
+
+TEST_CASE ("Driver Triode (WDF) mode follows its linear reference at small levels", "[modules][triode]")
+{
+    DriverModule m;
+    DriverParams p;
+    p.common = enabledCommon (2);
+    p.mode = DriverMode::TriodeWdf;
+    p.stageGainDb = 0.0;
+    m.setShaping (true, 0.5);
+    m.setParameters (p);
+    m.prepare (kFs);
+    configureOversampling (m, 1, OversamplingQuality::High);
+    m.setCommon (p.common, 0.0, false);
+    const auto r = run (m, sine (1.0e-5, 101, 16384, 16384));
+    const double nd = nullDb (r.y, r.twin, 8192);
+    double ey = 0.0, et = 0.0, ex = 0.0, dc = 0.0;
+    for (std::size_t i = 8192; i < r.y.size(); ++i)
+    {
+        ey += r.y[i] * r.y[i];
+        et += r.twin[i] * r.twin[i];
+        dc += r.y[i];
+    }
+    for (double v : sine (1.0e-5, 101, 16384, 16384))
+        ex += v * v;
+    WARN ("Triode (WDF) small-signal null " << nd << " dB; rms y " << std::sqrt (ey / 8192) << " twin " << std::sqrt (et / 8192)
+                                            << " in " << std::sqrt (ex / 16384) << " mean y " << dc / 8192);
+    REQUIRE (nd < -50.0);
+    for (double v : run (m, sine (0.9, 101, 16384, 16384)).y)
+        REQUIRE (std::isfinite (v));
+}
+
 

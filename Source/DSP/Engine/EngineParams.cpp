@@ -22,14 +22,15 @@ const char* distortionTypeName (DistortionType t) noexcept
                                              "Full-Wave Rectification", "Half-Wave Rectification", "Polynomial", "Chebyshev",
                                              "Sine Shaper", "Quantization", "Bit Reduction", "Sample Rate Reduction",
                                              "Ring Modulation", "Frequency Modulation", "Feedback", "Multi-Stage", "Dynamic",
-                                             "Spectral" };
+                                             "Spectral", "FFT Spectral" };
     const int i = (int) t;
     return (i >= 0 && i < (int) DistortionType::Count) ? names[i] : names[0];
 }
 
 const char* driverModeName (DriverMode m) noexcept
 {
-    static constexpr const char* names[] = { "Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme" };
+    static constexpr const char* names[] = { "Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme",
+                                             "Triode (WDF)" };
     const int i = (int) m;
     return (i >= 0 && i < (int) DriverMode::Count) ? names[i] : names[0];
 }
@@ -44,7 +45,8 @@ const char* exciterModeName (ExciterMode m) noexcept
 const char* saturatorTypeName (SaturatorType t) noexcept
 {
     static constexpr const char* names[] = { "Tube", "Tape", "Transformer", "Console", "Diode", "Transistor", "Soft",
-                                             "Asymmetric", "Dynamic", "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel" };
+                                             "Asymmetric", "Dynamic", "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel",
+                                             "Tape Hysteresis" };
     const int i = (int) t;
     return (i >= 0 && i < (int) SaturatorType::Count) ? names[i] : names[0];
 }

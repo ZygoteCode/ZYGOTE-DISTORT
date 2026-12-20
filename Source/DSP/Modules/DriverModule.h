@@ -3,6 +3,7 @@
 #include "DSP/Filters/Svf.h"
 #include "DSP/Modules/ModuleBase.h"
 #include "DSP/Nonlinear/HarmonicShaper.h"
+#include "DSP/Nonlinear/TriodeWdf.h"
 
 namespace zygote::distort::dsp
 {
@@ -33,7 +34,7 @@ protected:
     void pre (int ch, double* x, int nRate, int path) noexcept override;
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
-    int coreDelayUsed() const noexcept override { return stageCount + (fluxStage ? 1 : 0); }
+    int coreDelayUsed() const noexcept override { return triode ? 0 : stageCount + (fluxStage ? 1 : 0); }
     double coreLinearSample (int ch, double x, int i, int path) noexcept override;
     void post (int ch, double* x, int nRate, int path) noexcept override;
     void prepareModule() noexcept override;
@@ -46,12 +47,14 @@ private:
     struct Filters
     {
         std::array<Svf, kMaxStages> couple {}, band {};
+        std::array<double, kMaxStages> shX {}, shY {}, hpX {}, hpY {}; // triode stage linear model (linear paths)
         Svf voicing, low, presence, high, loadBump, loadLp;
         TiltFilter tilt;
     };
     struct Channel
     {
         std::array<HarmonicShaper, kMaxStages> stage {};
+        std::array<TriodeWdf, kMaxStages> tube {};      // Triode (WDF) mode
         HarmonicShaper fluxShaper;
         std::array<Filters, 3> path {};   // [0] main, [1] twin, [2] own
         EnvelopeFollower envelope, compEnv;
@@ -76,6 +79,9 @@ private:
     ModeSpec spec {};
     int stageCount = 2;
     bool fluxStage = false;
+    bool triode = false;
+    double shB0 = 1.0, shB1 = 0.0, shA1 = 0.0, triHp = 0.999; // triode stage linear model coefficients
+    static constexpr double kGridVolts = 1.5; // grid swing of a full-scale input at 0 dB drive
     double headroomLin = 1.0, fluxCoeff = 0.0, fluxPole = 0.0;
 };
 
