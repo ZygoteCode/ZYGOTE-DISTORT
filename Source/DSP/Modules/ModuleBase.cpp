@@ -7,24 +7,21 @@ namespace zygote::distort::dsp
 namespace
 {
     constexpr double kGainTauS = 0.010;
-    constexpr double kMaxLatencySamples = 256.0;
+    constexpr int kMaxCoreDelay = 16;
 } // namespace
 
 void ModuleBase::prepare (double sampleRate)
 {
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
-    for (auto& o : os)
-        o.prepare (kSubBlock);
-    for (auto& o : twinOs)
-        o.prepare (kSubBlock);
-    const int maxPad = kSubBlock * 8;
     for (int c = 0; c < kMaxChannels; ++c)
     {
-        padDelay[(std::size_t) c].prepare (maxPad);
-        twinPadDelay[(std::size_t) c].prepare (maxPad);
-        dryDelay[(std::size_t) c].prepare ((int) kMaxLatencySamples);
-        twinDryDelay[(std::size_t) c].prepare ((int) kMaxLatencySamples);
-        twinCoreDelay[(std::size_t) c].prepare ((int) kMaxLatencySamples);
+        padDelay[(std::size_t) c].prepare (kMaxCoreDelay);
+        dryDelay[(std::size_t) c].prepare (kMaxCoreDelay);
+        for (int p = 0; p < 2; ++p)
+        {
+            linPad[(std::size_t) p][(std::size_t) c].prepare (kMaxCoreDelay);
+            linDry[(std::size_t) p][(std::size_t) c].prepare (kMaxCoreDelay);
+        }
     }
     inGain.setTimeConstant (kGainTauS, fs);
     outGain.setTimeConstant (kGainTauS, fs);
@@ -34,22 +31,21 @@ void ModuleBase::prepare (double sampleRate)
     outGain.target = outGain.current = dbToAmplitude (common.outputDb);
     wet.target = wet.current = (common.bypass || soloBypassed) ? 0.0 : clamp01 (common.mix);
     drive.target = drive.current = common.driveDb + globalDrive;
-    configureOversampling (stages, quality);
+    allocateModule();
+    setStages (stages);
 }
 
 void ModuleBase::reset()
 {
-    for (auto& o : os)
-        o.reset();
-    for (auto& o : twinOs)
-        o.reset();
     for (int c = 0; c < kMaxChannels; ++c)
     {
         padDelay[(std::size_t) c].reset();
-        twinPadDelay[(std::size_t) c].reset();
         dryDelay[(std::size_t) c].reset();
-        twinDryDelay[(std::size_t) c].reset();
-        twinCoreDelay[(std::size_t) c].reset();
+        for (int p = 0; p < 2; ++p)
+        {
+            linPad[(std::size_t) p][(std::size_t) c].reset();
+            linDry[(std::size_t) p][(std::size_t) c].reset();
+        }
     }
     inGain.snap();
     outGain.snap();
@@ -60,40 +56,29 @@ void ModuleBase::reset()
     resetModule();
 }
 
-int ModuleBase::latencyFor (int st, OversamplingQuality q) const noexcept
-{
-    const int f = 1 << std::clamp (st, 0, Oversampler::kMaxStages);
-    const int k = coreDepth();
-    return Oversampler::latencyFor (st, q) + (k + f - 1) / f;
-}
-
-void ModuleBase::updateLatency() noexcept
-{
-    latency = latencyFor (stages, quality);
-    const int padded = ((coreDepth() + factor - 1) / factor) * factor;
-    for (int c = 0; c < kMaxChannels; ++c)
-    {
-        dryDelay[(std::size_t) c].setDelay (latency);
-        twinDryDelay[(std::size_t) c].setDelay (latency);
-        twinCoreDelay[(std::size_t) c].setDelay (latency);
-        padDelay[(std::size_t) c].setDelay (padded - coreDelayUsed());
-        twinPadDelay[(std::size_t) c].setDelay (padded);
-    }
-}
-
-void ModuleBase::configureOversampling (int st, OversamplingQuality q)
+void ModuleBase::setStages (int st) noexcept
 {
     stages = std::clamp (st, 0, Oversampler::kMaxStages);
-    quality = q;
     factor = 1 << stages;
     osRate = fs * factor;
-    for (auto& o : os)
-        o.configure (stages, quality);
-    for (auto& o : twinOs)
-        o.configure (stages, quality);
     prepareModule();
-    updateLatency();
+    updateDelays();
     reset();
+}
+
+void ModuleBase::updateDelays() noexcept
+{
+    const int k = coreDepth();
+    for (int c = 0; c < kMaxChannels; ++c)
+    {
+        dryDelay[(std::size_t) c].setDelay (k);
+        padDelay[(std::size_t) c].setDelay (k - coreDelayUsed());
+        for (int p = 0; p < 2; ++p)
+        {
+            linDry[(std::size_t) p][(std::size_t) c].setDelay (k);
+            linPad[(std::size_t) p][(std::size_t) c].setDelay (k);
+        }
+    }
 }
 
 void ModuleBase::setCommon (const ModuleCommonParams& p, double globalDriveDb, bool soloBypass) noexcept
@@ -112,6 +97,7 @@ void ModuleBase::setCommon (const ModuleCommonParams& p, double globalDriveDb, b
 void ModuleBase::process (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
 {
     n = std::min (n, kSubBlock);
+    const int nr = n * factor;
     for (int i = 0; i < n; ++i)
     {
         inLane[(std::size_t) i] = inGain.step();
@@ -135,42 +121,36 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
         chDriveDb[(std::size_t) c] = ctl.channelDriveDb[(std::size_t) c];
         chBias[(std::size_t) c] = ctl.channelBias[(std::size_t) c];
     }
+    beginBlock (io, numChannels, n, factor, ctl);
     // The padding depends on the algorithm's actual core delay (it may change with the type).
-    const int padded = ((coreDepth() + factor - 1) / factor) * factor;
-    beginBlock (io, numChannels, n, ctl);
     for (int c = 0; c < kMaxChannels; ++c)
-        padDelay[(std::size_t) c].setDelay (padded - coreDelayUsed());
+        padDelay[(std::size_t) c].setDelay (coreDepth() - coreDelayUsed());
 
     double inPower = 0.0, outPower = 0.0;
     for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
     {
         double* x = io[c];
         auto& dd = dryDelay[(std::size_t) c];
-        for (int i = 0; i < n; ++i)
+        for (int j = 0; j < nr; ++j)
         {
-            dryScratch[(std::size_t) i] = dd.process (x[i]);
-            scratch[(std::size_t) i] = x[i] * inLane[(std::size_t) i];
-            // Activity compares the output with the input aligned to it (delayed by the latency).
-            inPower += dryScratch[(std::size_t) i] * dryScratch[(std::size_t) i];
+            dryScratch[(std::size_t) j] = dd.process (x[j]);
+            scratch[(std::size_t) j] = x[j] * inLane[(std::size_t) (j >> stages)];
+            inPower += dryScratch[(std::size_t) j] * dryScratch[(std::size_t) j];
         }
-        if (! channelActive[(std::size_t) c])
-        {
-            // Untargeted channel: the module is a pure delay here. The core still runs so its
-            // state stays continuous when the target changes back.
-        }
-        pre (c, scratch.data(), n, false);
-        double* up = os[(std::size_t) c].upsample (scratch.data(), n);
-        coreBlock (c, up, n);
-        padDelay[(std::size_t) c].process (up, n * factor);
-        os[(std::size_t) c].downsample (up, scratch.data(), n);
-        post (c, scratch.data(), n, false);
+        // An untargeted channel is a pure delay; the core still runs so that its state stays
+        // continuous when the target changes back.
+        pre (c, scratch.data(), nr, kMainPath);
+        coreBlock (c, scratch.data(), n);
+        padDelay[(std::size_t) c].process (scratch.data(), nr);
+        post (c, scratch.data(), nr, kMainPath);
         const bool active = channelActive[(std::size_t) c];
-        for (int i = 0; i < n; ++i)
+        for (int j = 0; j < nr; ++j)
         {
+            const int i = j >> stages;
             const double w = active ? wetLane[(std::size_t) i] : 0.0;
-            const double y = scratch[(std::size_t) i] * outLane[(std::size_t) i];
-            x[i] = dryScratch[(std::size_t) i] + w * (y - dryScratch[(std::size_t) i]);
-            outPower += x[i] * x[i];
+            const double y = scratch[(std::size_t) j] * outLane[(std::size_t) i];
+            x[j] = dryScratch[(std::size_t) j] + w * (y - dryScratch[(std::size_t) j]);
+            outPower += x[j] * x[j];
         }
     }
     // Smoothed over about 300 ms so that the meter shows the module's level change, not the
@@ -181,52 +161,48 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
     activityRatio = activityIn > 1.0e-12 ? activityOut / activityIn : 1.0;
 }
 
-void ModuleBase::passThrough (double* const* w, double* const* t, int numChannels, int n) noexcept
-{
-    for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
-        for (int i = 0; i < n; ++i)
-        {
-            w[c][i] = dryDelay[(std::size_t) c].process (w[c][i]);
-            t[c][i] = twinDryDelay[(std::size_t) c].process (t[c][i]);
-        }
-    activityRatio = 1.0;
-}
-
-void ModuleBase::processLinear (double* const* io, int numChannels, int n) noexcept
+void ModuleBase::processLinear (double* const* io, int numChannels, int n, int path) noexcept
 {
     n = std::min (n, kSubBlock);
+    const int nr = n * factor;
+    const int p = std::clamp (path, 0, 1);
     for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
     {
         double* x = io[c];
-        auto& dd = twinDryDelay[(std::size_t) c];
-        for (int i = 0; i < n; ++i)
+        auto& dd = linDry[(std::size_t) p][(std::size_t) c];
+        auto& pad = linPad[(std::size_t) p][(std::size_t) c];
+        for (int j = 0; j < nr; ++j)
         {
-            dryScratch[(std::size_t) i] = dd.process (x[i]);
-            scratch[(std::size_t) i] = x[i] * inLane[(std::size_t) i];
+            dryScratch[(std::size_t) j] = dd.process (x[j]);
+            scratch[(std::size_t) j] = x[j] * inLane[(std::size_t) (j >> stages)];
         }
-        pre (c, scratch.data(), n, true);
-        if (twinOversampled())
-        {
-            double* up = twinOs[(std::size_t) c].upsample (scratch.data(), n);
-            auto& pad = twinPadDelay[(std::size_t) c];
-            for (int j = 0; j < n * factor; ++j)
-                up[j] = pad.process (coreLinearSample (c, up[j], j / factor));
-            twinOs[(std::size_t) c].downsample (up, scratch.data(), n);
-        }
-        else
-        {
-            twinCoreDelay[(std::size_t) c].process (scratch.data(), n);
-            coreLinear (c, scratch.data(), n);
-        }
-        post (c, scratch.data(), n, true);
+        pre (c, scratch.data(), nr, p);
+        for (int j = 0; j < nr; ++j)
+            scratch[(std::size_t) j] = pad.process (coreLinearSample (c, scratch[(std::size_t) j], j >> stages, p));
+        post (c, scratch.data(), nr, p);
         const bool active = channelActive[(std::size_t) c];
-        for (int i = 0; i < n; ++i)
+        for (int j = 0; j < nr; ++j)
         {
+            const int i = j >> stages;
             const double w = active ? wetLane[(std::size_t) i] : 0.0;
-            const double y = scratch[(std::size_t) i] * outLane[(std::size_t) i];
-            x[i] = dryScratch[(std::size_t) i] + w * (y - dryScratch[(std::size_t) i]);
+            const double y = scratch[(std::size_t) j] * outLane[(std::size_t) i];
+            x[j] = dryScratch[(std::size_t) j] + w * (y - dryScratch[(std::size_t) j]);
         }
     }
+}
+
+void ModuleBase::passThrough (double* const* io, int numChannels, int n, int path) noexcept
+{
+    const int nr = std::min (n, kSubBlock) * factor;
+    for (int c = 0; c < std::min (numChannels, kMaxChannels); ++c)
+    {
+        auto& d = path == kMainPath ? dryDelay[(std::size_t) c] : linDry[(std::size_t) std::clamp (path, 0, 1)][(std::size_t) c];
+        double* x = io[c];
+        for (int j = 0; j < nr; ++j)
+            x[j] = d.process (x[j]);
+    }
+    if (path == kMainPath)
+        activityRatio = 1.0;
 }
 
 } // namespace zygote::distort::dsp

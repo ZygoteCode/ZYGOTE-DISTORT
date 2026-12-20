@@ -441,3 +441,290 @@ TEST_CASE ("Structural changes update the latency without invalid output", "[eng
             REQUIRE (std::isfinite (v));
 }
 
+
+namespace
+{
+/** Parameters with every ZHIA controller off: outputs depend on the modules only. */
+EngineParams plainParams()
+{
+    EngineParams p;
+    p.zhia.intelligence = IntelligenceMode::Manual;
+    p.zhia.conflict = ConflictMode::Off;
+    p.zhia.budgetEnabled = false;
+    p.zhia.dynamicsAmount = 0.0;
+    p.zhia.transientMode = TransientMode::Off;
+    return p;
+}
+
+double rmsDb (const std::vector<float>& v, std::size_t from, std::size_t to)
+{
+    double s = 0.0;
+    for (std::size_t i = from; i < to; ++i)
+        s += (double) v[i] * (double) v[i];
+    return 10.0 * std::log10 (std::max (s / (double) std::max<std::size_t> (1, to - from), 1.0e-30));
+}
+
+double diffDb (const std::vector<float>& a, const std::vector<float>& b, std::size_t from, std::size_t to, int shiftB = 0)
+{
+    double e = 0.0, r = 0.0;
+    for (std::size_t i = from; i < to; ++i)
+    {
+        const double bv = (double) b[(std::size_t) ((long long) i - shiftB)];
+        e += std::pow ((double) a[i] - bv, 2.0);
+        r += bv * bv;
+    }
+    return 10.0 * std::log10 (std::max (e, 1.0e-30) / std::max (r, 1.0e-30));
+}
+} // namespace
+
+TEST_CASE ("Send/Return: zero return is lane A alone, the return adds lane B", "[engine][routing]")
+{
+    auto p = plainParams();
+    p.topology = Topology::SendReturn;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 24.0;
+    p.distortion.type = DistortionType::HardClip;
+    p.lane = { 1, 0, 0, 0 };            // only the Distortion, in lane B; lane A is empty
+    p.returnAmount = 0.0;
+    const auto x = noiseSignal (9600, 21, 0.3);
+    for (auto point : { SendPoint::Pre, SendPoint::Post })
+    {
+        p.sendPoint = point;
+        auto e = makeEngine (p);
+        const auto y = render (*e, x, 256);
+        const int L = e->getLatencySamples();
+        INFO ("send point " << (int) point << " latency " << L);
+        for (int c = 0; c < 2; ++c)
+            for (std::size_t i = 4800; i < x[0].size(); ++i)
+                REQUIRE (std::abs (y[(std::size_t) c][i] - x[(std::size_t) c][i - (std::size_t) L]) < 1.0e-6f);
+    }
+    p.sendPoint = SendPoint::Pre;
+    p.returnAmount = 1.0;
+    auto e = makeEngine (p);
+    const auto y = render (*e, x, 256);
+    const int L = e->getLatencySamples();
+    REQUIRE (diffDb (y[0], x[0], 4800, x[0].size(), L) > -30.0);
+}
+
+TEST_CASE ("Reported latency matches the measured delay with Send/Return (pre and post)", "[engine][latency][routing]")
+{
+    const auto point = GENERATE (SendPoint::Pre, SendPoint::Post);
+    EngineParams p;
+    p.topology = Topology::SendReturn;
+    p.sendPoint = point;
+    p.returnAmount = 1.0;
+    p.distortion.common.enabled = true;
+    p.saturator.common.enabled = true;
+    p.saturator.common.oversampling = 3; // 4x, lane B
+    p.saturator.type = SaturatorType::Soft;
+    p.exciter.common.enabled = true;
+    p.exciter.common.oversampling = 2;   // 2x, lane B
+    p.lane = { 0, 0, 1, 1 };
+    p.driveCompensation = 1.0;
+    auto e = makeEngine (p);
+    const int L = e->getLatencySamples();
+    REQUIRE (L == e->latencyFor (p));
+    Stereo x (2, std::vector<float> (4096, 0.0f));
+    x[0][1000] = x[1][1000] = 1.0e-4f;
+    const auto y = render (*e, x, 512);
+    std::size_t peak = 0;
+    for (std::size_t i = 0; i < y[0].size(); ++i)
+        if (std::abs (y[0][i]) > std::abs (y[0][peak]))
+            peak = i;
+    INFO ("send point " << (int) point << " latency " << L);
+    REQUIRE ((int) peak - 1000 == L);
+}
+
+TEST_CASE ("Structural changes crossfade between configurations without a dropout", "[engine][realtime]")
+{
+    auto p = plainParams();
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 6.0;
+    p.saturator.common.oversampling = 2; // 2x
+    p.driveCompensation = 1.0;
+    auto e = makeEngine (p);
+    const auto x = noiseSignal (48000, 22, 0.25);
+    Stereo y = x;
+    const int before = e->getLatencySamples();
+    for (std::size_t off = 0; off < x[0].size(); off += 256)
+    {
+        if (off == 12032)
+        {
+            p.saturator.common.oversampling = 4; // 8x: another latency, another graph
+            p.bands = 3;
+            e->setParameters (p);
+        }
+        float* io[2] = { y[0].data() + off, y[1].data() + off };
+        e->process (io, 2, (int) std::min<std::size_t> (256, x[0].size() - off));
+    }
+    REQUIRE (e->getLatencySamples() != before);
+    REQUIRE (! e->inTransition());
+    // A fade-out/fade-in would drop to silence; the crossfade keeps the level (two decorrelated
+    // versions mixed with complementary gains: at most 3 dB down).
+    const double steady = rmsDb (y[0], 4000, 12000);
+    double worst = 0.0;
+    for (std::size_t w0 = 11000; w0 + 240 < 20000; w0 += 60)
+        worst = std::min (worst, rmsDb (y[0], w0, w0 + 240) - steady);
+    WARN ("worst 5 ms level during the change " << worst << " dB");
+    REQUIRE (worst > -4.5);
+    for (const auto& ch : y)
+        for (float v : ch)
+            REQUIRE (std::isfinite (v));
+}
+
+TEST_CASE ("Feedback stays bounded and decays", "[engine][stability][routing]")
+{
+    auto p = plainParams();
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 30.0;
+    p.distortion.type = DistortionType::Foldback;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.feedback = 0.95;
+    p.feedbackDelayMs = 0.0;
+    p.feedbackToneHz = 16000.0;
+    auto e = makeEngine (p);
+    auto x = noiseSignal (96000, 23, 0.5);
+    for (std::size_t i = 48000; i < x[0].size(); ++i)
+        x[0][i] = x[1][i] = 0.0f;
+    const auto y = render (*e, x, 333);
+    float peak = 0.0f;
+    for (const auto& ch : y)
+        for (float v : ch)
+        {
+            REQUIRE (std::isfinite (v));
+            peak = std::max (peak, std::abs (v));
+        }
+    WARN ("feedback peak " << peak << ", tail " << rmsDb (y[0], 90000, 96000) << " dB");
+    REQUIRE (peak < 8.0f);
+    // The loop is limited (|fb * tanh| < 1) but may sustain while the modules have gain: after the
+    // input stops it must not grow.
+    REQUIRE (rmsDb (y[0], 90000, 96000) <= rmsDb (y[0], 40000, 48000) + 1.0);
+}
+
+TEST_CASE ("A muted band is skipped and comes back cleanly", "[engine][multiband]")
+{
+    auto p = plainParams();
+    p.bands = 2;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 12.0;
+    p.saturator.type = SaturatorType::Tape;
+    p.band[1].mute = true;
+    const auto x = noiseSignal (96000, 24, 0.25);
+    auto e = makeEngine (p);
+    Stereo y = x;
+    for (std::size_t off = 0; off < x[0].size(); off += 512)
+    {
+        if (off == 24064)
+        {
+            p.band[1].mute = false;
+            e->setParameters (p);
+        }
+        float* io[2] = { y[0].data() + off, y[1].data() + off };
+        e->process (io, 2, (int) std::min<std::size_t> (512, x[0].size() - off));
+    }
+    for (const auto& ch : y)
+        for (float v : ch)
+            REQUIRE (std::isfinite (v));
+    p.band[1].mute = false;
+    auto ref = makeEngine (p);
+    const auto yr = render (*ref, x, 512);
+    // After the restart the band converges to the never-muted engine.
+    const double d = diffDb (y[0], yr[0], 72000, 96000);
+    WARN ("muted-band restart vs reference " << d << " dB");
+    REQUIRE (d < -40.0);
+}
+
+TEST_CASE ("Band stereo override: an M/S band leaves a mono input mono", "[engine][stereo]")
+{
+    auto p = plainParams();
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.saturator.common.target = ChannelTarget::Second; // R in L/R, Side in M/S
+    auto x = noiseSignal (9600, 25, 0.3);
+    x[1] = x[0]; // mono: no side
+    auto lr = makeEngine (p);
+    const auto yLr = render (*lr, x, 256);
+    p.band[0].stereo = BandStereo::MidSide;
+    auto ms = makeEngine (p);
+    const auto yMs = render (*ms, x, 256);
+    double maxLr = 0.0, maxMs = 0.0;
+    for (std::size_t i = 2000; i < x[0].size(); ++i)
+    {
+        maxLr = std::max (maxLr, (double) std::abs (yLr[0][i] - yLr[1][i]));
+        maxMs = std::max (maxMs, (double) std::abs (yMs[0][i] - yMs[1][i]));
+    }
+    REQUIRE (maxLr > 1.0e-2); // R processed, L not
+    REQUIRE (maxMs < 1.0e-6); // side processed: it is silent
+}
+
+TEST_CASE ("Per-module Harmonics, Low Preserve and module monitor", "[engine][reconstruction]")
+{
+    auto p = plainParams();
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 12.0;
+    p.distortion.type = DistortionType::HardClip;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 18.0;
+    p.saturator.type = SaturatorType::Soft;
+    p.driveCompensation = 1.0;
+    const auto x = sineSignal (32768, 41, 16384, 0.4);
+
+    SECTION ("Harmonics 0 on every module leaves the linear reference")
+    {
+        p.distortion.common.harmonics = 0.0;
+        p.saturator.common.harmonics = 0.0;
+        auto e = makeEngine (p);
+        const auto y = render (*e, x, 512);
+        const double d = diffDb (y[0], x[0], 16384, 32768, e->getLatencySamples());
+        WARN ("all module harmonics 0: null " << d << " dB");
+        REQUIRE (d < -60.0);
+    }
+    SECTION ("The module monitor isolates one module's generated part")
+    {
+        p.monitor = MonitorMode::ModuleHarmonics;
+        p.saturator.common.harmonics = 0.0;
+        p.monitorModule = ModuleId::Saturator;
+        auto eSat = makeEngine (p);
+        const auto ySat = render (*eSat, x, 512);
+        p.monitorModule = ModuleId::Distortion;
+        auto eDist = makeEngine (p);
+        const auto yDist = render (*eDist, x, 512);
+        const double xDb = rmsDb (x[0], 16384, 32768);
+        WARN ("monitor saturator (harmonics 0) " << rmsDb (ySat[0], 16384, 32768) - xDb << " dB, distortion "
+                                                 << rmsDb (yDist[0], 16384, 32768) - xDb << " dB");
+        REQUIRE (rmsDb (ySat[0], 16384, 32768) - xDb < -100.0);
+        REQUIRE (rmsDb (yDist[0], 16384, 32768) - xDb > -40.0);
+    }
+    SECTION ("A single module's monitor equals the global Harmonics monitor")
+    {
+        p.distortion.common.enabled = false;
+        p.monitor = MonitorMode::Harmonics;
+        auto eAll = makeEngine (p);
+        const auto yAll = render (*eAll, x, 512);
+        p.monitor = MonitorMode::ModuleHarmonics;
+        p.monitorModule = ModuleId::Saturator;
+        auto eMod = makeEngine (p);
+        const auto yMod = render (*eMod, x, 512);
+        const double d = diffDb (yMod[0], yAll[0], 16384, 32768);
+        WARN ("module monitor vs harmonics monitor " << d << " dB");
+        REQUIRE (d < -60.0);
+    }
+    SECTION ("Low Preserve removes the module's generated part below its frequency")
+    {
+        p.distortion.common.enabled = false;
+        auto e0 = makeEngine (p);
+        const auto y0 = render (*e0, x, 512);
+        p.saturator.common.lowPreserveHz = 2000.0;
+        auto e1 = makeEngine (p);
+        const auto y1 = render (*e1, x, 512);
+        const auto t0 = analyseTone (std::vector<double> (y0[0].begin() + 16384, y0[0].end()).data(), 16384, 41);
+        const auto t1 = analyseTone (std::vector<double> (y1[0].begin() + 16384, y1[0].end()).data(), 16384, 41);
+        WARN ("H3 " << t0.harmonicDb (3) << " -> " << t1.harmonicDb (3) << " dB");
+        REQUIRE (t1.harmonicDb (3) < t0.harmonicDb (3) - 40.0);
+        // The saturation's compression of the fundamental is part of its generated part: below
+        // the Low Preserve frequency the signal is the clean linear reference (unity gain here).
+        WARN ("fundamental " << 20.0 * std::log10 (t0.fundamental / 0.4) << " -> " << 20.0 * std::log10 (t1.fundamental / 0.4) << " dB");
+        REQUIRE (std::abs (20.0 * std::log10 (t1.fundamental / 0.4)) < 0.5);
+    }
+}

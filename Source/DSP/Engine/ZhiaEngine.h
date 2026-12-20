@@ -3,6 +3,7 @@
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/Smoothing.h"
 #include "DSP/Engine/EngineParams.h"
+#include "DSP/Engine/ModuleGroup.h"
 #include "DSP/Filters/Crossover.h"
 #include "DSP/Filters/EqChain.h"
 #include "DSP/Modules/DistortionModule.h"
@@ -13,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace zygote::distort::dsp
 {
@@ -36,23 +38,32 @@ struct EngineMeters
     float exciterAdaptive = 1.0f;
     float centroidHz = 0.0f, flatness = 0.0f, flux = 0.0f;
     int latency = 0;
-    bool fading = false;
+    bool fading = false;               // a structural transition (crossfade or fade) is running
 };
 
 /** ZHIA engine: the whole plugin signal path, independent of JUCE (docs/ARCHITECTURE.md).
 
-    input gain -> stereo domain (L/R or M/S) -> analysis (HAE) -> pre-EQ -> band split (1-8 LR
-    bands, all-pass compensated) -> per band: routing graph of the four modules (serial, parallel
-    or two lanes) with its linear reference -> band mix/gain/solo/mute/bypass -> sum -> post-EQ
+    input gain -> stereo domain (L/R or M/S) -> analysis (HAE) -> pre-EQ -> GRAPH -> post-EQ
     -> generated components d = y - r -> conflict management (SCM) -> harmonic EQ -> low preserve
-    -> harmonics amount -> decode -> dry/wet with the aligned dry, monitor modes -> auto gain (BS.1770)
-    -> output gain -> soft ceiling -> bypass.
+    -> budget trim -> harmonics amount -> decode -> dry/wet with the aligned dry, monitor modes
+    -> auto gain (BS.1770) -> output gain -> soft ceiling -> bypass.
+
+    GRAPH (one "slot"): band split (1-8 LR bands, all-pass compensated) -> per band: optional
+    feedback injection and stereo-domain override -> module groups (one up/down sampling per run
+    of consecutive modules, at a rate chosen per band) in serial, parallel, two-lane or send/return
+    topology, with the linear reference of every path -> band mix/gain/solo/mute/bypass -> aligned
+    sum. Bands have their own latencies (lower bands need less oversampling) and are aligned to the
+    slot latency.
+
+    Structural changes (module enable and algorithm oversampling, topology, order, lanes, band
+    count, crossover slope, per-band module use and stereo, oversampling quality) are applied to the
+    second slot, which is pre-rolled in parallel (its own latency plus 10 ms) and then crossfaded in
+    over 20 ms: the old configuration keeps sounding until the new one takes over. A stereo-mode
+    change, which affects the whole engine, uses a 5 ms fade-out and fade-in instead.
 
     Real-time contract: all memory is allocated in prepare(); process() splits the host block into
     sub-blocks of at most 32 samples aligned to a global sample counter, so the output does not
-    depend on the host block size; structural changes (module enable, routing topology, order,
-    lanes, oversampling, band count, stereo mode) are applied between a 5 ms fade-out and a 5 ms
-    fade-in and change the reported latency. */
+    depend on the host block size. */
 class ZhiaEngine
 {
 public:
@@ -77,8 +88,11 @@ public:
     [[nodiscard]] const EngineParams& getParameters() const noexcept { return params; }
     /** Latency the engine will report for a parameter set (planning, e.g. for the host). */
     [[nodiscard]] int latencyFor (const EngineParams& p) const noexcept;
-    /** Oversampling stages actually used for a module (resolves Auto). */
-    [[nodiscard]] int stagesFor (ModuleId m, int choice) const noexcept;
+    /** Oversampling stages of a module in a band (resolves Auto with the algorithm and the band's
+        upper edge). */
+    [[nodiscard]] int stagesFor (const EngineParams& p, ModuleId m, int band) const noexcept;
+    /** True while a structural transition is running. */
+    [[nodiscard]] bool inTransition() const noexcept { return phase != Phase::Steady || structState != 0; }
 
 private:
     struct Config
@@ -87,52 +101,104 @@ private:
         std::array<ModuleId, kNumModules> order {};
         std::array<int, kNumModules> lane {};
         std::array<bool, kNumModules> enabled {};
-        std::array<int, kNumModules> stages {};
+        std::array<std::array<int, kNumModules>, kMaxBands> stages {}; // resolved per band and module
         int quality = 0;
         int bands = 1;
         int crossoverOrder = 4;
         StereoMode stereo = StereoMode::Stereo;
+        SendPoint sendPoint = SendPoint::Pre;
+        std::array<std::array<bool, kNumModules>, kMaxBands> use {};
+        std::array<BandStereo, kMaxBands> bandStereo {};
         bool operator== (const Config&) const = default;
     };
 
-    struct Band
+    /** One band of one slot: its four modules, their groups and every alignment delay. */
+    struct BandGraph
     {
         DistortionModule distortion;
         DriverModule driver;
         ExciterModule exciter;
         SaturatorModule saturator;
         std::array<ModuleBase*, kNumModules> module {};
-        std::array<std::array<DelayLine, kMaxChannels>, kNumModules> padW {}, padT {};
-        std::array<std::array<DelayLine, kMaxChannels>, 2> laneW {}, laneT {};
-        std::array<DelayLine, kMaxChannels> dry {};
+        std::array<ModuleGroup, kNumModules> groups {};
+        int groupCount = 0;
+        std::array<int, kNumModules> groupLane {};   // lane of each group (0 = A, 1 = B)
+        int parallelCount = 0;                       // members of the parallel groups (averaging)
+        std::array<int, 2> laneLatency {};
+        int latency = 0;                             // band latency (base samples)
+        std::array<std::array<DelayLine, kMaxChannels>, 2> laneW {}, laneT {}, laneMon {};
+        std::array<DelayLine, kMaxChannels> padW {}, padT {}, padMon {}, dry {};
+        std::array<std::array<DelayLine, kMaxChannels>, kNumModules> monPass {}; // monitored part through later groups
         SmoothedValue mix, out, gate;
+        bool skipped = false;
+        // Feedback loop (base rate).
+        std::array<std::vector<double>, kMaxChannels> fbLine {};
+        int fbWrite = 0;
+        std::array<Svf, kMaxChannels> fbLp {};
+        std::array<DcBlocker, kMaxChannels> fbDc {};
+        double appliedFbTone = -1.0;
     };
 
+    struct Slot
+    {
+        Config cfg;
+        bool valid = false;
+        std::array<MultibandSplitter, kMaxChannels> splitter {};
+        std::array<double, 7> appliedCrossover {};
+        std::array<BandGraph, kMaxBands> band;
+        int chain = 0;                               // slot latency without the output stage
+        std::array<DelayLine, kMaxChannels> dryMix {}, dryBypass {}, transientDelay {};
+    };
+
+    enum class Phase
+    {
+        Steady,
+        PreRoll,
+        Fade
+    };
+
+    /** Per-sub-block outputs of one slot. */
+    struct SlotIO
+    {
+        double y[kMaxChannels][kSubBlock] {}, r[kMaxChannels][kSubBlock] {}, mon[kMaxChannels][kSubBlock] {};
+        double dm[kMaxChannels][kSubBlock] {}, db[kMaxChannels][kSubBlock] {}, tau[kMaxChannels][kSubBlock] {};
+    };
+    using Block = double[kMaxChannels][kSubBlock];
+
     Config configFor (const EngineParams& p) const noexcept;
-    void applyConfig (const Config& c) noexcept;
-    int chainLatency (const Config& c) const noexcept;
+    int bandLatency (const Config& c, int b) const noexcept;
+    int slotLatency (const Config& c) const noexcept;
+    void applyConfig (Slot& s, const Config& c) noexcept;
+    void buildBand (Slot& s, int b) noexcept;
+    void resetSlot (Slot& s) noexcept;
+    void processSlot (Slot& s, const Block& in, const Block& x, const Block& u, const Block& tauIn, const ModuleControl& ctl, int C,
+                      int n, SlotIO& io) noexcept;
+    void runBand (Slot& s, int b, double* const* w, double* const* t, double* const* mon, int C, int n, const ModuleControl& ctl) noexcept;
+    void runLane (BandGraph& bg, int lane, double* const* w, double* const* t, double* const* mon, int C, int n,
+                  const ModuleControl& ctl) noexcept;
     void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap) noexcept;
-    void runBand (int b, double* const* w, double* const* t, int C, int n, const ModuleControl& ctl) noexcept;
     void updateModuleParameters() noexcept;
+    void startTransitionIfNeeded() noexcept;
 
     double fs = 48000.0;
     int preparedChannels = 2;
     bool prepared = false;
     EngineParams params;
-    Config current, pending;
-    bool pendingChange = false;
-    int latency = 1, chain = 0;
+    int latency = 1;
 
-    std::array<Band, kMaxBands> bands;
-    std::array<MultibandSplitter, kMaxChannels> splitter {};
-    std::array<double, 7> appliedCrossover {};
+    std::array<Slot, 2> slots;
+    int active = 0;
+    Phase phase = Phase::Steady;
+    int phaseLeft = 0, fadeLength = 1, fadePos = 0;
+    Config requested {};
+    bool hasRequest = false;
+
     std::array<EqChain, kMaxChannels> preEq {}, postEqY {}, postEqR {};
     std::array<TiltFilter, kMaxChannels> harmTilt {};
     std::array<Svf, kMaxChannels> harmLowCut {}, harmHighCut {};
     std::array<ButterworthFilter, kMaxChannels> lowPreserve {};
     HarmonicEqParams appliedHarmEq {};
     double appliedLowPreserve = -1.0;
-    std::array<DelayLine, kMaxChannels> dryMix {}, dryBypass {}, transientDelay {};
     std::array<TransientDetector, kMaxChannels> transient {};
     SpectralDescriptors descriptors;
     LoudnessMeter loudIn, loudOut, loudFinal;
@@ -145,7 +211,7 @@ private:
     SmoothedValue inGain, outGain, mixSm, harmonicsSm, autoGainSm;
     double bypassFade = 0.0, bypassStep = 0.0;
     double structFade = 1.0, structStep = 0.0;
-    int structState = 0; // 0 steady, -1 fading out, +1 fading in
+    int structState = 0; // stereo-mode change: 0 steady, -1 fading out, +1 fading in
     std::uint64_t sampleCounter = 0;
 
     // Last parameter copies handed to the modules (re-sent only when they change).

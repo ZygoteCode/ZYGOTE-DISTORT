@@ -11,6 +11,13 @@ namespace
     constexpr double kFluxCornerHz = 5.0;
 } // namespace
 
+int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
+{
+    if (t == SaturatorType::Transformer || baseRate >= 75000.0)
+        return 0;
+    return 1;
+}
+
 int SaturatorModule::coreDelayUsed() const noexcept
 {
     return params.type == SaturatorType::MultiStage ? stagesUsed : 1;
@@ -94,38 +101,37 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
 void SaturatorModule::configureFilters() noexcept
 {
     const double tilt = std::clamp (params.tilt, -12.0, 12.0);
-    const double nyqOs = 0.45 * osRate, nyq = 0.45 * fs;
+    const double nyqOs = 0.45 * osRate;
+    const bool tape = params.type == SaturatorType::Tape;
+    auto setupLinear = [&] (TiltFilter& emph, TiltFilter& deEmph, Svf& tEmph, Svf& tDeEmph, Svf& bump, Svf& loss,
+                            Svf& hp1, Svf& lp1, Svf& hp2, Svf& lp2) {
+        emph.setup (1000.0, tilt, osRate);
+        deEmph.setup (1000.0, -tilt, osRate);
+        tEmph.setup (FilterType::HighShelf, 3000.0, 0.6, 4.0, osRate);
+        tDeEmph.setup (FilterType::HighShelf, 3000.0, 0.6, -4.0, osRate);
+        bump.setup (tape ? FilterType::Bell : FilterType::Off, 70.0, 1.0, 1.5, osRate);
+        loss.setup (tape ? FilterType::LowPass : FilterType::Off, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
+        hp1.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
+        hp2.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
+        lp1.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
+        lp2.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
+    };
     for (auto& c : ch)
     {
-        c.emphasis.setup (1000.0, tilt, osRate);
-        c.deEmphasis.setup (1000.0, -tilt, osRate);
-        c.twinEmphasis.setup (1000.0, tilt, osRate);
-        c.twinDeEmphasis.setup (1000.0, -tilt, osRate);
-        c.tapeEmph.setup (FilterType::HighShelf, 3000.0, 0.6, 4.0, osRate);
-        c.tapeDeEmph.setup (FilterType::HighShelf, 3000.0, 0.6, -4.0, osRate);
-        c.twinTapeEmph.setup (FilterType::HighShelf, 3000.0, 0.6, 4.0, osRate);
-        c.twinTapeDeEmph.setup (FilterType::HighShelf, 3000.0, 0.6, -4.0, osRate);
-        const bool tape = params.type == SaturatorType::Tape;
-        c.headBump.setup (tape ? FilterType::Bell : FilterType::Off, 70.0, 1.0, 1.5, fs);
-        c.twinHeadBump.setup (tape ? FilterType::Bell : FilterType::Off, 70.0, 1.0, 1.5, fs);
-        c.hfLoss.setup (tape ? FilterType::LowPass : FilterType::Off, std::min (16000.0, nyq), 0.707, 0.0, fs);
-        c.twinHfLoss.setup (tape ? FilterType::LowPass : FilterType::Off, std::min (16000.0, nyq), 0.707, 0.0, fs);
-        c.interHp1.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
-        c.interHp2.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
-        c.interLp1.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
-        c.interLp2.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
-        c.twinHp1.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
-        c.twinHp2.setup (FilterType::HighPass, 20.0, 0.707, 0.0, osRate);
-        c.twinLp1.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
-        c.twinLp2.setup (FilterType::LowPass, std::min (16000.0, nyqOs), 0.707, 0.0, osRate);
-        c.noiseLp.setup (FilterType::LowPass, std::min (9000.0, nyq), 0.5, 0.0, fs);
+        setupLinear (c.emphasis, c.deEmphasis, c.tapeEmph, c.tapeDeEmph, c.headBump, c.hfLoss, c.interHp1, c.interLp1, c.interHp2, c.interLp2);
+        for (auto& l : c.lin)
+            setupLinear (l.emphasis, l.deEmphasis, l.tapeEmph, l.tapeDeEmph, l.headBump, l.hfLoss, l.hp1, l.lp1, l.hp2, l.lp2);
+        c.noiseLp.setup (FilterType::LowPass, std::min (9000.0, nyqOs), 0.5, 0.0, osRate);
     }
+    // White noise at the module rate: the in-band level is kept independent of the rate.
+    noiseRateScale = std::sqrt ((double) factor);
     if (osRate != lastOs || fs != lastFs)
     {
         for (auto& c : ch)
         {
             c.split.setup (kSplitHz, 4, osRate);
-            c.twinSplit.setup (kSplitHz, 4, osRate);
+            for (auto& l : c.lin)
+                l.split.setup (kSplitHz, 4, osRate);
         }
         fluxCoeff = kTwoPi * kFluxRefHz / osRate;
         fluxPole = std::exp (-kTwoPi * kFluxCornerHz / osRate);
@@ -134,7 +140,7 @@ void SaturatorModule::configureFilters() noexcept
     }
 }
 
-void SaturatorModule::prepareModule()
+void SaturatorModule::prepareModule() noexcept
 {
     for (auto& c : ch)
         c.envelope.setTimes (0.010, 0.150, fs);
@@ -148,11 +154,16 @@ void SaturatorModule::resetModule() noexcept
     {
         c.main.reset(); c.soft.reset(); c.dense.reset(); c.stage2.reset(); c.stage3.reset(); c.low.reset(); c.high.reset();
         c.emphasis.reset(); c.deEmphasis.reset(); c.tapeEmph.reset(); c.tapeDeEmph.reset();
-        c.twinEmphasis.reset(); c.twinDeEmphasis.reset(); c.twinTapeEmph.reset(); c.twinTapeDeEmph.reset();
-        c.headBump.reset(); c.hfLoss.reset(); c.twinHeadBump.reset(); c.twinHfLoss.reset();
+        c.headBump.reset(); c.hfLoss.reset();
         c.interHp1.reset(); c.interLp1.reset(); c.interHp2.reset(); c.interLp2.reset();
-        c.twinHp1.reset(); c.twinLp1.reset(); c.twinHp2.reset(); c.twinLp2.reset();
-        c.split.reset(); c.twinSplit.reset();
+        c.split.reset();
+        for (auto& l : c.lin)
+        {
+            l.emphasis.reset(); l.deEmphasis.reset(); l.tapeEmph.reset(); l.tapeDeEmph.reset();
+            l.headBump.reset(); l.hfLoss.reset();
+            l.hp1.reset(); l.lp1.reset(); l.hp2.reset(); l.lp2.reset();
+            l.split.reset();
+        }
         c.flux = c.residualPrev = c.xPrev = 0.0;
         c.envelope.reset();
         c.ctrlEnv = 0.0;
@@ -162,7 +173,7 @@ void SaturatorModule::resetModule() noexcept
     ch[1].noiseState = 0x7F4A7C15u;
 }
 
-void SaturatorModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
+void SaturatorModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
 {
     for (int c = 0; c < kMaxChannels; ++c)
     {
@@ -175,7 +186,7 @@ void SaturatorModule::beginBlock (double* const* io, int numChannels, int n, con
         if (ctl.controlTick)
             s.ctrlEnv = s.envelope.value();
         for (int i = 0; i < n; ++i)
-            s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
+            s.envelope.process (std::abs (x[i * stride] * inLane[(std::size_t) i]));
         const double env = s.ctrlEnv;
         const double dynDb = dyn != 0.0 ? dyn * 0.5 * std::clamp (amplitudeToDb (env) + 18.0, -24.0, 24.0) : 0.0;
         const double staticGain = dbToAmplitude (chDriveDb[(std::size_t) c] + dynDb) * driveScale;
@@ -221,7 +232,7 @@ void SaturatorModule::beginBlock (double* const* io, int numChannels, int n, con
     }
 }
 
-void SaturatorModule::pre (int, double*, int, bool) noexcept {}
+void SaturatorModule::pre (int, double*, int, int) noexcept {}
 
 double SaturatorModule::core (int c, double x, int i) noexcept
 {
@@ -306,24 +317,10 @@ double SaturatorModule::core (int c, double x, int i) noexcept
     return y * thresholdLin;
 }
 
-bool SaturatorModule::twinOversampled() const noexcept
-{
-    switch (params.type)
-    {
-        case SaturatorType::MultiStage:
-        case SaturatorType::FrequencyDependent:
-        case SaturatorType::Tape:
-            return true;
-        case SaturatorType::Transformer:
-            return false;
-        default:
-            return params.tilt != 0.0;
-    }
-}
-
-double SaturatorModule::coreLinearSample (int c, double x, int i) noexcept
+double SaturatorModule::coreLinearSample (int c, double x, int i, int path) noexcept
 {
     auto& s = ch[(std::size_t) c];
+    auto& l = s.lin[(std::size_t) path];
     switch (params.type)
     {
         case SaturatorType::MultiStage:
@@ -331,58 +328,53 @@ double SaturatorModule::coreLinearSample (int c, double x, int i) noexcept
             const double g1 = s.gain[(std::size_t) i];
             double v = x * g1;
             if (stagesUsed >= 2)
-                v = s.twinLp1.process (s.twinHp1.process (v)) * g1;
+                v = l.lp1.process (l.hp1.process (v)) * g1;
             if (stagesUsed >= 3)
-                v = s.twinLp2.process (s.twinHp2.process (v)) * g1;
+                v = l.lp2.process (l.hp2.process (v)) * g1;
             return v;
         }
         case SaturatorType::FrequencyDependent:
         {
             double lo, hi;
-            s.twinSplit.process (x, lo, hi);
+            l.split.process (x, lo, hi);
             return s.gainLow[(std::size_t) i] * lo + s.gainHigh[(std::size_t) i] * hi;
         }
+        case SaturatorType::Transformer:
+            return x * s.gain[(std::size_t) i];
         default:
         {
             double v = x;
             if (params.tilt != 0.0)
-                v = s.twinEmphasis.process (v);
+                v = l.emphasis.process (v);
             if (params.type == SaturatorType::Tape)
-                v = s.twinTapeEmph.process (v);
+                v = l.tapeEmph.process (v);
             v *= s.gain[(std::size_t) i];
             if (params.type == SaturatorType::Tape)
-                v = s.twinTapeDeEmph.process (v);
+                v = l.tapeDeEmph.process (v);
             if (params.tilt != 0.0)
-                v = s.twinDeEmphasis.process (v);
+                v = l.deEmphasis.process (v);
             return v;
         }
     }
 }
 
-void SaturatorModule::coreLinear (int c, double* x, int n) noexcept
+void SaturatorModule::post (int c, double* x, int nRate, int path) noexcept
 {
     auto& s = ch[(std::size_t) c];
-    for (int i = 0; i < n; ++i)
-        x[i] *= s.gain[(std::size_t) i];
-}
-
-void SaturatorModule::post (int c, double* x, int n, bool twin) noexcept
-{
-    auto& s = ch[(std::size_t) c];
-    auto& bump = twin ? s.twinHeadBump : s.headBump;
-    auto& loss = twin ? s.twinHfLoss : s.hfLoss;
-    for (int i = 0; i < n; ++i)
-        x[i] = loss.process (bump.process (x[i]));
-    if (! twin && noiseLin > 0.0)
+    auto& bump = path == kMainPath ? s.headBump : s.lin[(std::size_t) path].headBump;
+    auto& loss = path == kMainPath ? s.hfLoss : s.lin[(std::size_t) path].hfLoss;
+    for (int j = 0; j < nRate; ++j)
+        x[j] = loss.process (bump.process (x[j]));
+    if (path == kMainPath && noiseLin > 0.0)
     {
         // Deterministic noise floor (xorshift32, fixed seed per channel): renders are reproducible.
-        for (int i = 0; i < n; ++i)
+        for (int j = 0; j < nRate; ++j)
         {
             s.noiseState ^= s.noiseState << 13;
             s.noiseState ^= s.noiseState >> 17;
             s.noiseState ^= s.noiseState << 5;
             const double r = ((double) s.noiseState / 4294967296.0) * 2.0 - 1.0;
-            x[i] += noiseLin * 1.7320508 * s.noiseLp.process (r);
+            x[j] += noiseLin * noiseRateScale * 1.7320508 * s.noiseLp.process (r);
         }
     }
 }

@@ -94,7 +94,7 @@ void ExciterModule::configureFilters() noexcept
     }
 }
 
-void ExciterModule::prepareModule()
+void ExciterModule::prepareModule() noexcept
 {
     for (auto& c : ch)
     {
@@ -128,7 +128,7 @@ void ExciterModule::resetModule() noexcept
     genDbSnapshot = { -120.0, -120.0 };
 }
 
-void ExciterModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
+void ExciterModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
 {
     const auto m = params.mode;
     const double sens = clamp01 (params.dynamicSensitivity);
@@ -148,7 +148,7 @@ void ExciterModule::beginBlock (double* const* io, int numChannels, int n, const
         const double genDb = genDbSnapshot[(std::size_t) c];
         for (int i = 0; i < n; ++i)
         {
-            const double xin = x[i] * inLane[(std::size_t) i];
+            const double xin = x[i * stride] * inLane[(std::size_t) i];
             const double sb = s.sibBand.process (xin), bb = s.bodyBand.process (xin), hb = s.hiBand.process (xin);
             const double sibOverBodyDb = 10.0 * std::log10 (std::max (s.sibEnv.process (sb * sb), kMinPower)
                                                             / std::max (s.bodyEnv.process (bb * bb), kMinPower));

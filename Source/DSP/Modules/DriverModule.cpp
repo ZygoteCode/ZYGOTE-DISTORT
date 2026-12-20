@@ -21,6 +21,13 @@ DriverModule::ModeSpec DriverModule::specFor (DriverMode m) noexcept
     return specFor (DriverMode::Warm);
 }
 
+int DriverModule::autoStagesFor (DriverMode m, double baseRate) noexcept
+{
+    const int at48 = (m == DriverMode::Crunch || m == DriverMode::Heavy || m == DriverMode::Extreme) ? 2 : 1;
+    const int down = baseRate >= 150000.0 ? 2 : (baseRate >= 75000.0 ? 1 : 0);
+    return std::max (0, at48 - down);
+}
+
 void DriverModule::setParameters (const DriverParams& p) noexcept
 {
     params = p;
@@ -45,39 +52,32 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
 
 void DriverModule::configureFilters() noexcept
 {
-    const double nyqOs = 0.45 * osRate, nyq = 0.45 * fs;
+    // Every filter runs at the module rate (the group's oversampled rate).
+    const double nyqOs = 0.45 * osRate;
     const double bw = std::min (spec.bandwidthHz * std::pow (2.0, std::clamp (params.highDb, -12.0, 12.0) / 12.0), nyqOs);
     const double coupleHz = std::clamp (params.couplingHz, 10.0, 400.0);
     const double load = clamp01 (params.load);
     for (auto& c : ch)
-    {
-        for (int s = 0; s < kMaxStages; ++s)
+        for (auto& f : c.path)
         {
-            c.couple[(std::size_t) s].setup (FilterType::HighPass, coupleHz, 0.707, 0.0, osRate);
-            c.band[(std::size_t) s].setup (FilterType::LowPass, bw, 0.707, 0.0, osRate);
-            c.twinCouple[(std::size_t) s].setup (FilterType::HighPass, coupleHz, 0.707, 0.0, osRate);
-            c.twinBand[(std::size_t) s].setup (FilterType::LowPass, bw, 0.707, 0.0, osRate);
+            for (int s = 0; s < kMaxStages; ++s)
+            {
+                f.couple[(std::size_t) s].setup (FilterType::HighPass, coupleHz, 0.707, 0.0, osRate);
+                f.band[(std::size_t) s].setup (FilterType::LowPass, bw, 0.707, 0.0, osRate);
+            }
+            f.voicing.setup (spec.voicing, spec.voicingHz, 0.8, spec.voicingDb, osRate);
+            f.low.setup (FilterType::LowShelf, 120.0, 0.7, std::clamp (params.lowDb, -18.0, 18.0), osRate);
+            f.presence.setup (FilterType::Bell, 4000.0, 0.8, std::clamp (params.presenceDb, -18.0, 18.0), osRate);
+            f.high.setup (FilterType::HighShelf, 9000.0, 0.7, std::clamp (params.highDb, -18.0, 18.0) * 0.5, osRate);
+            f.tilt.setup (800.0, 6.0 * std::clamp (params.tone, -1.0, 1.0), osRate);
+            f.loadBump.setup (FilterType::Bell, 110.0, 1.2, 4.0 * load, osRate);
+            f.loadLp.setup (FilterType::LowPass, std::min (14000.0 - 8000.0 * load, nyqOs), 0.707, 0.0, osRate);
         }
-        c.voicing.setup (spec.voicing, spec.voicingHz, 0.8, spec.voicingDb, fs);
-        c.twinVoicing.setup (spec.voicing, spec.voicingHz, 0.8, spec.voicingDb, fs);
-        c.low.setup (FilterType::LowShelf, 120.0, 0.7, std::clamp (params.lowDb, -18.0, 18.0), fs);
-        c.twinLow.setup (FilterType::LowShelf, 120.0, 0.7, std::clamp (params.lowDb, -18.0, 18.0), fs);
-        c.presence.setup (FilterType::Bell, 4000.0, 0.8, std::clamp (params.presenceDb, -18.0, 18.0), fs);
-        c.twinPresence.setup (FilterType::Bell, 4000.0, 0.8, std::clamp (params.presenceDb, -18.0, 18.0), fs);
-        c.high.setup (FilterType::HighShelf, 9000.0, 0.7, std::clamp (params.highDb, -18.0, 18.0) * 0.5, fs);
-        c.twinHigh.setup (FilterType::HighShelf, 9000.0, 0.7, std::clamp (params.highDb, -18.0, 18.0) * 0.5, fs);
-        c.tilt.setup (800.0, 6.0 * std::clamp (params.tone, -1.0, 1.0), fs);
-        c.twinTilt.setup (800.0, 6.0 * std::clamp (params.tone, -1.0, 1.0), fs);
-        c.loadBump.setup (FilterType::Bell, 110.0, 1.2, 4.0 * load, fs);
-        c.twinLoadBump.setup (FilterType::Bell, 110.0, 1.2, 4.0 * load, fs);
-        c.loadLp.setup (FilterType::LowPass, std::min (14000.0 - 8000.0 * load, nyq), 0.707, 0.0, fs);
-        c.twinLoadLp.setup (FilterType::LowPass, std::min (14000.0 - 8000.0 * load, nyq), 0.707, 0.0, fs);
-    }
     fluxCoeff = kTwoPi * 100.0 / osRate;
     fluxPole = std::exp (-kTwoPi * 5.0 / osRate);
 }
 
-void DriverModule::prepareModule()
+void DriverModule::prepareModule() noexcept
 {
     for (auto& c : ch)
     {
@@ -94,14 +94,15 @@ void DriverModule::resetModule() noexcept
         for (auto& s : c.stage)
             s.reset();
         c.fluxShaper.reset();
-        for (int s = 0; s < kMaxStages; ++s)
+        for (auto& f : c.path)
         {
-            c.couple[(std::size_t) s].reset(); c.band[(std::size_t) s].reset();
-            c.twinCouple[(std::size_t) s].reset(); c.twinBand[(std::size_t) s].reset();
+            for (int s = 0; s < kMaxStages; ++s)
+            {
+                f.couple[(std::size_t) s].reset();
+                f.band[(std::size_t) s].reset();
+            }
+            f.voicing.reset(); f.low.reset(); f.presence.reset(); f.high.reset(); f.loadBump.reset(); f.loadLp.reset(); f.tilt.reset();
         }
-        c.voicing.reset(); c.twinVoicing.reset();
-        c.low.reset(); c.presence.reset(); c.high.reset(); c.loadBump.reset(); c.loadLp.reset(); c.tilt.reset();
-        c.twinLow.reset(); c.twinPresence.reset(); c.twinHigh.reset(); c.twinLoadBump.reset(); c.twinLoadLp.reset(); c.twinTilt.reset();
         c.envelope.reset();
         c.ctrlEnv = 0.0;
         c.compEnv.reset();
@@ -109,7 +110,7 @@ void DriverModule::resetModule() noexcept
     }
 }
 
-void DriverModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
+void DriverModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
 {
     const double sag = clamp01 (params.sag);
     const double comp = clamp01 (params.compression);
@@ -126,7 +127,7 @@ void DriverModule::beginBlock (double* const* io, int numChannels, int n, const 
         const double env = s.ctrlEnv;
         for (int i = 0; i < n; ++i)
         {
-            const double xin = x[i] * inLane[(std::size_t) i];
+            const double xin = x[i * stride] * inLane[(std::size_t) i];
             s.envelope.process (std::abs (xin));
             if (comp > 0.0)
             {
@@ -163,12 +164,12 @@ void DriverModule::beginBlock (double* const* io, int numChannels, int n, const 
     }
 }
 
-void DriverModule::pre (int c, double* x, int n, bool twin) noexcept
+void DriverModule::pre (int c, double* x, int nRate, int path) noexcept
 {
     auto& s = ch[(std::size_t) c];
-    auto& v = twin ? s.twinVoicing : s.voicing;
-    for (int i = 0; i < n; ++i)
-        x[i] = v.process (x[i] * s.compGain[(std::size_t) i]) / headroomLin;
+    auto& v = s.path[(std::size_t) (path + 1)].voicing;
+    for (int j = 0; j < nRate; ++j)
+        x[j] = v.process (x[j] * s.compGain[(std::size_t) (j >> stages)]) / headroomLin;
 }
 
 double DriverModule::core (int c, double x, int i) noexcept
@@ -177,11 +178,12 @@ double DriverModule::core (int c, double x, int i) noexcept
     sStage.drive = s.gStage[(std::size_t) i];
     sStage.bias = s.bStage[(std::size_t) i];
     double v = x;
+    auto& f = s.path[0];
     for (int st = 0; st < stageCount; ++st)
     {
         v = s.stage[(std::size_t) st].process (v, sStage);
         if (st < stageCount - 1)
-            v = s.band[(std::size_t) st].process (s.couple[(std::size_t) st].process (v));
+            v = f.band[(std::size_t) st].process (f.couple[(std::size_t) st].process (v));
     }
     if (fluxStage)
     {
@@ -197,48 +199,28 @@ double DriverModule::core (int c, double x, int i) noexcept
     return v;
 }
 
-double DriverModule::coreLinearSample (int c, double x, int i) noexcept
+double DriverModule::coreLinearSample (int c, double x, int i, int path) noexcept
 {
     auto& s = ch[(std::size_t) c];
+    auto& f = s.path[(std::size_t) (path + 1)];
     const double g1 = s.stageGain[(std::size_t) i];
     double v = x;
     for (int st = 0; st < stageCount; ++st)
     {
         v *= g1;
         if (st < stageCount - 1)
-            v = s.twinBand[(std::size_t) st].process (s.twinCouple[(std::size_t) st].process (v));
+            v = f.band[(std::size_t) st].process (f.couple[(std::size_t) st].process (v));
     }
     return v;
 }
 
-void DriverModule::coreLinear (int c, double* x, int n) noexcept
+void DriverModule::post (int c, double* x, int nRate, int path) noexcept
 {
-    auto& s = ch[(std::size_t) c];
-    for (int i = 0; i < n; ++i)
+    auto& f = ch[(std::size_t) c].path[(std::size_t) (path + 1)];
+    for (int j = 0; j < nRate; ++j)
     {
-        const double g1 = s.stageGain[(std::size_t) i];
-        double v = x[i];
-        for (int st = 0; st < stageCount; ++st)
-        {
-            v *= g1;
-            if (st < stageCount - 1)
-                v = s.twinBand[(std::size_t) st].process (s.twinCouple[(std::size_t) st].process (v));
-        }
-        x[i] = v;
-    }
-}
-
-void DriverModule::post (int c, double* x, int n, bool twin) noexcept
-{
-    auto& s = ch[(std::size_t) c];
-    for (int i = 0; i < n; ++i)
-    {
-        double v = x[i] * headroomLin;
-        if (twin)
-            v = s.twinLoadLp.process (s.twinLoadBump.process (s.twinTilt.process (s.twinHigh.process (s.twinPresence.process (s.twinLow.process (v))))));
-        else
-            v = s.loadLp.process (s.loadBump.process (s.tilt.process (s.high.process (s.presence.process (s.low.process (v))))));
-        x[i] = v;
+        const double v = x[j] * headroomLin;
+        x[j] = f.loadLp.process (f.loadBump.process (f.tilt.process (f.high.process (f.presence.process (f.low.process (v))))));
     }
 }
 

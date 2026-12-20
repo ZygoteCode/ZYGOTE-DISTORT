@@ -48,7 +48,21 @@ enum class Topology : int
     Serial = 0,   // modules in the chosen order
     Parallel,     // every enabled module fed by the input, outputs averaged
     Split,        // two serial lanes (A, B) merged with a balance
+    SendReturn,   // lane A is the main chain; lane B is fed by a send (from A's input or output) and returned
     Count
+};
+
+enum class SendPoint : int
+{
+    Pre = 0,      // lane B processes the band input (parallel return)
+    Post,         // lane B processes lane A's output (return of the processed signal)
+    Count
+};
+
+/** Stereo domain of one band: the global one, or forced to L/R or M/S inside the band. */
+enum class BandStereo : int
+{
+    Global = 0, LeftRight, MidSide, Count
 };
 
 enum class StereoMode : int
@@ -99,6 +113,7 @@ enum class MonitorMode : int
     Normal = 0,
     Delta,          // output minus the aligned dry input
     Harmonics,      // generated components only (output minus the linear reference)
+    ModuleHarmonics,// generated components of one module only (see EngineParams::monitorModule)
     Count
 };
 
@@ -119,6 +134,8 @@ struct ModuleCommonParams
     double mix = 1.0;              // module dry/wet
     int oversampling = 0;          // 0 = Auto
     ChannelTarget target = ChannelTarget::Both;
+    double harmonics = 1.0;        // 0..2, scale of this module's own generated components
+    double lowPreserveHz = 0.0;    // this module adds no generated component below (0 = off)
 };
 
 struct DistortionParams
@@ -202,6 +219,7 @@ struct BandParams
     double mix = 1.0;
     double outputDb = 0.0;
     std::array<bool, kNumModules> useModule { true, true, true, true };
+    BandStereo stereo = BandStereo::Global;
 };
 
 struct EqParams
@@ -256,8 +274,14 @@ struct EngineParams
 
     Topology topology = Topology::Serial;
     std::array<ModuleId, kNumModules> order { ModuleId::Driver, ModuleId::Distortion, ModuleId::Saturator, ModuleId::Exciter };
-    std::array<int, kNumModules> lane { 0, 0, 1, 1 };   // Split topology: 0 = A, 1 = B (indexed by ModuleId)
-    double laneBalance = 0.5;                            // 0 = A only, 1 = B only
+    std::array<int, kNumModules> lane { 0, 0, 1, 1 };   // Split / Send-Return: 0 = A, 1 = B (indexed by ModuleId)
+    double laneBalance = 0.5;                            // Split: 0 = A only, 1 = B only
+    double sendAmount = 1.0;                             // Send-Return: level sent to lane B (0..1)
+    SendPoint sendPoint = SendPoint::Pre;
+    double returnAmount = 0.5;                           // Send-Return: level of lane B added to A (0..1)
+    double feedback = 0.0;                               // -0.95..0.95: band output fed back to its input
+    double feedbackDelayMs = 5.0;                        // extra loop delay (the processing latency adds to it)
+    double feedbackToneHz = 4000.0;                      // low-pass in the loop
 
     int bands = 1;                                       // 1..8
     std::array<double, 7> crossoverHz { 120.0, 400.0, 1200.0, 3000.0, 6000.0, 10000.0, 15000.0 };
@@ -283,6 +307,7 @@ struct EngineParams
     double mix = 1.0;
     bool autoGain = false;         // BS.1770 loudness-matched output
     MonitorMode monitor = MonitorMode::Normal;
+    ModuleId monitorModule = ModuleId::Saturator;
     double ceilingDb = 0.0;
     bool ceilingEnabled = false;
     bool bypass = false;

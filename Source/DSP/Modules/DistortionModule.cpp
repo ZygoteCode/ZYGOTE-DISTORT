@@ -10,6 +10,41 @@ namespace
     double oddGainFor (double e) noexcept { return std::min (1.0, 1.0 - e) * (1.0 + std::max (-e, 0.0)); }
 } // namespace
 
+int DistortionModule::autoStagesAt48k (DistortionType t) noexcept
+{
+    switch (t)
+    {
+        case DistortionType::BitReduction:
+        case DistortionType::SampleRateReduction:
+            return 0; // the aliasing is the effect
+        case DistortionType::HardClip:
+        case DistortionType::Foldback:
+        case DistortionType::Wavefold:
+        case DistortionType::Rectifier:
+        case DistortionType::FullWave:
+        case DistortionType::HalfWave:
+        case DistortionType::SineShaper:
+        case DistortionType::RingModulation:
+        case DistortionType::FrequencyModulation:
+        case DistortionType::Feedback:
+            return 2;
+        default:
+            return 1;
+    }
+}
+
+int DistortionModule::autoStagesFor (DistortionType t, double baseRate) noexcept
+{
+    // The same oversampled rate at any base rate: one stage less per doubling of fs.
+    const int at48 = autoStagesAt48k (t);
+    if (at48 == 0)
+        return 0;
+    const int down = baseRate >= 150000.0 ? 2 : (baseRate >= 75000.0 ? 1 : 0);
+    return std::max (0, at48 - down);
+}
+
+int DistortionModule::autoStages (double baseRate) const noexcept { return autoStagesFor (params.type, baseRate); }
+
 bool DistortionModule::isShaperType() const noexcept
 {
     switch (params.type)
@@ -135,27 +170,43 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     {
         c.emphasis.setup (1000.0, emphasisDb, osRate);
         c.deEmphasis.setup (1000.0, -emphasisDb, osRate);
-        c.twinEmphasis.setup (1000.0, emphasisDb, osRate);
-        c.twinDeEmphasis.setup (1000.0, -emphasisDb, osRate);
         c.feedbackLp.setup (FilterType::LowPass, std::clamp (p.feedbackToneHz, 200.0, 0.45 * osRate), 0.707, 0.0, osRate);
         const double lpHz = std::min (2000.0 * std::pow (2.0, 4.0 * clamp01 (p.shape)), 0.45 * osRate);
         c.interLp1.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
         c.interLp2.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
-        c.twinLp1.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
-        c.twinLp2.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
+        for (auto& l : c.lin)
+        {
+            l.emphasis.setup (1000.0, emphasisDb, osRate);
+            l.deEmphasis.setup (1000.0, -emphasisDb, osRate);
+            l.lp1.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
+            l.lp2.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
+        }
     }
 }
 
-void DistortionModule::prepareModule()
+void DistortionModule::allocateModule()
+{
+    // Sized for the highest module rate, so that a rate change never allocates.
+    const auto size = (std::size_t) std::ceil (kFmMaxDelayS * fs * kMaxFactor) + 8;
+    for (auto& c : ch)
+    {
+        c.fmLine.assign (size, 0.0);
+        for (auto& l : c.lin)
+            l.fmLine.assign (size, 0.0);
+    }
+}
+
+void DistortionModule::prepareModule() noexcept
 {
     for (auto& c : ch)
     {
-        c.fmLine.assign ((std::size_t) std::ceil (kFmMaxDelayS * fs * 32.0) + 8, 0.0);
-        c.twinFmLine.assign ((std::size_t) std::ceil (kFmMaxDelayS * fs) + 8, 0.0);
         c.interHp1.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
         c.interHp2.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
-        c.twinHp1.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
-        c.twinHp2.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
+        for (auto& l : c.lin)
+        {
+            l.hp1.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
+            l.hp2.setup (FilterType::HighPass, 40.0, 0.707, 0.0, osRate);
+        }
         c.envelope.setTimes (0.005, 0.080, fs);
     }
     setParameters (params);
@@ -166,21 +217,26 @@ void DistortionModule::resetModule() noexcept
     for (auto& c : ch)
     {
         c.main.reset(); c.dense.reset(); c.ceiling.reset(); c.stage2.reset(); c.stage3.reset(); c.pre.reset();
-        c.emphasis.reset(); c.deEmphasis.reset(); c.twinEmphasis.reset(); c.twinDeEmphasis.reset();
+        c.emphasis.reset(); c.deEmphasis.reset();
         c.interHp1.reset(); c.interLp1.reset(); c.interHp2.reset(); c.interLp2.reset();
-        c.twinHp1.reset(); c.twinLp1.reset(); c.twinHp2.reset(); c.twinLp2.reset();
         c.feedbackLp.reset();
         c.feedbackState = 0.0;
         std::fill (c.fmLine.begin(), c.fmLine.end(), 0.0);
-        std::fill (c.twinFmLine.begin(), c.twinFmLine.end(), 0.0);
-        c.fmWrite = c.twinFmWrite = 0;
+        c.fmWrite = 0;
+        for (auto& l : c.lin)
+        {
+            l.emphasis.reset(); l.deEmphasis.reset();
+            l.hp1.reset(); l.lp1.reset(); l.hp2.reset(); l.lp2.reset();
+            std::fill (l.fmLine.begin(), l.fmLine.end(), 0.0);
+            l.fmWrite = 0;
+        }
         c.ringPhase = c.srPhase = c.srHeld = c.srPrevHeld = 0.0;
         c.envelope.reset();
         c.ctrlEnv = 0.0;
     }
 }
 
-void DistortionModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
+void DistortionModule::beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept
 {
     const auto t = params.type;
     const bool symmetricCurve = ! (sMain.type == ShapeType::DiodeAsym || sMain.type == ShapeType::AsymSoft
@@ -205,7 +261,7 @@ void DistortionModule::beginBlock (double* const* io, int numChannels, int n, co
         if (ctl.controlTick)
             s.ctrlEnv = s.envelope.value();
         for (int i = 0; i < n; ++i)
-            s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
+            s.envelope.process (std::abs (x[i * stride] * inLane[(std::size_t) i]));
         const double env = s.ctrlEnv;
         const double dynDb = dyn != 0.0 ? dyn * 0.5 * std::clamp (amplitudeToDb (env) + 18.0, -24.0, 24.0) : 0.0;
         const double staticGain = dbToAmplitude (chDriveDb[(std::size_t) c] + dynDb) * preGain;
@@ -270,8 +326,8 @@ void DistortionModule::beginBlock (double* const* io, int numChannels, int n, co
     }
 }
 
-void DistortionModule::pre (int, double*, int, bool) noexcept {}
-void DistortionModule::post (int, double*, int, bool) noexcept {}
+void DistortionModule::pre (int, double*, int, int) noexcept {}
+void DistortionModule::post (int, double*, int, int) noexcept {}
 
 double DistortionModule::fractionalRead (const std::vector<double>& line, int write, double d) const noexcept
 {
@@ -387,46 +443,37 @@ double DistortionModule::core (int c, double x, int i) noexcept
     return s.ceiling.process (y, sCeil);
 }
 
-bool DistortionModule::twinOversampled() const noexcept
-{
-    return params.type == DistortionType::MultiStage || (isShaperType() && emphasisDb != 0.0);
-}
-
-double DistortionModule::coreLinearSample (int c, double x, int i) noexcept
+double DistortionModule::coreLinearSample (int c, double x, int i, int path) noexcept
 {
     auto& s = ch[(std::size_t) c];
+    auto& l = s.lin[(std::size_t) path];
     const double g1 = s.gain[(std::size_t) i];
-    if (params.type == DistortionType::MultiStage)
-    {
-        double v = x * g1;
-        v = s.twinLp1.process (s.twinHp1.process (v)) * g1;
-        v = s.twinLp2.process (s.twinHp2.process (v)) * g1;
-        return v;
-    }
-    // Pre/de-emphasis around the curve: the small-signal path is the emphasis pair with the gain.
-    return s.twinDeEmphasis.process (s.twinEmphasis.process (x) * g1);
-}
-
-void DistortionModule::coreLinear (int c, double* x, int n) noexcept
-{
-    auto& s = ch[(std::size_t) c];
     switch (params.type)
     {
+        case DistortionType::MultiStage:
+        {
+            double v = x * g1;
+            v = l.lp1.process (l.hp1.process (v)) * g1;
+            v = l.lp2.process (l.hp2.process (v)) * g1;
+            return v;
+        }
         case DistortionType::FrequencyModulation:
         {
-            const int size = (int) s.twinFmLine.size();
-            for (int i = 0; i < n; ++i)
-            {
-                s.twinFmWrite = (s.twinFmWrite + 1) % size;
-                s.twinFmLine[(std::size_t) s.twinFmWrite] = x[i] * s.gain[(std::size_t) i];
-                x[i] = fractionalRead (s.twinFmLine, s.twinFmWrite, std::clamp (fmBaseDelayS * fs, 1.0, (double) size - 4.0));
-            }
-            break;
+            // The modulated delay at rest: the base delay with the drive's small-signal gain.
+            const int size = (int) l.fmLine.size();
+            l.fmWrite = (l.fmWrite + 1) % size;
+            l.fmLine[(std::size_t) l.fmWrite] = x * g1;
+            return fractionalRead (l.fmLine, l.fmWrite, std::clamp (fmBaseDelayS * osRate, 1.0, (double) size - 4.0));
         }
+        case DistortionType::Feedback:
+        case DistortionType::RingModulation:
+        case DistortionType::SampleRateReduction:
+            return x * g1;
         default:
-            for (int i = 0; i < n; ++i)
-                x[i] *= s.gain[(std::size_t) i];
-            break;
+            // Pre/de-emphasis around the curve: the small-signal path is the emphasis pair with the gain.
+            if (emphasisDb == 0.0)
+                return x * g1;
+            return l.deEmphasis.process (l.emphasis.process (x) * g1);
     }
 }
 

@@ -29,9 +29,11 @@ juce::String formatValue (int tableIndex, float v)
             return "Off";
         return juce::String (v, 1) + " dB";
     }
+    if (p.unit == "ms")
+        return juce::String (v, v < 10.0f ? 1 : 0) + " ms";
     if (p.unit == "Hz")
     {
-        if (p.id == "lowPreserve" && v < 20.0f)
+        if ((p.id == "lowPreserve" || p.id.size() > 7 && p.id.substr (p.id.size() - 7) == "LowKeep") && v < 20.0f)
             return "Off";
         return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
     }
@@ -87,7 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 bool isExcludedFromPresets (const juce::String& id)
 {
-    return id == "bypass" || id == "monitor";
+    return id == "bypass" || id == "monitor" || id == "monitorModule";
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)

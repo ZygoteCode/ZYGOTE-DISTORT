@@ -23,32 +23,37 @@ class DriverModule final : public ModuleBase
 {
 public:
     void setParameters (const DriverParams& p) noexcept;
+    [[nodiscard]] int autoStages (double baseRate) const noexcept override { return autoStagesFor (params.mode, baseRate); }
+    /** Crunch, Heavy and Extreme: about 4x 48 kHz; the cleaner voicings about 2x. */
+    static int autoStagesFor (DriverMode m, double baseRate) noexcept;
 
 protected:
     int coreDepth() const noexcept override { return 5; }
-    void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
-    void pre (int ch, double* x, int n, bool twin) noexcept override;
+    void beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept override;
+    void pre (int ch, double* x, int nRate, int path) noexcept override;
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
     int coreDelayUsed() const noexcept override { return stageCount + (fluxStage ? 1 : 0); }
-    void coreLinear (int ch, double* x, int n) noexcept override;
-    bool twinOversampled() const noexcept override { return true; }
-    double coreLinearSample (int ch, double x, int i) noexcept override;
-    void post (int ch, double* x, int n, bool twin) noexcept override;
-    void prepareModule() override;
+    double coreLinearSample (int ch, double x, int i, int path) noexcept override;
+    void post (int ch, double* x, int nRate, int path) noexcept override;
+    void prepareModule() noexcept override;
     void resetModule() noexcept override;
 
 private:
     static constexpr int kMaxStages = 4;
 
+    /** Linear filters of one path: the main path and the two linear paths each have their own. */
+    struct Filters
+    {
+        std::array<Svf, kMaxStages> couple {}, band {};
+        Svf voicing, low, presence, high, loadBump, loadLp;
+        TiltFilter tilt;
+    };
     struct Channel
     {
         std::array<HarmonicShaper, kMaxStages> stage {};
         HarmonicShaper fluxShaper;
-        std::array<Svf, kMaxStages> couple {}, band {}, twinCouple {}, twinBand {};
-        Svf voicing, twinVoicing;
-        Svf low, presence, high, loadBump, loadLp, twinLow, twinPresence, twinHigh, twinLoadBump, twinLoadLp;
-        TiltFilter tilt, twinTilt;
+        std::array<Filters, 3> path {};   // [0] main, [1] twin, [2] own
         EnvelopeFollower envelope, compEnv;
         double flux = 0.0, fluxResPrev = 0.0, fluxXPrev = 0.0, ctrlEnv = 0.0;
         std::array<double, kSubBlock> gStage {}, bStage {}, stageGain {}, compGain {};

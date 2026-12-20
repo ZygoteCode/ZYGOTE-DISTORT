@@ -20,11 +20,16 @@ class DistortionModule final : public ModuleBase
 {
 public:
     void setParameters (const DistortionParams& p) noexcept;
+    [[nodiscard]] int autoStages (double baseRate) const noexcept override;
+    /** Oversampling the algorithm asks for at 48 kHz (stages): 0 for the algorithms whose aliasing
+        is the effect (bit and sample-rate reduction), 2 (4x) for hard and folding curves, 1 (2x) else. */
+    static int autoStagesAt48k (DistortionType t) noexcept;
+    static int autoStagesFor (DistortionType t, double baseRate) noexcept;
 
 protected:
     int coreDepth() const noexcept override { return 4; }
-    void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
-    void pre (int ch, double* x, int n, bool twin) noexcept override;
+    void beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept override;
+    void pre (int ch, double* x, int nRate, int path) noexcept override;
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
 
@@ -44,26 +49,31 @@ protected:
     bool companding = false;
     double muLaw = 128.0, muNorm = 1.0;
     int coreDelayUsed() const noexcept override;
-    void coreLinear (int ch, double* x, int n) noexcept override;
-    bool twinOversampled() const noexcept override;
-    double coreLinearSample (int ch, double x, int i) noexcept override;
-    void post (int ch, double* x, int n, bool twin) noexcept override;
-    void prepareModule() override;
+    double coreLinearSample (int ch, double x, int i, int path) noexcept override;
+    void post (int ch, double* x, int nRate, int path) noexcept override;
+    void allocateModule() override;
+    void prepareModule() noexcept override;
     void resetModule() noexcept override;
 
 private:
+    /** Linear-model states of one linear path (twin or own). */
+    struct Linear
+    {
+        TiltFilter emphasis, deEmphasis;
+        Svf hp1, lp1, hp2, lp2;
+        std::vector<double> fmLine;
+        int fmWrite = 0;
+    };
     struct Channel
     {
         HarmonicShaper main, dense, ceiling, stage2, stage3, pre;
-        TiltFilter emphasis, deEmphasis, twinEmphasis, twinDeEmphasis;
-        Svf interHp1, interLp1, interHp2, interLp2;          // cascade, at the oversampled rate
-        Svf twinHp1, twinLp1, twinHp2, twinLp2;              // the same filters for the twin, at fs
+        TiltFilter emphasis, deEmphasis;
+        Svf interHp1, interLp1, interHp2, interLp2;          // cascade, at the module rate
         Svf feedbackLp;
         double feedbackState = 0.0;
         std::vector<double> fmLine;
         int fmWrite = 0;
-        std::vector<double> twinFmLine;
-        int twinFmWrite = 0;
+        std::array<Linear, 2> lin {};
         double ringPhase = 0.0, srPhase = 0.0, srHeld = 0.0, srPrevHeld = 0.0, ctrlEnv = 0.0;
         EnvelopeFollower envelope;
         std::array<double, kSubBlock> g {}, b {}, gain {};

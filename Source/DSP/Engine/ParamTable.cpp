@@ -87,8 +87,10 @@ namespace
         B.f ("globalDrive", "Global Drive", "Global", -24, 24, 0, "dB", [] (EngineParams& p, int, float v) { p.globalDriveDb = v; });
         B.b ("bypass", "Bypass", "Global", false, [] (EngineParams& p, int, float v) { p.bypass = on (v); });
         B.b ("autoGain", "Auto Gain", "Global", false, [] (EngineParams& p, int, float v) { p.autoGain = on (v); });
-        B.c ("monitor", "Monitor", "Global", { "Normal", "Delta", "Harmonics" }, 0,
+        B.c ("monitor", "Monitor", "Global", { "Normal", "Delta", "Harmonics", "Module Harmonics" }, 0,
              [] (EngineParams& p, int, float v) { p.monitor = (MonitorMode) idx (v); });
+        B.c ("monitorModule", "Monitor Module", "Global", { "Distortion", "Driver", "Exciter", "Saturator" }, 3,
+             [] (EngineParams& p, int, float v) { p.monitorModule = (ModuleId) idx (v); });
         B.b ("ceilingOn", "Ceiling On", "Global", false, [] (EngineParams& p, int, float v) { p.ceilingEnabled = on (v); });
         B.f ("ceiling", "Ceiling", "Global", -24, 0, -0.3f, "dB", [] (EngineParams& p, int, float v) { p.ceilingDb = v; });
         B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency" }, 0,
@@ -100,9 +102,16 @@ namespace
         B.f ("stereoLink", "Stereo Link", "Stereo", 0, 1, 1, "%", [] (EngineParams& p, int, float v) { p.stereoLink = v; });
         B.f ("harmonicSpread", "Harmonic Spread", "Stereo", 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.harmonicSpread = v; });
         B.f ("channelOffset", "Channel Offset", "Stereo", -6, 6, 0, "dB", [] (EngineParams& p, int, float v) { p.channelOffsetDb = v; });
-        B.c ("topology", "Routing", "Routing", { "Serial", "Parallel", "Split" }, 0,
+        B.c ("topology", "Routing", "Routing", { "Serial", "Parallel", "Split", "Send/Return" }, 0,
              [] (EngineParams& p, int, float v) { p.topology = (Topology) idx (v); });
         B.f ("laneBalance", "Lane Balance", "Routing", 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.laneBalance = v; });
+        B.f ("sendAmount", "Send", "Routing", 0, 1, 1, "%", [] (EngineParams& p, int, float v) { p.sendAmount = v; });
+        B.c ("sendPoint", "Send Point", "Routing", { "Pre", "Post" }, 0,
+             [] (EngineParams& p, int, float v) { p.sendPoint = (SendPoint) idx (v); });
+        B.f ("returnAmount", "Return", "Routing", 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.returnAmount = v; });
+        B.f ("feedback", "Feedback Amount", "Routing", -0.95f, 0.95f, 0, "%", [] (EngineParams& p, int, float v) { p.feedback = v; });
+        B.f ("feedbackDelay", "Feedback Delay", "Routing", 0, 100, 5, "ms", [] (EngineParams& p, int, float v) { p.feedbackDelayMs = v; }, 10.0f);
+        B.f ("feedbackTone", "Feedback Tone", "Routing", 200, 16000, 4000, "Hz", [] (EngineParams& p, int, float v) { p.feedbackToneHz = v; }, 2000.0f);
         B.i ("bands", "Bands", "Bands", 1, 8, 1, [] (EngineParams& p, int, float v) { p.bands = idx (v); });
         B.c ("xoverSlope", "Crossover Slope", "Bands", { "24 dB/oct (LR4)", "48 dB/oct (LR8)" }, 0,
              [] (EngineParams& p, int, float v) { p.crossoverOrder = idx (v) == 1 ? 8 : 4; });
@@ -179,6 +188,8 @@ namespace
             B.f (p + "Mix", nm + "Mix", grp, 0, 1, 1, "%", [] (EngineParams& e, int k, float v) { commonOf (e, k).mix = v; }, 0.0f, m);
             B.c (p + "Os", nm + "Oversampling", grp, osChoices, 0, [] (EngineParams& e, int k, float v) { commonOf (e, k).oversampling = idx (v); }, m);
             B.c (p + "Target", nm + "Channels", grp, targets, 0, [] (EngineParams& e, int k, float v) { commonOf (e, k).target = (ChannelTarget) idx (v); }, m);
+            B.f (p + "Harm", nm + "Harmonics", grp, 0, 2, 1, "%", [] (EngineParams& e, int k, float v) { commonOf (e, k).harmonics = v; }, 0.0f, m);
+            B.f (p + "LowKeep", nm + "Low Preserve", grp, 0, 500, 0, "Hz", [] (EngineParams& e, int k, float v) { commonOf (e, k).lowPreserveHz = v; }, 0.0f, m);
         }
 
         // ---- Distortion ---------------------------------------------------------------------------
@@ -270,6 +281,8 @@ namespace
             B.b (p + "Drv", nm + "Driver", grp, true, [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].useModule[1] = on (v); }, k);
             B.b (p + "Exc", nm + "Exciter", grp, true, [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].useModule[2] = on (v); }, k);
             B.b (p + "Sat", nm + "Saturator", grp, true, [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].useModule[3] = on (v); }, k);
+            B.c (p + "Stereo", nm + "Stereo", grp, { "Global", "L/R", "M/S" }, 0,
+                 [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].stereo = (BandStereo) idx (v); }, k);
         }
         // Host-visible names must be unique (automation lists show names, not IDs): module-specific
         // parameters carry the module name ("Saturator Bias"); the editor shows the short form.

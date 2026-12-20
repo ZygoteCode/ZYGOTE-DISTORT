@@ -12,6 +12,7 @@ add_library(zdist_dsp STATIC
     Modules/SaturatorModule.cpp
     Engine/EngineParams.cpp
     Engine/ParamTable.cpp
+    Engine/ModuleGroup.cpp
     Engine/ZhiaEngine.cpp
 )
 

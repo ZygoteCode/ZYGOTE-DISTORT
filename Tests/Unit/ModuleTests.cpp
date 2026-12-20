@@ -1,4 +1,5 @@
 // The four engines on the common module frame (docs/DSP_MATHEMATICS.md 4-5).
+#include "DSP/Engine/ModuleGroup.h"
 #include "DSP/Modules/DistortionModule.h"
 #include "DSP/Modules/DriverModule.h"
 #include "DSP/Modules/ExciterModule.h"
@@ -10,6 +11,8 @@
 #include <catch2/generators/catch_generators_range.hpp>
 
 #include <cmath>
+#include <map>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -25,18 +28,37 @@ struct Rendered
     std::vector<double> y, twin;
 };
 
+/** Modules run inside a ModuleGroup (one up/down sampling around them): one group per module. */
+std::map<const ModuleBase*, std::unique_ptr<ModuleGroup>>& harnesses()
+{
+    static std::map<const ModuleBase*, std::unique_ptr<ModuleGroup>> h;
+    return h;
+}
+
+void configureOversampling (ModuleBase& m, int stages, OversamplingQuality q)
+{
+    auto g = std::make_unique<ModuleGroup>();
+    g->prepare (kFs);
+    ModuleBase* mods[1] = { &m };
+    const ModuleId ids[1] = { ModuleId::Distortion }; // the id only labels the member
+    g->configure (mods, ids, 1, stages, q, false);
+    harnesses()[&m] = std::move (g);
+}
+
+int latencyOf (const ModuleBase& m) { return harnesses().at (&m)->getLatency(); }
+
 /** Runs a mono signal through a module (and its linear reference) in sub-blocks of 32. */
 Rendered run (ModuleBase& m, const std::vector<double>& x)
 {
     Rendered r { x, x };
     ModuleControl ctl;
+    auto& g = *harnesses().at (&m);
     for (std::size_t off = 0; off < x.size(); off += kSubBlock)
     {
         const int n = (int) std::min<std::size_t> (kSubBlock, x.size() - off);
         double* pw[2] = { r.y.data() + off, nullptr };
         double* pt[2] = { r.twin.data() + off, nullptr };
-        m.process (pw, 1, n, ctl);
-        m.processLinear (pt, 1, n);
+        g.process (pw, pt, 1, n, ctl, nullptr);
     }
     return r;
 }
@@ -87,7 +109,7 @@ TEST_CASE ("Distortion: small signals follow the linear reference exactly (laten
     m.setShaping (true, 0.5);
     m.setParameters (p);
     m.prepare (kFs);
-    m.configureOversampling (stages, OversamplingQuality::High);
+    configureOversampling (m, stages, OversamplingQuality::High);
     m.setCommon (p.common, 0.0, false);
     const auto x = sine (1.0e-4, 101, 16384, 16384);
     const auto r = run (m, x);
@@ -108,7 +130,7 @@ TEST_CASE ("Saturator and Driver: small signals follow the linear reference", "[
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (stages, OversamplingQuality::High);
+        configureOversampling (m, stages, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         const auto r = run (m, sine (1.0e-4, 101, 16384, 16384));
         const double nd = nullDb (r.y, r.twin, 4096);
@@ -125,7 +147,7 @@ TEST_CASE ("Saturator and Driver: small signals follow the linear reference", "[
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (stages, OversamplingQuality::High);
+        configureOversampling (m, stages, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         const auto r = run (m, sine (1.0e-5, 101, 16384, 16384));
         const double nd = nullDb (r.y, r.twin, 4096);
@@ -165,7 +187,7 @@ TEST_CASE ("Every module and algorithm stays finite and bounded at extreme drive
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         check (m, distortionTypeName ((DistortionType) t));
     }
@@ -181,7 +203,7 @@ TEST_CASE ("Every module and algorithm stays finite and bounded at extreme drive
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         check (m, saturatorTypeName ((SaturatorType) t));
     }
@@ -198,7 +220,7 @@ TEST_CASE ("Every module and algorithm stays finite and bounded at extreme drive
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         check (m, driverModeName ((DriverMode) md));
     }
@@ -214,7 +236,7 @@ TEST_CASE ("Every module and algorithm stays finite and bounded at extreme drive
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         check (m, exciterModeName ((ExciterMode) md));
     }
@@ -230,12 +252,12 @@ TEST_CASE ("Module bypass outputs the input delayed by the module latency (bit-e
     m.setShaping (true, 0.5);
     m.setParameters (p);
     m.prepare (kFs);
-    m.configureOversampling (2, OversamplingQuality::High);
+    configureOversampling (m, 2, OversamplingQuality::High);
     m.setCommon (p.common, 0.0, false);
     m.reset(); // snap the smoothed wet level to its (bypassed) target
     const auto x = sine (0.5, 101, 16384, 4096);
     const auto r = run (m, x);
-    const int L = m.getLatency();
+    const int L = latencyOf (m);
     for (std::size_t i = (std::size_t) L; i < x.size(); ++i)
         REQUIRE (r.y[i] == x[i - (std::size_t) L]);
 }
@@ -251,7 +273,7 @@ TEST_CASE ("Distortion even/odd control: odd-only output has no even harmonics",
     m.setShaping (false, 0.5);
     m.setParameters (p);
     m.prepare (kFs);
-    m.configureOversampling (2, OversamplingQuality::High);
+    configureOversampling (m, 2, OversamplingQuality::High);
     m.setCommon (p.common, 0.0, false);
     const auto r = run (m, sine (0.5, 101, 16384, 32768));
     const auto t = analyseTone (r.y.data() + 16384, 16384, 101);
@@ -271,7 +293,7 @@ TEST_CASE ("Transformer saturation acts on low frequencies first", "[modules][ha
         m.setShaping (true, 1.0);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         const auto r = run (m, sine (0.25, bin, 16384, 65536));
         return analyseTone (r.y.data() + 65536 - 16384, 16384, bin).thdDb();
@@ -294,7 +316,7 @@ TEST_CASE ("Exciter adds components above its band and leaves the fundamental un
     m.setShaping (true, 0.5);
     m.setParameters (p);
     m.prepare (kFs);
-    m.configureOversampling (1, OversamplingQuality::High);
+    configureOversampling (m, 1, OversamplingQuality::High);
     m.setCommon (p.common, 0.0, false);
     // 2 kHz tone (bin 683 of 16384): harmonics appear at 4 and 6 kHz, the fundamental stays.
     const auto x = sine (0.3, 683, 16384, 65536);
@@ -327,7 +349,7 @@ TEST_CASE ("Exciter modes generate in different bands", "[modules][harmonics]")
         m.setShaping (true, 0.5);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         const auto x = sine (0.3, bin, 16384, 65536);
         const auto r = run (m, x);
@@ -392,7 +414,7 @@ TEST_CASE ("Every algorithm of every engine sounds different with default settin
             m.setShaping (true, 0.5);
             m.setParameters (p);
             m.prepare (kFs);
-            m.configureOversampling (2, OversamplingQuality::High);
+            configureOversampling (m, 2, OversamplingQuality::High);
             m.setCommon (p.common, 0.0, false);
             outs.push_back (run (m, x).y);
         }
@@ -410,7 +432,7 @@ TEST_CASE ("Every algorithm of every engine sounds different with default settin
             m.setShaping (true, 0.5);
             m.setParameters (p);
             m.prepare (kFs);
-            m.configureOversampling (1, OversamplingQuality::High);
+            configureOversampling (m, 1, OversamplingQuality::High);
             m.setCommon (p.common, 0.0, false);
             outs.push_back (run (m, x).y);
         }
@@ -428,7 +450,7 @@ TEST_CASE ("Every algorithm of every engine sounds different with default settin
             m.setShaping (true, 0.5);
             m.setParameters (p);
             m.prepare (kFs);
-            m.configureOversampling (1, OversamplingQuality::High);
+            configureOversampling (m, 1, OversamplingQuality::High);
             m.setCommon (p.common, 0.0, false);
             outs.push_back (run (m, x).y);
         }
@@ -446,7 +468,7 @@ TEST_CASE ("Every algorithm of every engine sounds different with default settin
             m.setShaping (true, 0.5);
             m.setParameters (p);
             m.prepare (kFs);
-            m.configureOversampling (1, OversamplingQuality::High);
+            configureOversampling (m, 1, OversamplingQuality::High);
             m.setCommon (p.common, 0.0, false);
             outs.push_back (run (m, x).y);
         }
@@ -466,7 +488,7 @@ TEST_CASE ("Driver sag compresses loud passages", "[modules]")
         m.setShaping (true, 0.0);
         m.setParameters (p);
         m.prepare (kFs);
-        m.configureOversampling (1, OversamplingQuality::High);
+        configureOversampling (m, 1, OversamplingQuality::High);
         m.setCommon (p.common, 0.0, false);
         const auto r = run (m, sine (0.5, 101, 16384, 32768));
         double s = 0.0;
