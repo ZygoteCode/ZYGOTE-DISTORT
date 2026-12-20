@@ -71,19 +71,24 @@ public:
         a1 = 1.0 / (1.0 + g * (g + k));
         a2 = g * a1;
         a3 = g * a2;
+        const bool wasBypassed = bypassed;
         bypassed = (type == FilterType::Off);
+        if (wasBypassed && ! bypassed)
+            reset(); // an Off section keeps no state: start the newly active one from rest
     }
 
     void reset() noexcept { ic1 = ic2 = 0.0; }
 
     double process (double v0) noexcept
     {
+        if (bypassed)
+            return v0;
         const double v3 = v0 - ic2;
         const double v1 = a1 * ic1 + a2 * v3;
         const double v2 = ic2 + a2 * ic1 + a3 * v3;
         ic1 = 2.0 * v1 - ic1;
         ic2 = 2.0 * v2 - ic2;
-        return bypassed ? v0 : m0 * v0 + m1 * v1 + m2 * v2;
+        return m0 * v0 + m1 * v1 + m2 * v2;
     }
 
     struct Outputs

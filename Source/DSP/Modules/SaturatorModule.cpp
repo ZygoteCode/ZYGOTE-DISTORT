@@ -81,6 +81,8 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
     denseMix = (p.type == SaturatorType::MultiStage || p.type == SaturatorType::Harmonic) ? 0.0 : 0.5 * clamp01 (p.density);
 
     sStage = sMain;
+    for (auto* st : { &sMain, &sSoft, &sDense, &sStage })
+        st->version = HarmonicShaper::nextVersion();
     stagesUsed = p.type == SaturatorType::MultiStage ? 1 + (int) std::lround (2.0 * clamp01 (p.density)) : 1;
 
     thresholdLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
@@ -152,29 +154,44 @@ void SaturatorModule::resetModule() noexcept
         c.split.reset(); c.twinSplit.reset();
         c.flux = c.residualPrev = c.xPrev = 0.0;
         c.envelope.reset();
+        c.ctrlEnv = 0.0;
         c.noiseLp.reset();
     }
     ch[0].noiseState = 0x9E3779B9u;
     ch[1].noiseState = 0x7F4A7C15u;
 }
 
-void SaturatorModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl&) noexcept
+void SaturatorModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
 {
     for (int c = 0; c < kMaxChannels; ++c)
     {
         auto& s = ch[(std::size_t) c];
         const double* x = io[std::min (c, numChannels - 1)];
+        // The level-dependent drive and bias follow the envelope at control rate (once per
+        // sub-block): the operating point then stays constant inside the sub-block, which keeps
+        // f(b), f'(b) and the small-signal gain cached (the envelope moves over 10-150 ms).
+        // Control value taken at the start of each 32-sample segment (host-block independent).
+        if (ctl.controlTick)
+            s.ctrlEnv = s.envelope.value();
+        for (int i = 0; i < n; ++i)
+            s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
+        const double env = s.ctrlEnv;
+        const double dynDb = dyn != 0.0 ? dyn * 0.5 * std::clamp (amplitudeToDb (env) + 18.0, -24.0, 24.0) : 0.0;
+        const double staticGain = dbToAmplitude (chDriveDb[(std::size_t) c] + dynDb) * driveScale;
         for (int i = 0; i < n; ++i)
         {
-            const double env = s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
-            double offDb = chDriveDb[(std::size_t) c];
-            if (dyn != 0.0)
-                offDb += dyn * 0.5 * std::clamp (amplitudeToDb (env) + 18.0, -24.0, 24.0);
-            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * dbToAmplitude (offDb) * driveScale, 1.0e-3, 3000.0);
+            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * staticGain, 1.0e-3, 3000.0);
             const double beta = beta0 + chBias[(std::size_t) c] - dynBias * std::min (env * g, 1.0);
             const double b = std::clamp (g * beta, -1.5, 1.5);
             s.g[(std::size_t) i] = g;
             s.b[(std::size_t) i] = b;
+            if (i > 0 && g == s.g[(std::size_t) i - 1] && b == s.b[(std::size_t) i - 1])
+            {
+                s.gain[(std::size_t) i] = s.gain[(std::size_t) i - 1];
+                s.gainLow[(std::size_t) i] = s.gainLow[(std::size_t) i - 1];
+                s.gainHigh[(std::size_t) i] = s.gainHigh[(std::size_t) i - 1];
+                continue;
+            }
             HarmonicShaper::Settings st = sMain;
             st.drive = g;
             st.bias = b;
@@ -367,6 +384,13 @@ void SaturatorModule::post (int c, double* x, int n, bool twin) noexcept
             x[i] += noiseLin * 1.7320508 * s.noiseLp.process (r);
         }
     }
+}
+
+void SaturatorModule::coreBlock (int ch, double* os, int n) noexcept
+{
+    for (int i = 0, j = 0; i < n; ++i)
+        for (int k = 0; k < factor; ++k, ++j)
+            os[j] = SaturatorModule::core (ch, os[j], i);
 }
 
 } // namespace zygote::distort::dsp

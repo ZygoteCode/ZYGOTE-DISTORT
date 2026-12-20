@@ -26,6 +26,8 @@ void ExciterModule::setParameters (const ExciterParams& p) noexcept
     sRect.type = ShapeType::HalfRectifier;
     sOdd = sLow;
     sOdd.type = ShapeType::Tanh;
+    for (auto* st : { &sLow, &sHigh, &sRect, &sOdd })
+        st->version = HarmonicShaper::nextVersion();
     orderMix = clamp01 (p.order);
     configureFilters();
 }
@@ -122,11 +124,12 @@ void ExciterModule::beginBlock (double* const* io, int numChannels, int n, const
         {
             const double xin = x[i] * inLane[(std::size_t) i];
             const double sb = s.sibBand.process (xin), bb = s.bodyBand.process (xin), hb = s.hiBand.process (xin);
-            const double sibDb = powerToDb (s.sibEnv.process (sb * sb));
-            const double bodyDb = powerToDb (s.bodyEnv.process (bb * bb));
-            const double fluxDb = powerToDb (s.hiFast.process (hb * hb)) - powerToDb (s.hiSlow.process (hb * hb));
+            const double sibOverBodyDb = 10.0 * std::log10 (std::max (s.sibEnv.process (sb * sb), kMinPower)
+                                                            / std::max (s.bodyEnv.process (bb * bb), kMinPower));
+            const double fluxDb = 10.0 * std::log10 (std::max (s.hiFast.process (hb * hb), kMinPower)
+                                                     / std::max (s.hiSlow.process (hb * hb), kMinPower));
             const double inDb = powerToDb (s.inEnv.process (xin * xin));
-            const double sib = smoothstep (sibDb - bodyDb, -12.0, 0.0);
+            const double sib = smoothstep (sibOverBodyDb, -12.0, 0.0);
             const double flux = smoothstep (fluxDb, 3.0, 12.0);
             const double loud = smoothstep (inDb, -18.0, -6.0);
             const double self = smoothstep (genDb - inDb, selfTargetDb, selfTargetDb + 6.0);
@@ -182,6 +185,13 @@ double ExciterModule::core (int c, double x, int i) noexcept
     s.xPrev2 = s.xPrev;
     s.xPrev = x;
     return xDelayed + gen;
+}
+
+void ExciterModule::coreBlock (int ch, double* os, int n) noexcept
+{
+    for (int i = 0, j = 0; i < n; ++i)
+        for (int k = 0; k < factor; ++k, ++j)
+            os[j] = ExciterModule::core (ch, os[j], i);
 }
 
 } // namespace zygote::distort::dsp

@@ -186,7 +186,7 @@ struct SaturatorParams
     double amount = 1.0;           // generated-component amount
     double bias = 0.0;
     double harmonicBalance = 0.0;  // -1 odd .. +1 even
-    double density = 0.5;
+    double density = 0.0;
     double softness = 0.5;
     double headroomDb = 0.0;
     double tilt = 0.0;             // frequency response pre/de-emphasis, dB

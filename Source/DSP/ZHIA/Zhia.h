@@ -93,7 +93,7 @@ public:
             }
             zM = z + aM * (zM - z);
             zS = z + aS * (zS - z);
-            if (momentaryLufs() > -70.0)
+            if (zM > kGateMs) // -70 LUFS absolute gate, compared in the mean-square domain
                 zGated = z + aS * (zGated - z);
         }
     }
@@ -102,6 +102,7 @@ public:
     [[nodiscard]] double gatedLufs() const noexcept { return -0.691 + powerToDb (zGated); }
 
 private:
+    static constexpr double kGateMs = 1.1803206356517297e-7; // 10^((-70 + 0.691) / 10)
     std::array<KWeighting, 2> kw {};
     double aM = 0.0, aS = 0.0, zM = 0.0, zS = 0.0, zGated = 0.0;
 };
@@ -133,11 +134,11 @@ public:
     double process (double x) noexcept
     {
         const double a = std::abs (x);
-        const double f = amplitudeToDb (fast.process (a));
-        const double s = amplitudeToDb (slow.process (a));
+        const double f = fast.process (a), s = slow.process (a);
         levelDb = amplitudeToDb (level.process (a));
         maxDb = std::max (levelDb, maxDb - maxDecay);
-        return smoothstep (f - s, 2.0, 10.0);
+        const double ratioDb = 20.0 * std::log10 (std::max (f, kMinAmp) / std::max (s, kMinAmp));
+        return smoothstep (ratioDb, 2.0, 10.0);
     }
     [[nodiscard]] double lowLevelIndex() const noexcept { return levelDb > -90.0 ? smoothstep (maxDb - levelDb, 10.0, 30.0) : 0.0; }
     [[nodiscard]] double peakIndex() const noexcept { return smoothstep (levelDb, -12.0, -3.0); }
@@ -307,11 +308,13 @@ public:
         ed.fill (0.0);
         er.fill (0.0);
         gainDb.fill (0.0);
+        gainLin.fill (1.0);
         excessDb.fill (-120.0);
     }
 
-    /** Processes one sample of channel c: returns the controlled generated component. */
-    double process (int c, double d, double r, ConflictMode mode, double thresholdDb) noexcept
+    /** Processes one sample of channel c: returns the controlled generated component. The
+        region energies average both channels; the gains are updated at control rate. */
+    double process (int c, double d, double r) noexcept
     {
         std::array<double, kRegions> dk {}, rk {};
         splitD[(std::size_t) c].process (d, dk.data());
@@ -319,30 +322,39 @@ public:
         double out = 0.0;
         for (int k = 0; k < kRegions; ++k)
         {
-            // Energies average both channels (each channel updates them); gains update once per sample.
-            ed[(std::size_t) k] = dk[(std::size_t) k] * dk[(std::size_t) k] + aE * (ed[(std::size_t) k] - dk[(std::size_t) k] * dk[(std::size_t) k]);
-            er[(std::size_t) k] = rk[(std::size_t) k] * rk[(std::size_t) k] + aE * (er[(std::size_t) k] - rk[(std::size_t) k] * rk[(std::size_t) k]);
-            if (c == 0)
-            {
-                const double x = powerToDb (ed[(std::size_t) k]) - powerToDb (er[(std::size_t) k]) - thresholdDb;
-                excessDb[(std::size_t) k] = x;
-                double target = 0.0;
-                if (mode == ConflictMode::Guard)
-                    target = -0.5 * std::max (0.0, x);
-                else if (mode == ConflictMode::Strict)
-                    target = -0.75 * std::max (0.0, x);
-                target = std::max (target, -24.0);
-                const double a = target < gainDb[(std::size_t) k] ? aAtt : aRel;
-                gainDb[(std::size_t) k] = target + a * (gainDb[(std::size_t) k] - target);
-            }
-            out += dk[(std::size_t) k] * dbToAmplitude (gainDb[(std::size_t) k]);
+            const auto kk = (std::size_t) k;
+            ed[kk] = dk[kk] * dk[kk] + aE * (ed[kk] - dk[kk] * dk[kk]);
+            er[kk] = rk[kk] * rk[kk] + aE * (er[kk] - rk[kk] * rk[kk]);
+            out += dk[kk] * gainLin[kk];
         }
         return out;
+    }
+
+    /** Control-rate update (every n samples): region excess and smoothed gains. */
+    void update (int n, ConflictMode mode, double thresholdDb) noexcept
+    {
+        const double att = std::pow (aAtt, (double) n), rel = std::pow (aRel, (double) n);
+        for (int k = 0; k < kRegions; ++k)
+        {
+            const auto kk = (std::size_t) k;
+            const double x = powerToDb (ed[kk]) - powerToDb (er[kk]) - thresholdDb;
+            excessDb[kk] = x;
+            double target = 0.0;
+            if (mode == ConflictMode::Guard)
+                target = -0.5 * std::max (0.0, x);
+            else if (mode == ConflictMode::Strict)
+                target = -0.75 * std::max (0.0, x);
+            target = std::max (target, -24.0);
+            const double a = target < gainDb[kk] ? att : rel;
+            gainDb[kk] = target + a * (gainDb[kk] - target);
+            gainLin[kk] = dbToAmplitude (gainDb[kk]);
+        }
     }
 
     std::array<double, kRegions> gainDb {}, excessDb {};
 
 private:
+    std::array<double, kRegions> gainLin { 1.0, 1.0, 1.0, 1.0 };
     std::array<SubtractiveSplitter, 2> splitD {}, splitR {};
     std::array<double, kRegions> ed {}, er {};
     double aE = 0.0, aAtt = 0.0, aRel = 0.0;

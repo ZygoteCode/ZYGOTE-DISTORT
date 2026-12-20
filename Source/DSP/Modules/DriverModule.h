@@ -29,6 +29,7 @@ protected:
     void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
     void pre (int ch, double* x, int n, bool twin) noexcept override;
     double core (int ch, double x, int i) noexcept override;
+    void coreBlock (int ch, double* os, int n) noexcept override;
     int coreDelayUsed() const noexcept override { return stageCount + (fluxStage ? 1 : 0); }
     void coreLinear (int ch, double* x, int n) noexcept override;
     bool twinOversampled() const noexcept override { return true; }
@@ -49,7 +50,7 @@ private:
         Svf low, presence, high, loadBump, loadLp, twinLow, twinPresence, twinHigh, twinLoadBump, twinLoadLp;
         TiltFilter tilt, twinTilt;
         EnvelopeFollower envelope, compEnv;
-        double flux = 0.0, fluxResPrev = 0.0, fluxXPrev = 0.0;
+        double flux = 0.0, fluxResPrev = 0.0, fluxXPrev = 0.0, ctrlEnv = 0.0;
         std::array<double, kSubBlock> gStage {}, bStage {}, stageGain {}, compGain {};
     };
 

@@ -158,6 +158,7 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     autoGainSm.setTimeConstant (1.0, fs);
     bypassStep = 1.0 / (0.020 * fs);
     structStep = 1.0 / (0.005 * fs);
+    ceilingSettings.version = HarmonicShaper::nextVersion();
     appliedLowPreserve = -1.0;
     appliedHarmEq.tiltDb = 1.0e9; // force the first configuration
     appliedCrossover.fill (-1.0);
@@ -665,7 +666,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             const double rr = postEqR[(std::size_t) c].process (r[c][i]);
             double d = yy - rr;
             if (scmMode != ConflictMode::Off)
-                d = conflict.process (c, d, rr, scmMode, scmThreshold);
+                d = conflict.process (c, d, rr);
             d = harmHighCut[(std::size_t) c].process (harmLowCut[(std::size_t) c].process (harmTilt[(std::size_t) c].process (d)));
             if (appliedLowPreserve >= 20.0)
                 d = lowPreserve[(std::size_t) c].process (d);
@@ -765,6 +766,8 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     if (segmentEnd)
     {
         budget.update (kSubBlock, budgetDb, act && z.budgetEnabled);
+        if (scmMode != ConflictMode::Off)
+            conflict.update (kSubBlock, scmMode, scmThreshold);
         // The new auto-gain target applies from the next segment on (partition independent).
         const double lin = loudIn.gatedLufs(), lout = loudOut.gatedLufs();
         if (lin > -70.0 && lout > -90.0)

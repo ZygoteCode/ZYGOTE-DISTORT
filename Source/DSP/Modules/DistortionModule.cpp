@@ -118,6 +118,8 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     sPre.type = ShapeType::Tanh;
     sPre.antialias = antialias;
     sPre.compensation = compensation;
+    for (auto* st : { &sMain, &sDense, &sCeil, &sStage, &sPre })
+        st->version = HarmonicShaper::nextVersion();
 
     thresholdLin = dbToAmplitude (std::clamp (p.thresholdDb, -36.0, 12.0));
     emphasisDb = std::clamp (p.toneTilt, -12.0, 12.0) + (t == DistortionType::Spectral ? (clamp01 (p.shape) - 0.5) * 24.0 : 0.0);
@@ -167,6 +169,7 @@ void DistortionModule::resetModule() noexcept
         c.fmWrite = c.twinFmWrite = 0;
         c.ringPhase = c.srPhase = c.srHeld = c.srPrevHeld = 0.0;
         c.envelope.reset();
+        c.ctrlEnv = 0.0;
     }
 }
 
@@ -187,20 +190,38 @@ void DistortionModule::beginBlock (double* const* io, int numChannels, int n, co
     {
         auto& s = ch[(std::size_t) c];
         const double* x = io[std::min (c, numChannels - 1)];
+        // Envelope-dependent drive and bias at control rate (once per sub-block); the transient
+        // drive reduction stays per sample.
+        // Control value taken at the start of each 32-sample segment (host-block independent).
+        if (ctl.controlTick)
+            s.ctrlEnv = s.envelope.value();
+        for (int i = 0; i < n; ++i)
+            s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
+        const double env = s.ctrlEnv;
+        const double dynDb = dyn != 0.0 ? dyn * 0.5 * std::clamp (amplitudeToDb (env) + 18.0, -24.0, 24.0) : 0.0;
+        const double staticGain = dbToAmplitude (chDriveDb[(std::size_t) c] + dynDb) * preGain;
+        const double tp = 12.0 * clamp01 (params.transientPreserve);
+        double lastOff = 0.0, lastOffLin = 1.0;
         for (int i = 0; i < n; ++i)
         {
-            const double env = s.envelope.process (std::abs (x[i] * inLane[(std::size_t) i]));
-            const double envDb = amplitudeToDb (env);
-            double offDb = chDriveDb[(std::size_t) c] - 12.0 * clamp01 (params.transientPreserve) * ctl.transient[(std::size_t) c][(std::size_t) i];
-            if (dyn != 0.0)
-                offDb += dyn * 0.5 * std::clamp (envDb + 18.0, -24.0, 24.0);
-            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * dbToAmplitude (offDb) * preGain, 1.0e-3, 3000.0);
+            const double offDb = -tp * ctl.transient[(std::size_t) c][(std::size_t) i];
+            if (offDb != lastOff)
+            {
+                lastOff = offDb;
+                lastOffLin = dbToAmplitude (offDb);
+            }
+            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * staticGain * lastOffLin, 1.0e-3, 3000.0);
             double beta = beta0 + chBias[(std::size_t) c];
             if (t == DistortionType::TubeInspired)
                 beta -= 0.3 * clamp01 (params.shape) * std::min (env * g, 1.0); // bias follows the level
             const double b = std::clamp (g * beta, -1.5, 1.5);
             s.g[(std::size_t) i] = g;
             s.b[(std::size_t) i] = b;
+            if (i > 0 && g == s.g[(std::size_t) i - 1] && b == s.b[(std::size_t) i - 1])
+            {
+                s.gain[(std::size_t) i] = s.gain[(std::size_t) i - 1];
+                continue;
+            }
 
             // Small-signal gain of the core at this sample (twin).
             double gain;
@@ -392,6 +413,13 @@ void DistortionModule::coreLinear (int c, double* x, int n) noexcept
                 x[i] *= s.gain[(std::size_t) i];
             break;
     }
+}
+
+void DistortionModule::coreBlock (int ch, double* os, int n) noexcept
+{
+    for (int i = 0, j = 0; i < n; ++i)
+        for (int k = 0; k < factor; ++k, ++j)
+            os[j] = DistortionModule::core (ch, os[j], i);
 }
 
 } // namespace zygote::distort::dsp

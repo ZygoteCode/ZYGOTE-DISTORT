@@ -117,8 +117,13 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
         for (int c = 0; c < kMaxChannels; ++c)
         {
             const double d = std::clamp (base + ctl.driveOffsetDb[(std::size_t) c][(std::size_t) i], -36.0, 60.0);
+            if (d != lastDriveDb[(std::size_t) c])
+            {
+                lastDriveDb[(std::size_t) c] = d;
+                lastDriveLin[(std::size_t) c] = dbToAmplitude (d);
+            }
             driveDb[(std::size_t) c][(std::size_t) i] = d;
-            driveLin[(std::size_t) c][(std::size_t) i] = dbToAmplitude (d);
+            driveLin[(std::size_t) c][(std::size_t) i] = lastDriveLin[(std::size_t) c];
         }
     }
     for (int c = 0; c < kMaxChannels; ++c)
@@ -150,9 +155,8 @@ void ModuleBase::process (double* const* io, int numChannels, int n, const Modul
         }
         pre (c, scratch.data(), n, false);
         double* up = os[(std::size_t) c].upsample (scratch.data(), n);
-        auto& pad = padDelay[(std::size_t) c];
-        for (int j = 0; j < n * factor; ++j)
-            up[j] = pad.process (core (c, up[j], j / factor));
+        coreBlock (c, up, n);
+        padDelay[(std::size_t) c].process (up, n * factor);
         os[(std::size_t) c].downsample (up, scratch.data(), n);
         post (c, scratch.data(), n, false);
         const bool active = channelActive[(std::size_t) c];

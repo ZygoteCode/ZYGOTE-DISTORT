@@ -84,6 +84,14 @@ protected:
     /** Nonlinear core, one sample at F fs; `i` is the base-rate sample index in the sub-block.
         Must return its output delayed by exactly coreDelayUsed() samples. */
     virtual double core (int ch, double x, int i) noexcept = 0;
+    /** The core over a whole sub-block at F fs (n base samples, n F values in place). Modules
+        override it with a loop that calls their core() non-virtually (one virtual call per block). */
+    virtual void coreBlock (int ch, double* os, int n) noexcept
+    {
+        for (int i = 0, j = 0; i < n; ++i)
+            for (int k = 0; k < factor; ++k, ++j)
+                os[j] = core (ch, os[j], i);
+    }
     virtual int coreDelayUsed() const noexcept = 0;
     /** Small-signal LTI model of the core at fs (twin), applied in place. */
     virtual void coreLinear (int ch, double* x, int n) noexcept = 0;
@@ -126,6 +134,7 @@ private:
     std::array<double, kSubBlock> scratch {}, dryScratch {};
     int latency = 0;
     double activityRatio = 1.0;
+    std::array<double, kMaxChannels> lastDriveDb { 1.0e9, 1.0e9 }, lastDriveLin { 1.0, 1.0 };
 };
 
 } // namespace zygote::distort::dsp

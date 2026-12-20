@@ -35,7 +35,8 @@ public:
         const std::size_t size = buffer.size();
         write = (write + 1 == size) ? 0 : write + 1;
         buffer[write] = x;
-        return buffer[(write + size - (std::size_t) delay) % size];
+        const std::size_t d = (std::size_t) delay;
+        return buffer[write >= d ? write - d : write + size - d];
     }
 
     void process (double* data, int n) noexcept

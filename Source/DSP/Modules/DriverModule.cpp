@@ -37,6 +37,8 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
     sFlux.type = ShapeType::Tanh;
     sFlux.drive = 1.0;
     sFlux.compensation = 0.0;
+    sStage.version = HarmonicShaper::nextVersion();
+    sFlux.version = HarmonicShaper::nextVersion();
     headroomLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
     configureFilters();
 }
@@ -101,12 +103,13 @@ void DriverModule::resetModule() noexcept
         c.low.reset(); c.presence.reset(); c.high.reset(); c.loadBump.reset(); c.loadLp.reset(); c.tilt.reset();
         c.twinLow.reset(); c.twinPresence.reset(); c.twinHigh.reset(); c.twinLoadBump.reset(); c.twinLoadLp.reset(); c.twinTilt.reset();
         c.envelope.reset();
+        c.ctrlEnv = 0.0;
         c.compEnv.reset();
         c.flux = c.fluxResPrev = c.fluxXPrev = 0.0;
     }
 }
 
-void DriverModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl&) noexcept
+void DriverModule::beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept
 {
     const double sag = clamp01 (params.sag);
     const double comp = clamp01 (params.compression);
@@ -115,15 +118,31 @@ void DriverModule::beginBlock (double* const* io, int numChannels, int n, const 
     {
         auto& s = ch[(std::size_t) c];
         const double* x = io[std::min (c, numChannels - 1)];
+        // Sag and the level-dependent bias at control rate (once per sub-block, from the envelope at
+        // its end); the feed-forward compression gain stays per sample.
+        // Control value taken at the start of each 32-sample segment (host-block independent).
+        if (ctl.controlTick)
+            s.ctrlEnv = s.envelope.value();
+        const double env = s.ctrlEnv;
         for (int i = 0; i < n; ++i)
         {
             const double xin = x[i] * inLane[(std::size_t) i];
-            const double env = s.envelope.process (std::abs (xin));
-            // Feed-forward compression before the stages: 2:1 above -18 dBFS at full amount.
-            const double cenvDb = amplitudeToDb (s.compEnv.process (std::abs (xin)));
-            const double over = std::max (0.0, cenvDb + 18.0);
-            s.compGain[(std::size_t) i] = dbToAmplitude (-comp * 0.5 * over);
-            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * dbToAmplitude (chDriveDb[(std::size_t) c]), 1.0e-3, 3000.0);
+            s.envelope.process (std::abs (xin));
+            if (comp > 0.0)
+            {
+                // Feed-forward compression before the stages: 2:1 above -18 dBFS at full amount.
+                const double cenvDb = amplitudeToDb (s.compEnv.process (std::abs (xin)));
+                s.compGain[(std::size_t) i] = dbToAmplitude (-comp * 0.5 * std::max (0.0, cenvDb + 18.0));
+            }
+            else
+            {
+                s.compGain[(std::size_t) i] = 1.0;
+            }
+        }
+        const double chGain = dbToAmplitude (chDriveDb[(std::size_t) c]);
+        for (int i = 0; i < n; ++i)
+        {
+            const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * chGain, 1.0e-3, 3000.0);
             // Supply-sag-inspired: the envelope of the driven signal lowers the stage gains.
             const double sagGain = 1.0 / (1.0 + 2.0 * sag * std::min (env * g, 4.0));
             const double gs = std::pow (g, 1.0 / stageCount) * dbToAmplitude (stageDb) * sagGain;
@@ -131,6 +150,11 @@ void DriverModule::beginBlock (double* const* io, int numChannels, int n, const 
                                 - (spec.dynamicBias + 0.3 * sag) * std::min (env * g, 1.0);
             s.gStage[(std::size_t) i] = gs;
             s.bStage[(std::size_t) i] = std::clamp (gs * beta, -1.5, 1.5);
+            if (i > 0 && gs == s.gStage[(std::size_t) i - 1] && s.bStage[(std::size_t) i] == s.bStage[(std::size_t) i - 1])
+            {
+                s.stageGain[(std::size_t) i] = s.stageGain[(std::size_t) i - 1];
+                continue;
+            }
             HarmonicShaper::Settings st = sStage;
             st.drive = gs;
             st.bias = s.bStage[(std::size_t) i];
@@ -216,6 +240,13 @@ void DriverModule::post (int c, double* x, int n, bool twin) noexcept
             v = s.loadLp.process (s.loadBump.process (s.tilt.process (s.high.process (s.presence.process (s.low.process (v))))));
         x[i] = v;
     }
+}
+
+void DriverModule::coreBlock (int ch, double* os, int n) noexcept
+{
+    for (int i = 0, j = 0; i < n; ++i)
+        for (int k = 0; k < factor; ++k, ++j)
+            os[j] = DriverModule::core (ch, os[j], i);
 }
 
 } // namespace zygote::distort::dsp

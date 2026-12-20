@@ -29,6 +29,7 @@ protected:
     void beginBlock (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept override;
     void pre (int ch, double* x, int n, bool twin) noexcept override;
     double core (int ch, double x, int i) noexcept override;
+    void coreBlock (int ch, double* os, int n) noexcept override;
     int coreDelayUsed() const noexcept override;
     void coreLinear (int ch, double* x, int n) noexcept override;
     bool twinOversampled() const noexcept override;
@@ -46,7 +47,7 @@ private:
         Svf headBump, hfLoss, twinHeadBump, twinHfLoss;
         Svf interHp1, interLp1, interHp2, interLp2, twinHp1, twinLp1, twinHp2, twinLp2;
         LinkwitzRiley split, twinSplit;
-        double flux = 0.0, residualPrev = 0.0, xPrev = 0.0;
+        double flux = 0.0, residualPrev = 0.0, xPrev = 0.0, ctrlEnv = 0.0;
         EnvelopeFollower envelope;
         std::uint32_t noiseState = 0x9E3779B9u;
         Svf noiseLp;

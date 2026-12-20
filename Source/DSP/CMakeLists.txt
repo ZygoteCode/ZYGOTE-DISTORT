@@ -11,6 +11,7 @@ add_library(zdist_dsp STATIC
     Modules/ExciterModule.cpp
     Modules/SaturatorModule.cpp
     Engine/EngineParams.cpp
+    Engine/ParamTable.cpp
     Engine/ZhiaEngine.cpp
 )
 

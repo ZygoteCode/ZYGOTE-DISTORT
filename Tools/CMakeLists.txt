@@ -1,0 +1,21 @@
+# zdist_render: offline renderer used by the Python measurement harness and the preset authoring script.
+add_executable(zdist_render
+    RenderTool/Main.cpp
+    RenderTool/WavFile.cpp
+)
+target_link_libraries(zdist_render PRIVATE zdist_dsp)
+zygote_apply_compiler_options(zdist_render)
+set_target_properties(zdist_render PROPERTIES FOLDER "ZYGOTE")
+
+# zdist_perf: CPU cost measurement of the engine.
+add_executable(zdist_perf PerfTool/Main.cpp)
+target_link_libraries(zdist_perf PRIVATE zdist_dsp)
+zygote_apply_compiler_options(zdist_perf)
+set_target_properties(zdist_perf PROPERTIES FOLDER "ZYGOTE")
+
+# zdist_ui_snapshot: renders the editor off-screen to a PNG (UI review without a host).
+if (ZYGOTE_BUILD_PLUGIN AND TARGET zdist_plugin_shared)
+    add_executable(zdist_ui_snapshot UISnapshot/Main.cpp)
+    target_link_libraries(zdist_ui_snapshot PRIVATE zdist_plugin_shared)
+    set_target_properties(zdist_ui_snapshot PROPERTIES FOLDER "ZYGOTE")
+endif()

@@ -46,7 +46,7 @@ if ($Clean -and (Test-Path $build)) { Remove-Item -Recurse -Force $build }
 
 $configureArgs = @('-S', $root, '-B', $build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$Config")
 if ($Fresh) { $configureArgs += '--fresh' }
-if ($DspOnly) { $configureArgs += @('-DZYGOTE_BUILD_PLUGIN=OFF', '-DZYGOTE_BUILD_TOOLS=OFF') }
+if ($DspOnly) { $configureArgs += @('-DZYGOTE_BUILD_PLUGIN=OFF', '-DZYGOTE_BUILD_TOOLS=ON') }
 & $cmake @configureArgs
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
 
