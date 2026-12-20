@@ -95,10 +95,16 @@ attenuati (restano automatizzabili).
 ### 7.1 Distortion (24 algoritmi)
 
 Clip (Soft, Hard, Symmetric, Asymmetric), ispirati a valvola/diodo/transistor, Foldback, Wavefold,
-raddrizzatori (Rectifier, Full-Wave, Half-Wave), Polynomial, **Chebyshev** (H2-H6 indipendenti,
-targeting esatto), Sine Shaper, Quantization, Bit Reduction (Bits), Sample Rate Reduction (Rate),
+raddrizzatori (**Rectifier**: quantità di raddrizzamento regolabile con Shape; **Half-Wave** e
+**Full-Wave**: raddrizzatori ideali, il secondo produce solo armoniche pari, l'ottava sopra),
+Polynomial, **Chebyshev** (H2-H6 indipendenti, targeting esatto), Sine Shaper, **Quantization**
+(quantizzatore compandato μ-law: passi fini vicino allo zero, grossi ad alto livello; Shape = μ),
+**Bit Reduction** (bitcrusher lineare senza antialiasing; Bits), Sample Rate Reduction (Rate),
 Ring Modulation (Ring Frequency, Shape = profondità), Frequency Modulation (Shape = profondità),
-Feedback (Feedback, Feedback Tone; sempre stabile), Multi-Stage, Dynamic, Spectral.
+Feedback (Feedback, Feedback Tone; sempre stabile), Multi-Stage, **Dynamic** (il drive segue
+l'inviluppo: con Shape 0.5 i passaggi forti sono spinti di più, con Shape 0 quelli deboli),
+**Spectral** (drive dipendente dalla frequenza: alte spinte di più di default, Shape sposta il tilt
+da −6 a +18 dB).
 
 Controlli: Threshold, Bias, Symmetry, Shape, Knee, Density (verso un ginocchio duro), Even/Odd
 (bilanciamento esatto tra armoniche pari e dispari), Tone (pre-enfasi e de-enfasi: sposta dove
@@ -116,16 +122,29 @@ cassa è inclusa.
 
 ### 7.3 Exciter (8 modi)
 
-Air, Presence, Body, Detail, Vocal Clarity, Transient, Low-End Harmonics, Mastering. Le armoniche
-sono generate nella banda del modo e sommate al segnale intatto (la fondamentale non cambia).
-Amount, Harmonic Order, Even/Odd, Focus, Lower/Upper Limit, Density, **Dynamic Sensitivity**
-(eccitazione adattiva: meno su sibilanti, passaggi densi o forti), Transient Sensitivity,
-Saturation, Softness.
+Ogni modo genera in una propria banda, con un proprio carattere, e somma il risultato al segnale
+intatto (la fondamentale non cambia):
+
+| Modo | Banda | Carattere |
+|---|---|---|
+| Air | 6-20 kHz | morbido, tendente alle pari |
+| Presence | 1.5-6 kHz | neutro |
+| Body | 120-700 Hz (armoniche fino a ~2 kHz) | caldo, tendente alle pari |
+| Detail | 3-12 kHz | ordini più alti, tendente alle dispari |
+| Vocal Clarity | 1-5 kHz | evita le sibilanti più degli altri |
+| Transient | 2-12 kHz | segue i transienti |
+| Low-End Harmonics | sotto 120 Hz (armoniche sopra) | basso percepito su altoparlanti piccoli |
+| Mastering | 2-16 kHz | delicato, limite proprio più basso |
+
+Amount, Harmonic Order, Even/Odd, **Focus Shift** (sposta banda e fuoco del modo di ±2 ottave),
+**Band Width** (stringe o allarga la banda, 0.5x-2x), Density, **Dynamic Sensitivity** (eccitazione
+adattiva: meno su sibilanti, passaggi densi o forti), Transient Sensitivity, Saturation, Softness.
 
 ### 7.4 Saturator (13 famiglie)
 
 Tube, Tape, Transformer, Console, Diode, Transistor, Soft, Asymmetric, Dynamic,
-Frequency-Dependent (Low/High Saturation), Multi-Stage, Harmonic, Parallel. Amount (scala delle
+Frequency-Dependent (Low/High Saturation), Multi-Stage (2 stadi, 3 con Density oltre il 50 %),
+Harmonic, Parallel. Amount (scala delle
 componenti generate), Bias, Harmonic Balance (pari/dispari), Density, Softness, Headroom,
 Frequency Response, Dynamic Response, Noise (rumore deterministico opzionale, −120 dB = spento).
 

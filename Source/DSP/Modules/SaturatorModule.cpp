@@ -83,7 +83,8 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
     sStage = sMain;
     for (auto* st : { &sMain, &sSoft, &sDense, &sStage })
         st->version = HarmonicShaper::nextVersion();
-    stagesUsed = p.type == SaturatorType::MultiStage ? 1 + (int) std::lround (2.0 * clamp01 (p.density)) : 1;
+    // Multi-Stage always cascades: two stages, three with Density above 50 %.
+    stagesUsed = p.type == SaturatorType::MultiStage ? 2 + (int) std::lround (clamp01 (p.density)) : 1;
 
     thresholdLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
     noiseLin = p.noiseDb > -119.0 ? dbToAmplitude (std::clamp (p.noiseDb, -120.0, -30.0)) : 0.0;

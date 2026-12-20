@@ -141,7 +141,7 @@ struct DistortionParams
     double bits = 8.0;             // Quantization / BitReduction
     double rateHz = 8000.0;        // SampleRateReduction
     double ringHz = 120.0;         // RingModulation carrier
-    std::array<double, 7> harmonics {}; // H2..H6 targets (Chebyshev), linear amplitudes
+    std::array<double, 7> harmonics { 0.0, 0.0, 0.10, 0.05, 0.02, 0.01, 0.005 }; // H2..H6 targets (Chebyshev), linear amplitudes (= ParamTable defaults)
 };
 
 struct DriverParams
@@ -169,9 +169,8 @@ struct ExciterParams
     double amount = 0.3;           // 0..1 excitation amount
     double order = 0.5;            // 0..1 low -> high harmonic order emphasis
     double evenOdd = 0.0;          // -1..1
-    double focusHz = 3000.0;
-    double lowLimitHz = 1500.0;
-    double highLimitHz = 16000.0;
+    double focusShift = 0.0;       // octaves, -2..2: shifts the mode's band and focus
+    double width = 1.0;            // 0.5..2: scales the mode's band width (log frequency)
     double density = 0.5;
     double dynamicSensitivity = 0.5; // adaptive reduction on dense / sibilant / loud material
     double transientSensitivity = 0.0;

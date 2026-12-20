@@ -230,9 +230,8 @@ namespace
         B.f ("excAmount", "Amount", X, 0, 1, 0.3f, "%", [] (EngineParams& p, int, float v) { p.exciter.amount = v; });
         B.f ("excOrder", "Harmonic Order", X, 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.exciter.order = v; });
         B.f ("excEvenOdd", "Even/Odd", X, -1, 1, 0, "", [] (EngineParams& p, int, float v) { p.exciter.evenOdd = v; });
-        B.f ("excFocus", "Focus", X, 200, 16000, 3000, "Hz", [] (EngineParams& p, int, float v) { p.exciter.focusHz = v; }, 2500.0f);
-        B.f ("excLowLimit", "Lower Limit", X, 20, 12000, 1500, "Hz", [] (EngineParams& p, int, float v) { p.exciter.lowLimitHz = v; }, 1000.0f);
-        B.f ("excHighLimit", "Upper Limit", X, 1000, 20000, 16000, "Hz", [] (EngineParams& p, int, float v) { p.exciter.highLimitHz = v; }, 6000.0f);
+        B.f ("excShift", "Focus Shift", X, -2, 2, 0, "oct", [] (EngineParams& p, int, float v) { p.exciter.focusShift = v; });
+        B.f ("excWidth", "Band Width", X, 0.5f, 2, 1, "x", [] (EngineParams& p, int, float v) { p.exciter.width = v; }, 1.0f);
         B.f ("excDensity", "Density", X, 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.exciter.density = v; });
         B.f ("excDynamic", "Dynamic Sensitivity", X, 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.exciter.dynamicSensitivity = v; });
         B.f ("excTransient", "Transient Sensitivity", X, 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.exciter.transientSensitivity = v; });

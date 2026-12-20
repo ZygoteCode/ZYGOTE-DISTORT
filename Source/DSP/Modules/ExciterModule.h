@@ -33,6 +33,13 @@ protected:
     void pre (int, double*, int, bool) noexcept override {}
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
+
+    struct ModeBand
+    {
+        double lo, hi, focus, evenBias, orderBias;
+    };
+    /** Characteristic generation band and harmonic character of a mode (at shift 0, width 1). */
+    static ModeBand bandFor (ExciterMode m) noexcept;
     int coreDelayUsed() const noexcept override { return params.mode == ExciterMode::LowEndHarmonics ? 2 : 1; }
     void coreLinear (int, double*, int) noexcept override {}
     void post (int, double*, int, bool) noexcept override {}

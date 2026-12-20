@@ -309,6 +309,28 @@ TEST_CASE ("Harmonic budget holds even when the drive reduction alone cannot rea
     REQUIRE (a->getMeters().budgetTrimDb == 0.0f);
 }
 
+TEST_CASE ("The output ceiling is never exceeded", "[engine]")
+{
+    // Sharp-edged material (rectified, folded, hard-clipped noise at high level) is where the
+    // antialiased knee overshoots; the ceiling must still hold.
+    EngineParams p;
+    p.saturator.common.enabled = false;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 24.0;
+    p.distortion.type = DistortionType::FullWave;
+    p.outputDb = 12.0;
+    p.ceilingEnabled = true;
+    p.ceilingDb = -1.0;
+    auto e = makeEngine (p);
+    const auto y = render (*e, noiseSignal (48000, 9, 0.5), 512);
+    double peak = 0.0;
+    for (const auto& ch : y)
+        for (float v : ch)
+            peak = std::max (peak, (double) std::abs (v));
+    WARN ("peak " << 20.0 * std::log10 (peak) << " dBFS with the ceiling at -1 dBFS");
+    REQUIRE (peak <= std::pow (10.0, -1.0 / 20.0) + 1.0e-6);
+}
+
 TEST_CASE ("Auto gain matches the output loudness to the input (BS.1770)", "[engine][loudness]")
 {
     EngineParams p;

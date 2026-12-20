@@ -8,10 +8,31 @@ namespace
     double oddGainFor (double e) noexcept { return std::min (1.0, 1.0 - e) * (1.0 + std::max (-e, 0.0)); }
 } // namespace
 
+ExciterModule::ModeBand ExciterModule::bandFor (ExciterMode m) noexcept
+{
+    // Each mode is a different placement of the generation: the band whose content drives the
+    // generator, the focus bell inside it, and a harmonic character (even / odd, order) offset.
+    //        lo       hi       focus    evenBias orderBias
+    switch (m)
+    {
+        case ExciterMode::Air:             return { 6000.0, 20000.0, 11000.0,  0.3, -0.2 };
+        case ExciterMode::Presence:        return { 1500.0,  6000.0,  3000.0,  0.0,  0.0 };
+        case ExciterMode::Body:            return {  120.0,   700.0,   300.0,  0.3, -0.1 };
+        case ExciterMode::Detail:          return { 3000.0, 12000.0,  6000.0, -0.2,  0.3 };
+        case ExciterMode::VocalClarity:    return { 1000.0,  5000.0,  2500.0,  0.0,  0.0 };
+        case ExciterMode::Transient:       return { 2000.0, 12000.0,  5000.0,  0.0,  0.2 };
+        case ExciterMode::LowEndHarmonics: return {   20.0,   120.0,    60.0,  0.0,  0.0 };
+        case ExciterMode::Mastering:       return { 2000.0, 16000.0,  7000.0,  0.2, -0.2 };
+        case ExciterMode::Count:           break;
+    }
+    return bandFor (ExciterMode::Presence);
+}
+
 void ExciterModule::setParameters (const ExciterParams& p) noexcept
 {
     params = p;
-    const double e = std::clamp (p.evenOdd, -1.0, 1.0);
+    const auto band = bandFor (p.mode);
+    const double e = std::clamp (p.evenOdd + band.evenBias, -1.0, 1.0);
     sLow = HarmonicShaper::Settings {};
     sLow.type = ShapeType::AsymSoft;
     sLow.params.asym = 0.7;
@@ -28,17 +49,22 @@ void ExciterModule::setParameters (const ExciterParams& p) noexcept
     sOdd.type = ShapeType::Tanh;
     for (auto* st : { &sLow, &sHigh, &sRect, &sOdd })
         st->version = HarmonicShaper::nextVersion();
-    orderMix = clamp01 (p.order);
+    orderMix = clamp01 (p.order + band.orderBias);
     configureFilters();
 }
 
 void ExciterModule::configureFilters() noexcept
 {
     const double nyq = 0.45 * osRate;
-    const double lo = std::clamp (params.lowLimitHz, 20.0, nyq);
-    const double hi = std::clamp (params.highLimitHz, lo * 1.1, nyq);
-    const double focus = std::clamp (params.focusHz, 20.0, nyq);
     const auto m = params.mode;
+    // The mode's band, shifted (octaves) and widened around its geometric centre.
+    const auto b = bandFor (m);
+    const double shift = std::pow (2.0, std::clamp (params.focusShift, -2.0, 2.0));
+    const double half = std::pow (std::sqrt (b.hi / b.lo), std::clamp (params.width, 0.5, 2.0));
+    const double centre = std::sqrt (b.lo * b.hi) * shift;
+    const double lo = std::clamp (centre / half, 20.0, nyq / 1.1);
+    const double hi = std::clamp (centre * half, lo * 1.1, nyq);
+    const double focus = std::clamp (b.focus * shift, lo, hi);
     for (auto& c : ch)
     {
         if (m == ExciterMode::LowEndHarmonics)

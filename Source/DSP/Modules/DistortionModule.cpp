@@ -96,8 +96,10 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     const double e = std::clamp (p.evenOdd, -1.0, 1.0);
     sMain.evenGain = evenGainFor (e);
     sMain.oddGain = oddGainFor (e);
+    // Rectifier: adjustable rectification (Shape 0: mostly linear with a little octave, 0.5: more
+    // octave than the ideal half-wave rectifier, 1: towards full-wave). Half-Wave is the ideal one.
     if (t == DistortionType::Rectifier)
-        sMain.evenGain *= 2.0 * clamp01 (p.shape);
+        sMain.evenGain *= 0.5 + 1.5 * clamp01 (p.shape);
 
     sDense = sMain;
     sDense.type = ShapeType::KneeClip;
@@ -122,7 +124,12 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
         st->version = HarmonicShaper::nextVersion();
 
     thresholdLin = dbToAmplitude (std::clamp (p.thresholdDb, -36.0, 12.0));
-    emphasisDb = std::clamp (p.toneTilt, -12.0, 12.0) + (t == DistortionType::Spectral ? (clamp01 (p.shape) - 0.5) * 24.0 : 0.0);
+    companding = t == DistortionType::Quantization;
+    muLaw = 1.0 + 254.0 * clamp01 (p.shape);
+    muNorm = 1.0 / std::log1p (muLaw);
+    // Spectral: frequency-dependent drive (highs driven harder by default; Shape moves the tilt
+    // from -6 dB to +18 dB); Tone adds to it.
+    emphasisDb = std::clamp (p.toneTilt, -12.0, 12.0) + (t == DistortionType::Spectral ? 6.0 + (clamp01 (p.shape) - 0.5) * 24.0 : 0.0);
     feedbackNorm = std::clamp (p.feedback, -0.95, 0.95);
     for (auto& c : ch)
     {
@@ -179,8 +186,10 @@ void DistortionModule::beginBlock (double* const* io, int numChannels, int n, co
     const bool symmetricCurve = ! (sMain.type == ShapeType::DiodeAsym || sMain.type == ShapeType::AsymSoft
                                    || sMain.type == ShapeType::AsymKnee);
     double dyn = std::clamp (params.dynamics, -1.0, 1.0);
+    // Dynamic: the drive follows the envelope by design (Shape 0.5: louder passages are driven
+    // harder; Shape 0: quieter ones are); Dynamics adds to it.
     if (t == DistortionType::Dynamic)
-        dyn = std::clamp (dyn + 2.0 * clamp01 (params.shape) - 1.0, -1.0, 1.0);
+        dyn = std::clamp (dyn + 2.0 * clamp01 (params.shape) - 0.5, -1.0, 1.0);
     const double beta0 = 0.5 * std::clamp (params.bias, -1.0, 1.0)
                          + (symmetricCurve ? 0.4 * std::clamp (params.symmetry, -1.0, 1.0) + 0.25 * std::max (params.evenOdd, 0.0) : 0.0);
     const double preGain = (t == DistortionType::Foldback || t == DistortionType::Wavefold || t == DistortionType::SineShaper)
@@ -352,7 +361,13 @@ double DistortionModule::core (int c, double x, int i) noexcept
                 in = s.emphasis.process (in);
             if (mirror)
                 in = -in;
+            // Quantization is mu-law companded (fine steps near zero, coarse ones at high level);
+            // Bit Reduction is the plain uniform bitcrusher.
+            if (companding)
+                in = compand (in);
             double v = s.main.process (in, sMain);
+            if (companding)
+                v = expand (v);
             if (densityMix > 0.0)
             {
                 sDense.drive = g;

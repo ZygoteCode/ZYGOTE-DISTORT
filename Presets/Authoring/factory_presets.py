@@ -131,9 +131,20 @@ def DRV(mode: str, drive: float = 0.0, stages: int = 2, **kw) -> dict:
     return {"drvOn": True, "drvMode": mode, "drvDrive": drive, "drvStages": stages, **_prefixed("drv", kw)}
 
 
-def EXC(mode: str, amount: float = 0.3, **kw) -> dict:
+# Focus of each exciter mode at shift 0 (must match ExciterModule::bandFor).
+EXC_FOCUS = {"Air": 11000.0, "Presence": 3000.0, "Body": 300.0, "Detail": 6000.0, "Vocal Clarity": 2500.0,
+             "Transient": 5000.0, "Low-End Harmonics": 60.0, "Mastering": 7000.0}
+
+
+def EXC(mode: str, amount: float = 0.3, focus: float | None = None, **kw) -> dict:
+    """focus (Hz) is converted to the mode-relative Focus Shift in octaves."""
     assert mode in EXC_MODES, mode
-    return {"excOn": True, "excMode": mode, "excAmount": amount, **_prefixed("exc", kw)}
+    out = {"excOn": True, "excMode": mode, "excAmount": amount, **_prefixed("exc", kw)}
+    if focus is not None:
+        shift = round(math.log2(focus / EXC_FOCUS[mode]), 2)
+        if abs(shift) >= 0.01:
+            out["excShift"] = max(-2.0, min(2.0, shift))
+    return out
 
 
 def SAT(t: str, drive: float = 6.0, **kw) -> dict:
@@ -312,7 +323,7 @@ add("Vocals", [
      merge(SAT("Tape", 4, mix=0.6), {"harmonicSpread": 0.4})),
     ("Whisper Enhancer", "Moderate", "Detail exciter above 3 kHz with extra drive on low-level passages.",
      "Whispers and quiet words become clearer.",
-     merge(EXC("Detail", 0.3, lowLimit=3000, dynamic=0.3), DYN(0.6, low=6))),
+     merge(EXC("Detail", 0.3, dynamic=0.3), DYN(0.6, low=6))),
     ("Vocal Soft Top Saturation", "Subtle", "Tube saturation with a harshness-weighted budget and strict conflict management.",
      "Warmth without extra sibilance or edge.",
      merge(SAT("Tube", 6), ZHIA("Adaptive", -30, "Harshness", "Strict"))),
@@ -1129,8 +1140,8 @@ def calibrate(exe: Path, wavs: dict[str, Path], preset: Preset, work: Path) -> d
         if abs(delta) <= 0.25:
             break
         gain = params["outputGain"] + delta
-    # Peaks well above full scale after level matching: enable the soft output ceiling.
-    if rep["outPeakDb"] > 0.5 and not params.get("ceilingOn"):
+    # Peaks at full scale after level matching: enable the soft output ceiling.
+    if rep["outPeakDb"] > -0.1 and not params.get("ceilingOn"):
         params["ceilingOn"] = True
         params["ceiling"] = -0.3
         rep = render(exe, wavs[material], preset, params, work, tag)
@@ -1144,7 +1155,7 @@ def calibrate(exe: Path, wavs: dict[str, Path], preset: Preset, work: Path) -> d
         "inputLufs": round(rep["inLufsIntegrated"], 2),
         "outputLufs": round(rep["outLufsIntegrated"], 2),
         "outputPeakDb": round(rep["outPeakDb"], 2),
-        "generatedDb": round(rep["harmonicRatioDb"], 1),
+        "generatedDb": round(rep["generatedDbIntegrated"], 1),
         "latencySamples48k": rep["latency"],
     }
 

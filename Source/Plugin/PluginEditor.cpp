@@ -89,7 +89,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
                                  "drvLow", "drvHigh", "drvCompression", "drvSag", "drvCoupling" }),
         c::driver);
     modulePages[2] = std::make_unique<ui::ParamPage> (
-        vts, moduleIds ("exc", { "excMode", "excAmount", "excOrder", "excEvenOdd", "excFocus", "excLowLimit", "excHighLimit",
+        vts, moduleIds ("exc", { "excMode", "excAmount", "excOrder", "excEvenOdd", "excShift", "excWidth",
                                  "excDensity", "excDynamic", "excTransient", "excSaturation", "excSoftness" }),
         c::exciter);
     modulePages[3] = std::make_unique<ui::ParamPage> (

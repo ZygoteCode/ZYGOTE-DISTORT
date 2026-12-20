@@ -27,6 +27,22 @@ protected:
     void pre (int ch, double* x, int n, bool twin) noexcept override;
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
+
+    /** mu-law compressor / expander around the quantizer (Quantization type); |x| up to 4. */
+    double compand (double x) const noexcept
+    {
+        const double a = std::min (std::abs (x), 4.0);
+        return std::copysign (std::log1p (muLaw * a) * muNorm, x);
+    }
+    double expand (double y) const noexcept
+    {
+        // Limited to the compressor's range (|x| <= 4): driven staircase values beyond it would
+        // otherwise grow exponentially.
+        const double a = std::min (std::abs (y), std::log1p (muLaw * 4.0) * muNorm);
+        return std::copysign (std::expm1 (a / muNorm) / muLaw, y);
+    }
+    bool companding = false;
+    double muLaw = 128.0, muNorm = 1.0;
     int coreDelayUsed() const noexcept override;
     void coreLinear (int ch, double* x, int n) noexcept override;
     bool twinOversampled() const noexcept override;

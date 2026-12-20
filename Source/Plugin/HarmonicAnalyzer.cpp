@@ -169,8 +169,11 @@ HarmonicResult HarmonicAnalyzer::analyse (const dsp::EngineParams& input, double
             used[(std::size_t) (m * k)] = true;
             hp += a[(std::size_t) (m * k)] * a[(std::size_t) (m * k)];
         }
+        // Inharmonic energy in the audible band (< 20 kHz): products between 20 kHz and Nyquist come
+        // mostly from the half-band filters' transition band and are reported apart in MEASUREMENTS.md.
+        const auto audible = (std::size_t) std::min ((double) (a.size() - 1), 20000.0 * kN / fs);
         double ip = 0.0;
-        for (std::size_t b = 1; b < a.size() - 1; ++b)
+        for (std::size_t b = 1; b < audible; ++b)
             if (! used[b])
                 ip += a[b] * a[b];
         r.thdDb = (float) (10.0 * std::log10 (std::max (hp, 1.0e-18) / std::max (fund * fund, 1.0e-18)));
@@ -205,8 +208,9 @@ HarmonicResult HarmonicAnalyzer::analyse (const dsp::EngineParams& input, double
         used[0] = used[(std::size_t) kh] = true;
         for (int m = 2; m * kh < kN / 2; ++m)
             used[(std::size_t) (m * kh)] = true;
+        const auto audible = (std::size_t) std::min ((double) (a.size() - 1), 20000.0 * kN / fs);
         double ip = 0.0;
-        for (std::size_t b = 1; b < a.size() - 1; ++b)
+        for (std::size_t b = 1; b < audible; ++b)
             if (! used[b])
                 ip += a[b] * a[b];
         r.aliasDb = (float) (10.0 * std::log10 (std::max (ip, 1.0e-18) / std::max (a[(std::size_t) kh] * a[(std::size_t) kh], 1.0e-18)));

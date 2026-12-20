@@ -116,8 +116,12 @@ def spectrum(y: np.ndarray) -> np.ndarray:
     return np.abs(np.fft.rfft(seg)) * 2.0 / N
 
 
+AUDIBLE_BIN = int(20000.0 * N / FS)
+
+
 def harmonic_analysis(a: np.ndarray, k: int) -> dict:
     fund = a[k]
+    total = float(np.sum(a[1:-1] ** 2))
     used = np.zeros(len(a), dtype=bool)
     used[0] = used[k] = True
     harm = {}
@@ -129,9 +133,17 @@ def harmonic_analysis(a: np.ndarray, k: int) -> dict:
         if m <= 5:
             harm[m] = 20 * math.log10(max(a[m * k], 1e-12) / max(fund, 1e-12))
         m += 1
-    ip = float(np.sum(a[~used][1:-1] ** 2))
+    mask = ~used
+    mask[0] = mask[-1] = False
+    ip_full = float(np.sum(a[mask] ** 2))
+    mask[AUDIBLE_BIN:] = False
+    ip = float(np.sum(a[mask] ** 2))
+    # No fundamental (e.g. full-wave rectification: only even harmonics): ratios are meaningless.
+    if fund * fund < 1e-8 * total:
+        return {"fundDb": -200.0, "thdDb": None, "inharmonicDb": None, "inharmonicFullDb": None, "h": {}}
     ratio = lambda p: 10 * math.log10(max(p, 1e-24) / max(fund * fund, 1e-24))
-    return {"fundDb": 20 * math.log10(max(fund, 1e-12)), "thdDb": ratio(hp), "inharmonicDb": ratio(ip), "h": harm}
+    return {"fundDb": 20 * math.log10(max(fund, 1e-12)), "thdDb": ratio(hp), "inharmonicDb": ratio(ip),
+            "inharmonicFullDb": ratio(ip_full), "h": harm}
 
 
 def imd_smpte(a: np.ndarray, k1: int, k2: int) -> float:
@@ -175,7 +187,9 @@ def svg_lines(path: Path, title: str, xlabels: list[str], series: dict[str, list
     path.write_text("\n".join(out), encoding="utf-8")
 
 
-def fmt(v: float) -> str:
+def fmt(v) -> str:
+    if v is None:
+        return "n/a"
     return "%.1f" % v if v > -199 else "< -200"
 
 
@@ -214,7 +228,7 @@ def main() -> int:
         # 2. Every algorithm of every engine (default oversampling "Auto", ADAA on).
         for t in DIST_TYPES:
             for s in ("low", "high"):
-                submit(pool, ("dist", t, s), s, {**ONLY["distortion"], "distType": t, "distDrive": 12})
+                submit(pool, ("dist", t, s), s, {**ONLY["distortion"], "distType": t, "distDrive": 18})
         for m in DRV_MODES:
             for s in ("low", "high"):
                 submit(pool, ("drv", m, s), s, {**ONLY["driver"], "drvMode": m, "drvDrive": 12})
@@ -239,7 +253,7 @@ def main() -> int:
                 y, rep = results[("alias", t, os_f, adaa)]
                 an = harmonic_analysis(spectrum(y), k_high)
                 vals.append(an["inharmonicDb"])
-                alias_rows.append((t, os_f, "on" if adaa else "off", an["thdDb"], an["inharmonicDb"], rep["latency"]))
+                alias_rows.append((t, os_f, "on" if adaa else "off", an["thdDb"], an["inharmonicDb"], an["inharmonicFullDb"], rep["latency"]))
             series["%s, ADAA %s" % (t, "on" if adaa else "off")] = vals
     svg_lines(DOCS / "measurements" / "aliasing_vs_oversampling.svg",
               "Inharmonic energy (aliasing) - %.0f Hz sine, -6 dBFS, drive +18 dB" % (k_high * FS / N),
@@ -250,7 +264,9 @@ def main() -> int:
         for nme in names:
             lo = harmonic_analysis(spectrum(results[(prefix, nme, "low")][0]), k_low)
             hi = harmonic_analysis(spectrum(results[(prefix, nme, "high")][0]), k_high)
-            rows.append((nme, lo["thdDb"], lo["h"].get(2, -200), lo["h"].get(3, -200), lo["h"].get(4, -200), lo["h"].get(5, -200),
+            def h(an, m):
+                return None if an["thdDb"] is None else an["h"].get(m, -200)
+            rows.append((nme, lo["thdDb"], h(lo, 2), h(lo, 3), h(lo, 4), h(lo, 5),
                          lo["inharmonicDb"], hi["inharmonicDb"], results[(prefix, nme, "low")][1]["latency"]))
         return rows
 
@@ -276,8 +292,12 @@ def main() -> int:
              % (datetime.date.today().isoformat(), platform.platform(), platform.python_version(), N))
     L.append("")
     L.append("Definizioni: **THD** = energia delle armoniche sotto Nyquist rispetto alla fondamentale; **inarmonico** = "
-             "tutta l'energia che non e' fondamentale, armonica o DC (alias, intermodulazione, rumore); con un tono a "
-             "%.0f Hz l'inarmonico e' dominato dall'aliasing." % f_high)
+             "energia sotto 20 kHz che non e' fondamentale, armonica o DC (alias, intermodulazione, rumore), rispetto alla "
+             "fondamentale; con un tono a %.0f Hz e' dominato dall'aliasing. La tabella 1 riporta anche l'inarmonico a banda "
+             "piena (fino a Nyquist): tra 20 e 24 kHz compaiono prodotti dovuti alla banda di transizione dei filtri half-band "
+             "attorno a Nyquist (per esempio H5 = 25 kHz di un tono a 5 kHz si ripiega a 23 kHz), indipendenti dal fattore di "
+             "oversampling. **n/a**: nessuna fondamentale in uscita (raddrizzamento a onda intera: solo armoniche pari, "
+             "l'ottava sopra), quindi i rapporti non hanno senso." % f_high)
     L.append("")
     L.append("## 1. Aliasing contro oversampling e ADAA")
     L.append("")
@@ -285,10 +305,10 @@ def main() -> int:
     L.append("")
     L.append("![Aliasing contro oversampling](measurements/aliasing_vs_oversampling.svg)")
     L.append("")
-    L.append("| Tipo | OS | ADAA | THD (dB) | Inarmonico (dB) | Latenza (campioni) |")
-    L.append("|---|---|---|---:|---:|---:|")
-    for t, os_f, adaa, thd, inh, lat in alias_rows:
-        L.append("| %s | %s | %s | %s | %s | %d |" % (t, os_f, adaa, fmt(thd), fmt(inh), lat))
+    L.append("| Tipo | OS | ADAA | THD (dB) | Inarmonico < 20 kHz (dB) | Inarmonico banda piena (dB) | Latenza (campioni) |")
+    L.append("|---|---|---|---:|---:|---:|---:|")
+    for t, os_f, adaa, thd, inh, inh_full, lat in alias_rows:
+        L.append("| %s | %s | %s | %s | %s | %s | %d |" % (t, os_f, adaa, fmt(thd), fmt(inh), fmt(inh_full), lat))
     L.append("")
 
     def table(title, rows, note):
@@ -303,9 +323,12 @@ def main() -> int:
         L.append("")
 
     table("## 2. Distortion: 24 algoritmi", dist_rows,
-          "Drive +12 dB, oversampling Auto, ADAA attivo. Toni: %.1f Hz a -12 dBFS e %.1f Hz a -6 dBFS. Valori in dB rispetto alla fondamentale." % (f_low, f_high))
+          "Drive +18 dB, oversampling Auto, ADAA attivo. Toni: %.1f Hz a -12 dBFS e %.1f Hz a -6 dBFS. Valori in dB rispetto alla fondamentale. "
+          "Ring Modulation, Sample Rate Reduction e Bit Reduction producono componenti inarmoniche per natura (bande laterali, alias, rumore di quantizzazione)." % (f_low, f_high))
     table("## 3. Driver: 9 modi", drv_rows, "Drive +12 dB, 2 stadi, oversampling Auto.")
-    table("## 4. Exciter: 8 modi", exc_rows, "Amount 50 %, oversampling Auto. Le armoniche sono generate solo nella banda del modo: a 1 kHz alcuni modi generano poco per costruzione.")
+    table("## 4. Exciter: 8 modi", exc_rows, "Amount 50 %, oversampling Auto. Ogni modo genera nella propria banda (Air 6-20 kHz, Presence 1.5-6 kHz, Body 120-700 Hz, "
+          "Detail 3-12 kHz, Vocal Clarity 1-5 kHz, Transient 2-12 kHz, Low-End Harmonics sotto 120 Hz, Mastering 2-16 kHz): un tono fuori banda "
+          "non riceve componenti, per costruzione.")
     table("## 5. Saturator: 13 famiglie", sat_rows, "Drive +12 dB, oversampling Auto.")
     L.append("## 6. Intermodulazione SMPTE (saturator)")
     L.append("")

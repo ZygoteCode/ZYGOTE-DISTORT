@@ -2,7 +2,7 @@
 // material (bass tone, drum-like hits, a little noise), so the interface can be reviewed without
 // a host.
 //
-//   zdist_ui_snapshot <out.png> [width height [page [subpage]]]
+//   zdist_ui_snapshot <out.png> [width height [page [subpage [preset name]]]]
 //   page: distortion | driver | exciter | saturator | zhia | bands | eq | output
 
 #include "Plugin/PluginEditor.h"
@@ -16,7 +16,7 @@ int main (int argc, char** argv)
     using zygote::distort::ZygoteDistortEditor;
     if (argc < 2)
     {
-        std::printf ("usage: zdist_ui_snapshot <out.png> [width height [page [subpage]]]\n");
+        std::printf ("usage: zdist_ui_snapshot <out.png> [width height [page [subpage [preset name]]]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -24,6 +24,7 @@ int main (int argc, char** argv)
     const int height = argc >= 4 ? std::atoi (argv[3]) : 820;
     const juce::String pageName = argc >= 5 ? juce::String (argv[4]).toLowerCase() : juce::String ("saturator");
     const int subPage = argc >= 6 ? std::atoi (argv[5]) : 0;
+    const juce::String presetName = argc >= 7 ? juce::String (argv[6]) : juce::String();
 
     juce::ScopedJuceInitialiser_GUI juceInit;
     zygote::distort::ZygoteDistortProcessor processor;
@@ -44,6 +45,20 @@ int main (int argc, char** argv)
     set ("conflictMode", 2.0f);
     set ("transientMode", 2.0f);
     set ("autoGain", 1.0f);
+    if (presetName.isNotEmpty())
+    {
+        auto& pm = processor.getPresetManager();
+        pm.refresh();
+        bool found = false;
+        for (int k = 0; k < (int) pm.getPresets().size() && ! found; ++k)
+            if (pm.getPresets()[(std::size_t) k].name == presetName)
+                found = pm.load (k);
+        if (! found)
+        {
+            std::printf ("preset '%s' not found\n", presetName.toRawUTF8());
+            return 1;
+        }
+    }
     const double fs = 48000.0;
     const int block = 480; // 10 ms
     processor.setPlayConfigDetails (2, 2, fs, block);

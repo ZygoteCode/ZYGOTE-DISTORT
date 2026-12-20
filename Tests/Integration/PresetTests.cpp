@@ -140,6 +140,9 @@ TEST_CASE ("Every factory preset loads, has metadata and renders a sane level", 
         CHECK (outDb < inDb + 12.0);
     }
     WARN ("factory presets: " << factory);
+    // The factory library ships with the plugin (embedded): at least 250 presets in 10 categories.
+    CHECK (factory >= 250);
+    CHECK (perCategory.size() >= 10);
     for (const auto& [category, count] : perCategory)
         WARN (category << ": " << count);
 }

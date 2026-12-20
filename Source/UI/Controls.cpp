@@ -224,6 +224,8 @@ juce::String tooltipFor (const juce::String& id)
         { "excMode", "Where and how harmonics are generated: Air, Presence, Body, Detail, Vocal Clarity, Transient, Low-End Harmonics, Mastering." },
         { "excAmount", "Level of the generated components added to the untouched dry signal." },
         { "excDynamic", "Adaptive excitation: less excitation on sibilant, dense or loud passages, and a self-limit on the generated energy." },
+        { "excShift", "Moves the mode's band and focus up or down (octaves). Air starts around 6-20 kHz, Presence 1.5-6 kHz, Body 120-700 Hz, Detail 3-12 kHz, Vocal Clarity 1-5 kHz, Transient 2-12 kHz, Low-End Harmonics below 120 Hz, Mastering 2-16 kHz." },
+        { "excWidth", "Narrows (below 1x) or widens (above 1x) the mode's band around its centre." },
         { "satType", "Saturation family (tube-, tape-, transformer-, console-, diode-, transistor-inspired, soft, asymmetric, dynamic, frequency dependent, multi-stage, harmonic, parallel)." },
         { "satAmount", "Scale of the generated components (the clean part is unchanged)." },
         { "satBalance", "Exact even/odd balance of the saturation." },

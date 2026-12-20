@@ -554,6 +554,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     ceilingSettings.antialias = params.antialias;
     const double ceilLin = params.ceilingEnabled ? dbToAmplitude (std::clamp (params.ceilingDb, -24.0, 0.0)) : 1000.0;
     ceilingSettings.drive = 1.0 / ceilLin;
+    ceilingLimit = ceilLin;
 
     double x[kMaxChannels][kSubBlock] {}, u[kMaxChannels][kSubBlock] {}, dm[kMaxChannels][kSubBlock] {}, db[kMaxChannels][kSubBlock] {};
     double s[kMaxChannels][kSubBlock] {};
@@ -748,6 +749,10 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         for (int c = 0; c < C; ++c)
         {
             double v = ceiling[(std::size_t) c].process (o[c][i] * og, ceilingSettings);
+            // The antialiased knee can overshoot by a fraction of a dB on sharp edges (its linear
+            // part and its averaged residual do not cancel exactly within one sample); the ceiling
+            // is a promise, so the rare overshoot is clamped.
+            v = std::clamp (v, -ceilingLimit, ceilingLimit);
             v = v + bypassFade * (db[c][i] - v);
             v *= structFade;
             out[c][off + i] = (float) v;
@@ -769,6 +774,11 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                 tap->output[off + i] = (float) (C == 2 ? 0.5 * (lr[0] + lr[1]) : lr[0]);
             if (tap->generated != nullptr)
                 tap->generated[off + i] = (float) (C == 2 ? 0.5 * (gen[0][i] + gen[1][i]) : gen[0][i]);
+            if (tap->reference != nullptr)
+            {
+                const double r0 = wet[0][i] - gen[0][i];
+                tap->reference[off + i] = (float) (C == 2 ? 0.5 * (r0 + wet[1][i] - gen[1][i]) : r0);
+            }
         }
     }
     {
@@ -830,7 +840,12 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     meters.crestOutDb = (float) (amplitudeToDb (blockOutPeak) - powerToDb (blockOutSq / denom));
     meters.correlation = (float) ((blockLL > 1.0e-12 && blockRR > 1.0e-12) ? blockLR / std::sqrt (blockLL * blockRR) : 1.0);
     meters.dcOut = (float) (blockDc / denom);
-    meters.harmonicRatioDb = (float) (blockRefSq > 1.0e-12 ? powerToDb (blockGenSq) - powerToDb (blockRefSq) : -120.0);
+    // Generated energy relative to the linear reference; when the reference vanishes (full-depth
+    // ring modulation, rectifiers: no linear component) the ratio is capped at +60 dB, not hidden.
+    meters.harmonicRatioDb = (float) (blockGenSq <= 1.0e-12 ? -120.0
+                                                            : std::min (60.0, powerToDb (blockGenSq) - powerToDb (std::max (blockRefSq, blockGenSq * 1.0e-6))));
+    meters.generatedEnergy = blockGenSq;
+    meters.referenceEnergy = blockRefSq;
     meters.budgetReductionDb = (float) budget.reduction;
     meters.budgetTrimDb = (float) budget.trimDb();
     meters.budgetRatioDb = (float) (budget.ratioDb + budget.trimDb());

@@ -39,6 +39,8 @@ juce::String formatValue (int tableIndex, float v)
         return juce::String (juce::roundToInt (v * 100.0f)) + " %";
     if (p.unit == "x")
         return juce::String (v, 2) + "x";
+    if (p.unit == "oct")
+        return (v > 0.0f ? "+" : "") + juce::String (v, 2) + " oct";
     return juce::String (v, 2);
 }
 

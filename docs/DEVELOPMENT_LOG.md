@@ -85,3 +85,31 @@ Ogni numero riportato qui proviene da un test o da una misura ripetibile del rep
   interpolazione sotto un bin per pixel e massimo sul solo intervallo del pixel sopra.
 - **Render offline**: loudness integrata BS.1770-4 (gating −70 LUFS / −10 LU), picchi, `--setfile`.
 - Suite: 50 test (DSP + integrazione plugin + hosting del bundle VST3 compilato), tutti superati.
+
+## 2026-12-20 — Verifica delle misure: algoritmi non distinti, metriche, ceiling
+
+L'harness di misura (`scripts/measure.py`) e l'analisi dei preset calibrati hanno trovato difetti
+reali, corretti prima della release:
+
+- **Exciter**: Air, Presence, Detail e Mastering producevano numeri identici; la banda dipendeva solo
+  dai parametri assoluti condivisi (Lower/Upper/Focus, default 1.5-16 kHz), e Body con Lower 1.5 kHz
+  non agiva sul corpo. Ora ogni modo ha banda, fuoco e carattere propri (Air 6-20 kHz, Presence
+  1.5-6 kHz, Body 120-700 Hz, Detail 3-12 kHz, Vocal Clarity 1-5 kHz, Transient 2-12 kHz, Low-End
+  Harmonics < 120 Hz, Mastering 2-16 kHz); i parametri diventano relativi (Focus Shift in ottave,
+  Band Width). Misura: tono a 300 Hz, Body −18 dB contro Presence −88 dB.
+- **Tipi uguali con i parametri di default**: Dynamic e Spectral coincidevano con il knee clip
+  (dynamics 0, enfasi 0), Rectifier con Half-Wave, Saturator Multi-Stage con Soft (1 stadio con
+  density 0), Chebyshev con Hard Clip nei default della struct (armoniche a 0), Quantization con Bit
+  Reduction (solo ADAA diverso, −58 dB). Ora ognuno ha un comportamento proprio (vedi
+  `DSP_MATHEMATICS.md` 6). Nuovo test: tutte le coppie di algoritmi di ogni motore differiscono di
+  più di −50 dB su materiale misto (418 confronti).
+- **Metrica dell'aliasing**: il plateau a −37 dB da 4x a 32x non era aliasing della curva ma la
+  banda di transizione dei filtri half-band attorno a Nyquist (H5 = 25 kHz di un tono a 5 kHz si
+  ripiega a 23 kHz). Le tabelle riportano ora l'inarmonico sotto 20 kHz e, per trasparenza, a banda
+  piena; l'analizzatore del plugin usa la banda udibile.
+- **Raddrizzatore a onda intera** senza fondamentale: i rapporti esplodevano (226 dB); ora "n/a".
+- **Rapporto del generato**: con riferimento lineare nullo (ring modulation al 100 %, raddrizzatori)
+  il meter mostrava −120 dB; ora +60 dB (limite). Nel render offline il rapporto è integrato su
+  tutto il file e su tutti i canali (prima: ultimo blocco, tap mono che perdeva il Side).
+- **Soft ceiling**: overshoot fino a +1.6 dB con ADAA su fronti ripidi; ora clamp di sicurezza al
+  valore del ceiling (test dedicato).

@@ -25,7 +25,8 @@ struct EngineMeters
     float crestInDb = 0.0f, crestOutDb = 0.0f;
     float correlation = 1.0f;
     float dcOut = 0.0f;
-    float harmonicRatioDb = -120.0f;   // generated components / linear reference
+    float harmonicRatioDb = -120.0f;   // generated components / linear reference (capped at +60 dB)
+    double generatedEnergy = 0.0, referenceEnergy = 0.0; // sums over channels and samples of the last process() call
     float budgetReductionDb = 0.0f, budgetTrimDb = 0.0f, budgetRatioDb = -120.0f; // drive reduction, trim of d, weighted ratio after trim
     float conflictGainDb[4] {}, conflictExcessDb[4] {};
     float moduleActivityDb[4] {};
@@ -63,6 +64,7 @@ public:
         float* input = nullptr;
         float* output = nullptr;
         float* generated = nullptr;
+        float* reference = nullptr; // linear reference r (before mix and output gain); optional
     };
 
     ZhiaEngine();
@@ -138,6 +140,7 @@ private:
     BudgetController budget;
     ConflictManager conflict;
     std::array<HarmonicShaper, kMaxChannels> ceiling {};
+    double ceilingLimit = 1000.0;
     HarmonicShaper::Settings ceilingSettings {};
 
     SmoothedValue inGain, outGain, mixSm, harmonicsSm, autoGainSm;

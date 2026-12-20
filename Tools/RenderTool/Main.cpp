@@ -200,12 +200,24 @@ int main (int argc, char** argv)
     engine->setParameters (params);
     engine->prepare (audio.sampleRate, block, channels);
     const int total = audio.numSamples();
+    // Generated components relative to the linear reference over the whole file (the engine's
+    // meter only covers the last call); all channels, the first 0.5 s (settling) excluded.
+    double genSq = 0.0, refSq = 0.0;
+    const int skip = (int) (0.5 * audio.sampleRate);
     for (int off = 0; off < total; off += block)
     {
         const int n = std::min (block, total - off);
         float* ptr[2] = { audio.channels[0].data() + off, channels > 1 ? audio.channels[1].data() + off : nullptr };
         engine->process (ptr, channels, n);
+        if (off >= skip)
+        {
+            genSq += engine->getMeters().generatedEnergy;
+            refSq += engine->getMeters().referenceEnergy;
+        }
     }
+    // No generated energy: -200 dB; no linear reference (rectifier, full-depth ring modulation): +60 dB.
+    const double generatedIntegrated = genSq <= 1.0e-20 ? -200.0
+                                                        : std::min (60.0, 10.0 * std::log10 (genSq / std::max (refSq, genSq * 1.0e-6)));
     if (! tools::writeWavFloat32 (outPath, audio, error))
     {
         std::fprintf (stderr, "%s\n", error.c_str());
@@ -223,6 +235,7 @@ int main (int argc, char** argv)
           << ",\n  \"outLufsIntegrated\": " << integratedLufs (audio, channels) << ",\n  \"inPeakDb\": " << inPeak
           << ",\n  \"outPeakDb\": " << peakDb (audio, channels) << ",\n  \"finite\": " << (finite ? "true" : "false")
           << ",\n  \"outLufsShort\": " << m.outLufsS << ",\n  \"inLufsShort\": " << m.inLufsS
+          << ",\n  \"generatedDbIntegrated\": " << std::max (-200.0, generatedIntegrated)
           << ",\n  \"harmonicRatioDb\": " << m.harmonicRatioDb << ",\n  \"budgetReductionDb\": " << m.budgetReductionDb
           << ",\n  \"autoGainDb\": " << m.autoGainDb << "\n}\n";
     }

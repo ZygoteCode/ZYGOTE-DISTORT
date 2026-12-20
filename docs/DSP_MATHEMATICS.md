@@ -145,15 +145,26 @@ componenti generate (null del gemello < −60 dB per tutti i tipi lineari a picc
   limitato per grandi (la curva è limitata).
 - **Multi-Stage** (Distortion e Saturator): tre stadi tanh con drive g^(1/3) ciascuno e filtri
   passa-alto/passa-basso interstadio.
+- **Quantization**: quantizzatore mid-tread con ADAA dentro un compander μ-law,
+  c(x) = sgn(x)·ln(1 + μ|x|)/ln(1 + μ), μ = 1 + 254·Shape, espansione inversa dopo il quantizzatore;
+  **Bit Reduction**: quantizzatore uniforme senza antialiasing.
+- **Rectifier**: raddrizzatore a semionda con guadagno del residuo pari 0.5 + 1.5·Shape (Half-Wave =
+  1, ideale); **Dynamic**: offset di drive proporzionale all'inviluppo, coefficiente
+  Dynamics + 2·Shape − 0.5; **Spectral**: pre/de-enfasi tilt di 6 + 24·(Shape − 0.5) dB attorno a 1 kHz.
 - **Ring Modulation**: v = f(x)·((1 − δ) + δ·sin(2π f_r t)).
 - **Sample Rate Reduction**: sample-and-hold a fase frazionaria con interpolazione opzionale (Shape).
 - **Frequency Modulation**: lettura frazionaria (Catmull-Rom) di una linea di ritardo con ritardo
   d = d₀·F·fs·(1 + δ·tanh(2v)).
 - **Driver**: 1-4 stadi; ogni stadio = curva del modo + accoppiamento passa-alto + banda interstadio;
   sag: g_stadio /= 1 + 2·sag·min(env·g, 4); bias e headroom per modo.
-- **Exciter**: filtro di banda del modo → curva → rimozione della fondamentale per proiezione ai
-  minimi quadrati λ = E[res·s]/E[s²] (res − λ·s) → somma al dry intatto; eccitazione adattiva
-  (meno su sibilanti, passaggi densi o forti, limite proprio sull'energia generata).
+- **Exciter**: banda del modo [lo, hi] con fuoco f_c (Air 6-20 kHz, Presence 1.5-6 kHz, Body
+  120-700 Hz, Detail 3-12 kHz, Vocal Clarity 1-5 kHz, Transient 2-12 kHz, Low-End Harmonics
+  20-120 Hz, Mastering 2-16 kHz), spostata e allargata nel dominio logaritmico:
+  c = √(lo·hi)·2^shift, r = (√(hi/lo))^width, banda [c/r, c·r], fuoco f_c·2^shift; filtro di banda
+  → curva (con offset pari/dispari e d'ordine propri del modo) → rimozione della fondamentale per
+  proiezione ai minimi quadrati λ = E[res·s]/E[s²] (res − λ·s) → posizionamento → somma al dry
+  intatto; eccitazione adattiva (meno su sibilanti, passaggi densi o forti, limite proprio
+  sull'energia generata).
 - **Saturator Frequency-Dependent**: split a due vie, saturazione separata (Low/High Saturation).
 
 ## 7. ZHIA

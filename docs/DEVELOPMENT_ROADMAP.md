@@ -12,9 +12,9 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
-| M0 | Audit repository, ricerca, gap analysis, architettura, piano test | Ricerca fatta: 6 note di ricerca (antialiasing, modelli non lineari, psicoacustica, concorrenti e lamentele, crossover/EQ/stereo/loudness, analisi e misure); report di sintesi in scrittura |
+| M0 | Audit repository, ricerca, gap analysis, architettura, piano test | **Fatto**: 6 note di ricerca e report di sintesi (235 fonti, `RESEARCH.md`) |
 | M1 | Core: skeleton plugin, audio engine, parametri, real-time safety, bypass, I/O, metering | **Fatto**: processore JUCE, ~250 parametri dalla tabella, meter lock-free, bypass con latenza, test d'integrazione e hosting VST3 |
-| M2 | Fondamenta non lineari: waveshaping, soft/hard clip, asimmetria, polinomi, analisi armonica, test | **Prima versione fatta**: 16 curve con antiderivata chiusa, motore HGE (scomposizione esatta pari/dispari, bias, compensazione drive), test armonici |
+| M2 | Fondamenta non lineari: waveshaping, soft/hard clip, asimmetria, polinomi, analisi armonica, test | **Prima versione fatta**: 17 curve con antiderivata chiusa, motore HGE (scomposizione esatta pari/dispari, bias, compensazione drive), test armonici |
 | M3 | Anti-aliasing: oversampling, filtri, ADAA, misure alias e CPU | **Prima versione fatta**: oversampling half-band polifase 1x–32x (due qualità, latenza intera), ADAA a box di due campioni con latenza intera; misure iniziali nei test |
 | M4 | Distortion Engine | **Prima versione fatta e testata** |
 | M5 | Saturator Engine | **Prima versione fatta e testata** |
@@ -23,8 +23,8 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 | M8 | ZHIA: integrazione (HAE, HBC, DHEE, SCM, TIE, HRE, HVE) | **Prima versione fatta**: riferimento lineare, budget, conflitti, transienti, ricostruzione, meter |
 | M9 | Routing, multibanda, crossover, stereo, Mid/Side, EQ | **Prima versione fatta** (EQ grafico ed EQ dinamico rimandati) |
 | M10 | GUI professionale (stile grafico ZYGOTE COMP) e visualizzatori | **Prima versione fatta**: spettro in/out/generato, misura armonica HVE, grafo di routing, stato ZHIA, letture, pagine generate |
-| M11 | Preset (obiettivo 250+) | Da fare |
-| M12 | Validazione e release | Da fare |
+| M11 | Preset (obiettivo 250+) | **Fatto**: 260 preset in 10 categorie con metadati, calibrati in loudness (entro 0.25 LU) su materiale sintetico di riferimento, test di caricamento e livello |
+| M12 | Validazione e release | **v0.1.0**: 51 test automatici (DSP, integrazione, hosting VST3 reale), misure (`MEASUREMENTS.md`), pacchetto e release completa. Da fare: pluginval, test in DAW, test d'ascolto |
 
 ## Piano di release
 

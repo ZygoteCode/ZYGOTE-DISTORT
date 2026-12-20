@@ -288,9 +288,6 @@ TEST_CASE ("Exciter adds components above its band and leaves the fundamental un
     ExciterParams p;
     p.common = enabledCommon (0);
     p.mode = ExciterMode::Presence;
-    p.lowLimitHz = 1500.0;
-    p.highLimitHz = 12000.0;
-    p.focusHz = 2500.0;
     p.amount = 0.8;
     p.saturation = 0.6;
     p.dynamicSensitivity = 0.0;
@@ -314,6 +311,147 @@ TEST_CASE ("Exciter adds components above its band and leaves the fundamental un
     const auto rl = run (m, xl);
     const auto tl = analyseTone (rl.y.data() + 65536 - 16384, 16384, 34);
     REQUIRE (tl.thdDb() < -60.0);
+}
+
+TEST_CASE ("Exciter modes generate in different bands", "[modules][harmonics]")
+{
+    // Generated energy (output minus the delayed input) for a tone, per mode.
+    auto generated = [] (ExciterMode mode, std::size_t bin) {
+        ExciterModule m;
+        ExciterParams p;
+        p.common = enabledCommon (0);
+        p.mode = mode;
+        p.amount = 0.8;
+        p.saturation = 0.6;
+        p.dynamicSensitivity = 0.0;
+        m.setShaping (true, 0.5);
+        m.setParameters (p);
+        m.prepare (kFs);
+        m.configureOversampling (1, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        const auto x = sine (0.3, bin, 16384, 65536);
+        const auto r = run (m, x);
+        const auto t = analyseTone (r.y.data() + 65536 - 16384, 16384, bin);
+        return t.thdDb();
+    };
+    const std::size_t k300 = 102, k2k = 683, k8k = 2731; // ~300 Hz, 2 kHz, 8 kHz
+    const double body300 = generated (ExciterMode::Body, k300), presence300 = generated (ExciterMode::Presence, k300);
+    const double presence2k = generated (ExciterMode::Presence, k2k), air2k = generated (ExciterMode::Air, k2k), body2k = generated (ExciterMode::Body, k2k);
+    const double air8k = generated (ExciterMode::Air, k8k);
+    WARN ("300 Hz: Body " << body300 << " / Presence " << presence300 << " dB; 2 kHz: Presence " << presence2k << " / Air " << air2k
+                          << " / Body " << body2k << " dB; 8 kHz: Air " << air8k << " dB");
+    REQUIRE (body300 > presence300 + 20.0);
+    REQUIRE (presence2k > air2k + 20.0);
+    REQUIRE (presence2k > body2k + 20.0);
+    REQUIRE (air8k > -60.0);
+}
+
+namespace
+{
+/** Music-like test material: two tones with a swelling envelope, plus a decaying noise burst. */
+std::vector<double> mixedMaterial()
+{
+    std::vector<double> x (32768);
+    std::mt19937 rng (11);
+    std::normal_distribution<double> d (0.0, 1.0);
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = (double) i / kFs;
+        const double env = 0.25 + 0.2 * std::sin (kTwoPi * 3.0 * t);
+        x[i] = env * (std::sin (kTwoPi * 220.0 * t) + 0.5 * std::sin (kTwoPi * 2900.0 * t));
+        if (i > 16384 && i < 20000)
+            x[i] += 0.3 * std::exp (-(double) (i - 16384) / 1500.0) * d (rng);
+    }
+    return x;
+}
+
+/** Every pair of outputs must differ by more than -50 dB (relative energy of the difference). */
+void requireAllDistinct (const std::vector<std::vector<double>>& outs, const char* what)
+{
+    for (std::size_t a = 0; a < outs.size(); ++a)
+        for (std::size_t b = a + 1; b < outs.size(); ++b)
+        {
+            INFO (what << " " << a << " vs " << b);
+            REQUIRE (nullDb (outs[a], outs[b], 4096) > -50.0);
+        }
+}
+} // namespace
+
+TEST_CASE ("Every algorithm of every engine sounds different with default settings", "[modules]")
+{
+    const auto x = mixedMaterial();
+    {
+        std::vector<std::vector<double>> outs;
+        for (int t = 0; t < (int) DistortionType::Count; ++t)
+        {
+            DistortionModule m;
+            DistortionParams p;
+            p.common = enabledCommon (2);
+            p.common.driveDb = 12.0;
+            p.type = (DistortionType) t;
+            m.setShaping (true, 0.5);
+            m.setParameters (p);
+            m.prepare (kFs);
+            m.configureOversampling (2, OversamplingQuality::High);
+            m.setCommon (p.common, 0.0, false);
+            outs.push_back (run (m, x).y);
+        }
+        requireAllDistinct (outs, "distortion");
+    }
+    {
+        std::vector<std::vector<double>> outs;
+        for (int t = 0; t < (int) DriverMode::Count; ++t)
+        {
+            DriverModule m;
+            DriverParams p;
+            p.common = enabledCommon (1);
+            p.common.driveDb = 12.0;
+            p.mode = (DriverMode) t;
+            m.setShaping (true, 0.5);
+            m.setParameters (p);
+            m.prepare (kFs);
+            m.configureOversampling (1, OversamplingQuality::High);
+            m.setCommon (p.common, 0.0, false);
+            outs.push_back (run (m, x).y);
+        }
+        requireAllDistinct (outs, "driver");
+    }
+    {
+        std::vector<std::vector<double>> outs;
+        for (int t = 0; t < (int) ExciterMode::Count; ++t)
+        {
+            ExciterModule m;
+            ExciterParams p;
+            p.common = enabledCommon (1);
+            p.mode = (ExciterMode) t;
+            p.amount = 0.6;
+            m.setShaping (true, 0.5);
+            m.setParameters (p);
+            m.prepare (kFs);
+            m.configureOversampling (1, OversamplingQuality::High);
+            m.setCommon (p.common, 0.0, false);
+            outs.push_back (run (m, x).y);
+        }
+        requireAllDistinct (outs, "exciter");
+    }
+    {
+        std::vector<std::vector<double>> outs;
+        for (int t = 0; t < (int) SaturatorType::Count; ++t)
+        {
+            SaturatorModule m;
+            SaturatorParams p;
+            p.common = enabledCommon (1);
+            p.common.driveDb = 12.0;
+            p.type = (SaturatorType) t;
+            m.setShaping (true, 0.5);
+            m.setParameters (p);
+            m.prepare (kFs);
+            m.configureOversampling (1, OversamplingQuality::High);
+            m.setCommon (p.common, 0.0, false);
+            outs.push_back (run (m, x).y);
+        }
+        requireAllDistinct (outs, "saturator");
+    }
 }
 
 TEST_CASE ("Driver sag compresses loud passages", "[modules]")
