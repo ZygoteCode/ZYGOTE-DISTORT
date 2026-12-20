@@ -26,6 +26,7 @@ target_sources(zdist_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Meters.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Views.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/Panels.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/PresetBar.cpp"
 )
 

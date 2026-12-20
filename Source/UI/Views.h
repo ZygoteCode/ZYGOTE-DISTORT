@@ -4,6 +4,7 @@
 #include "Plugin/HarmonicAnalyzer.h"
 #include "UI/Theme.h"
 
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
@@ -25,6 +26,20 @@ public:
     void push (const std::array<const float*, 2>& in, const std::array<const float*, 2>& out,
                const std::array<const float*, 2>& gen, double sampleRate);
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+    /** Parameter access for the draggable crossover lines and post-EQ handles. */
+    void attach (juce::AudioProcessorValueTreeState& state) { vts = &state; }
+    /** Shown in the corner: what the output curve carries (e.g. a module-harmonics monitor). */
+    void setMonitorLabel (const juce::String& text) { monitorLabel = text; }
+    void toggleFreeze();
+    void togglePeakHold();
+    void cycleZoom();
 
     static constexpr int kFftOrder = 12;
     static constexpr int kFftSize = 1 << kFftOrder;
@@ -32,6 +47,20 @@ public:
 private:
     void analyse (const std::array<const float*, 2>& x, std::vector<float>& displayDb);
     float freqToX (float hz, juce::Rectangle<float> r) const;
+    float xToFreq (float x, juce::Rectangle<float> r) const;
+    juce::Rectangle<float> plotArea() const;
+    float plain (const char* id) const;
+    void setPlain (const juce::String& id, float v);
+    int handleAt (juce::Point<float> p) const; // 0..6 crossover, 10 / 11 post-EQ bell 1 / 2
+    juce::Point<float> handlePos (int handle) const;
+
+    juce::AudioProcessorValueTreeState* vts = nullptr;
+    bool frozen = false, peakHold = false, showBands = true;
+    int zoom = 0, dragHandle = -1;
+    float fLo = 20.0f, fHi = 20000.0f;
+    std::vector<float> inPk, outPk, genPk;
+    std::array<juce::Rectangle<float>, 4> buttons {};
+    juce::String monitorLabel;
 
     juce::dsp::FFT fft { kFftOrder };
     std::vector<float> window, work, power;
@@ -50,13 +79,17 @@ public:
     void setResult (const HarmonicResult& r);
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void setShowWithoutZhia (bool without);
     [[nodiscard]] bool isShowingWithoutZhia() const noexcept { return showWithout; }
 
 private:
+    void paintMap (juce::Graphics& g, juce::Rectangle<float> r);
     HarmonicResult result;
-    bool showWithout = false;
-    juce::Rectangle<float> toggleWith, toggleWithout;
+    bool showWithout = false, showMap = false;
+    int mapLevel = 4, hoverRow = -1, hoverCol = -1;
+    juce::Rectangle<float> toggleWith, toggleWithout, toggleMap, mapGrid;
 };
 
 /** Interactive view of the module graph: order, topology (serial / parallel / two lanes),
@@ -77,13 +110,22 @@ public:
     };
 
     std::function<void (int module)> onSelect;
+    /** Drag and drop: module moved to position `index` of the order, in `lane` (0 A, 1 B). */
+    std::function<void (int module, int index, int lane)> onMove;
     void setState (const State& s);
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
 
 private:
     juce::Rectangle<float> nodeBounds (int module) const;
+    int dropIndex (float x, int module) const;
     State state;
+    int dragModule = -1;
+    bool dragging = false;
+    juce::Point<float> dragPos;
     std::array<juce::Rectangle<float>, dsp::kNumModules> nodes {};
 };
 

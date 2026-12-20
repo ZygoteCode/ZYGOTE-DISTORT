@@ -4,6 +4,7 @@
 
 #include "UI/Controls.h"
 #include "UI/Meters.h"
+#include "UI/Panels.h"
 #include "UI/PresetBar.h"
 #include "UI/Views.h"
 #include "UI/ZygoteLookAndFeel.h"
@@ -45,11 +46,12 @@ public:
         Zhia,
         Bands,
         Eq,
+        ModCab,
         Output,
         Count
     };
     void showPage (Page page);
-    /** Shows one sub-page: EQ 0 pre / 1 post / 2 harmonic; Bands 0..7 (public for the snapshot tool). */
+    /** Shows one sub-page: EQ 0 pre / 1 post / 2 harmonic / 3 graphic / 4 dynamic; Bands 0..7 (public for the snapshot tool). */
     void showSubPage (int index);
 
 private:
@@ -59,6 +61,9 @@ private:
     void toggleSelectedLane();
     void requestAnalysisIfChanged();
     float rawValue (const char* id) const;
+    void moveModule (int module, int index, int lane);
+    void setUiScale (float scale);
+    void openBrowser();
 
     ZygoteDistortProcessor& processor;
     ui::ZygoteLookAndFeel lookAndFeel;
@@ -68,6 +73,7 @@ private:
     ui::PresetBar presetBar;
     std::array<juce::TextButton, 3> abButtons;
     juce::TextButton abCopy { "COPY" }, undoButton { "UNDO" }, redoButton { "REDO" };
+    juce::TextButton browseButton { "BROWSE" }, scaleButton { "100%" };
     ui::Toggle bypass, autoGain;
 
     // Toolbar.
@@ -83,7 +89,12 @@ private:
     ui::RoutingGraph routingGraph;
     juce::TextButton moveLeft { "<" }, moveRight { ">" }, laneButton { "LANE A/B" };
     ui::ZhiaStatusView zhiaStatus;
+    ui::HistoryView history;
+    juce::TextButton historyButton { "HISTORY" };
+    bool showHistory = false;
     ui::ReadoutStrip readouts;
+    std::unique_ptr<ui::SuggestionBar> suggestions;
+    std::unique_ptr<ui::PresetBrowser> browser;
 
     // Main row.
     ui::Knob globalDrive, harmonics, driveComp, lowPreserve, mix;
@@ -91,10 +102,14 @@ private:
     // Pages.
     std::array<juce::TextButton, (int) Page::Count> tabs;
     std::array<std::unique_ptr<ui::ParamPage>, 4> modulePages;
-    std::unique_ptr<ui::ParamPage> zhiaPage, outputPage, bandsCommon;
-    std::array<std::unique_ptr<ui::ParamPage>, 3> eqPages;
+    std::unique_ptr<ui::ParamPage> zhiaPage, outputPage, bandsCommon, modCabPage, geqControls;
+    std::array<std::unique_ptr<ui::ParamPage>, 5> eqPages; // pre, post, harmonic, (graphic: geqControls + geqView), dynamic
+    std::unique_ptr<ui::GraphicEqView> geqView;
+    juce::TextButton loadIrButton { "LOAD IR..." };
+    juce::Label irName;
+    std::unique_ptr<juce::FileChooser> irChooser;
     std::array<std::unique_ptr<ui::ParamPage>, 8> bandPages;
-    std::vector<std::unique_ptr<juce::TextButton>> subButtons; // EQ (3) then bands (8)
+    std::vector<std::unique_ptr<juce::TextButton>> subButtons; // EQ (5) then bands (8)
     Page page = Page::Saturator;
     int eqSub = 0, bandSub = 0;
     int selectedModule = 3;

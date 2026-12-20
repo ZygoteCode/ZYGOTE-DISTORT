@@ -1,8 +1,12 @@
 #include "UI/Views.h"
 
+#include "DSP/Filters/Svf.h"
+
 namespace zygote::distort::ui
 {
 namespace c = colours;
+using dsp::FilterType;
+using dsp::Svf;
 
 namespace
 {
@@ -38,9 +42,166 @@ SpectrumView::SpectrumView()
     inDb.assign ((std::size_t) (kFftSize / 2 + 1), kSpecMinDb);
     outDb = inDb;
     genDb = inDb;
+    inPk = outPk = genPk = inDb;
     setTitle ("Spectrum analyser");
-    setDescription ("Input, output and generated-component spectra");
-    setInterceptsMouseClicks (false, false);
+    setDescription ("Input, output and generated-component spectra. F freezes, P holds peaks, Z changes the zoom, B shows the bands; "
+                    "drag the crossover lines and the post-EQ handles.");
+    setWantsKeyboardFocus (true);
+}
+
+void SpectrumView::toggleFreeze() { frozen = ! frozen; repaint(); }
+
+void SpectrumView::togglePeakHold()
+{
+    peakHold = ! peakHold;
+    inPk = inDb;
+    outPk = outDb;
+    genPk = genDb;
+    repaint();
+}
+
+void SpectrumView::cycleZoom()
+{
+    static constexpr float ranges[4][2] = { { 20.0f, 20000.0f }, { 20.0f, 1000.0f }, { 100.0f, 5000.0f }, { 1000.0f, 20000.0f } };
+    zoom = (zoom + 1) % 4;
+    fLo = ranges[zoom][0];
+    fHi = ranges[zoom][1];
+    repaint();
+}
+
+juce::Rectangle<float> SpectrumView::plotArea() const
+{
+    auto r = getLocalBounds().toFloat().reduced (8.0f, 8.0f);
+    r.removeFromBottom (14.0f);
+    return r;
+}
+
+float SpectrumView::plain (const char* id) const
+{
+    if (vts != nullptr)
+        if (auto* v = vts->getRawParameterValue (id))
+            return v->load();
+    return 0.0f;
+}
+
+void SpectrumView::setPlain (const juce::String& id, float v)
+{
+    if (vts != nullptr)
+        if (auto* p = vts->getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+}
+
+float SpectrumView::xToFreq (float x, juce::Rectangle<float> r) const
+{
+    return fLo * std::pow (fHi / fLo, juce::jlimit (0.0f, 1.0f, (x - r.getX()) / r.getWidth()));
+}
+
+juce::Point<float> SpectrumView::handlePos (int h) const
+{
+    const auto r = plotArea();
+    if (h < 7)
+        return { freqToX (plain (("xover" + juce::String (h + 1)).toRawUTF8()), r), r.getY() + 8.0f };
+    const juce::String p = h == 10 ? "postB1" : "postB2";
+    const float db = plain ((p + "Gain").toRawUTF8());
+    return { freqToX (plain ((p + "Freq").toRawUTF8()), r), juce::jmap (juce::jlimit (-18.0f, 18.0f, db), -18.0f, 18.0f, r.getBottom(), r.getY()) };
+}
+
+int SpectrumView::handleAt (juce::Point<float> p) const
+{
+    if (vts == nullptr)
+        return -1;
+    if (plain ("postEqOn") > 0.5f)
+        for (int h : { 10, 11 })
+            if (handlePos (h).getDistanceFrom (p) < 9.0f)
+                return h;
+    const int bands = juce::roundToInt (plain ("bands"));
+    const auto r = plotArea();
+    for (int k = 0; k < bands - 1; ++k)
+        if (std::abs (handlePos (k).x - p.x) < 6.0f && p.y >= r.getY() && p.y <= r.getBottom())
+            return k;
+    return -1;
+}
+
+void SpectrumView::mouseDown (const juce::MouseEvent& e)
+{
+    if (buttons[0].contains (e.position)) { toggleFreeze(); return; }
+    if (buttons[1].contains (e.position)) { togglePeakHold(); return; }
+    if (buttons[2].contains (e.position)) { cycleZoom(); return; }
+    if (buttons[3].contains (e.position)) { showBands = ! showBands; repaint(); return; }
+    dragHandle = handleAt (e.position);
+    if (dragHandle >= 0 && vts != nullptr)
+    {
+        const juce::String p = dragHandle == 10 ? "postB1" : "postB2";
+        for (const juce::String& id : dragHandle < 7 ? juce::StringArray { "xover" + juce::String (dragHandle + 1) }
+                                                     : juce::StringArray { p + "Freq", p + "Gain" })
+            if (auto* prm = vts->getParameter (id))
+                prm->beginChangeGesture();
+    }
+}
+
+void SpectrumView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragHandle < 0)
+        return;
+    const auto r = plotArea();
+    const float hz = xToFreq (e.position.x, r);
+    if (dragHandle < 7)
+        setPlain ("xover" + juce::String (dragHandle + 1), hz);
+    else
+    {
+        const juce::String p = dragHandle == 10 ? "postB1" : "postB2";
+        setPlain (p + "Freq", hz);
+        setPlain (p + "Gain", juce::jmap (e.position.y, r.getBottom(), r.getY(), -18.0f, 18.0f));
+    }
+    repaint();
+}
+
+void SpectrumView::mouseUp (const juce::MouseEvent&)
+{
+    if (dragHandle >= 0 && vts != nullptr)
+    {
+        const juce::String p = dragHandle == 10 ? "postB1" : "postB2";
+        for (const juce::String& id : dragHandle < 7 ? juce::StringArray { "xover" + juce::String (dragHandle + 1) }
+                                                     : juce::StringArray { p + "Freq", p + "Gain" })
+            if (auto* prm = vts->getParameter (id))
+                prm->endChangeGesture();
+    }
+    dragHandle = -1;
+}
+
+void SpectrumView::mouseDoubleClick (const juce::MouseEvent&)
+{
+    zoom = 3;
+    cycleZoom(); // back to the full range
+}
+
+void SpectrumView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int h = handleAt (e.position);
+    if (h >= 10)
+    {
+        const juce::String id = h == 10 ? "postB1Q" : "postB2Q";
+        setPlain (id, juce::jlimit (0.1f, 12.0f, plain (id.toRawUTF8()) * (w.deltaY > 0.0f ? 1.15f : 1.0f / 1.15f)));
+        return;
+    }
+    // Zoom around the frequency under the cursor.
+    const auto r = plotArea();
+    const float centre = xToFreq (e.position.x, r);
+    const float span = std::log (fHi / fLo) * (w.deltaY > 0.0f ? 0.8f : 1.25f);
+    const float t = (e.position.x - r.getX()) / r.getWidth();
+    fLo = juce::jlimit (10.0f, 20000.0f, centre / std::exp (span * t));
+    fHi = juce::jlimit (fLo * 4.0f, 24000.0f, centre * std::exp (span * (1.0f - t)));
+    repaint();
+}
+
+bool SpectrumView::keyPressed (const juce::KeyPress& key)
+{
+    const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
+    if (ch == 'f') { toggleFreeze(); return true; }
+    if (ch == 'p') { togglePeakHold(); return true; }
+    if (ch == 'z') { cycleZoom(); return true; }
+    if (ch == 'b') { showBands = ! showBands; repaint(); return true; }
+    return false;
 }
 
 void SpectrumView::analyse (const std::array<const float*, 2>& x, std::vector<float>& display)
@@ -73,15 +234,24 @@ void SpectrumView::push (const std::array<const float*, 2>& in, const std::array
                          const std::array<const float*, 2>& gen, double sampleRate)
 {
     rate = sampleRate > 0.0 ? sampleRate : 48000.0;
-    analyse (in, inDb);
-    analyse (out, outDb);
-    analyse (gen, genDb);
+    if (! frozen)
+    {
+        analyse (in, inDb);
+        analyse (out, outDb);
+        analyse (gen, genDb);
+        for (std::size_t b = 0; b < inDb.size(); ++b)
+        {
+            inPk[b] = std::max (inPk[b], inDb[b]);
+            outPk[b] = std::max (outPk[b], outDb[b]);
+            genPk[b] = std::max (genPk[b], genDb[b]);
+        }
+    }
     repaint();
 }
 
 float SpectrumView::freqToX (float hz, juce::Rectangle<float> r) const
 {
-    const float t = std::log (juce::jlimit (20.0f, 20000.0f, hz) / 20.0f) / std::log (1000.0f);
+    const float t = std::log (juce::jlimit (fLo, fHi, hz) / fLo) / std::log (fHi / fLo);
     return r.getX() + t * r.getWidth();
 }
 
@@ -94,8 +264,10 @@ void SpectrumView::paint (juce::Graphics& g)
     auto dbToY = [r] (float db) { return juce::jmap (juce::jlimit (kSpecMinDb, kSpecMaxDb, db), kSpecMinDb, kSpecMaxDb, r.getBottom(), r.getY()); };
 
     g.setFont (font (10.0f));
-    for (float hz : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
+    for (float hz : { 20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f })
     {
+        if (hz <= fLo * 1.01f || hz >= fHi * 0.99f)
+            continue;
         const float x = freqToX (hz, r);
         g.setColour (c::panelEdge.withAlpha (0.6f));
         g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
@@ -122,8 +294,8 @@ void SpectrumView::paint (juce::Graphics& g)
             // Each pixel covers [f0, f1): below one bin per pixel the curve is interpolated between
             // bins (smooth low end); above, the pixel shows the largest bin in its own span (peaks
             // of harmonics stay visible without widening them).
-            const float f0 = 20.0f * std::pow (1000.0f, (float) px / r.getWidth());
-            const float f1 = 20.0f * std::pow (1000.0f, (float) (px + 2) / r.getWidth());
+            const float f0 = fLo * std::pow (fHi / fLo, (float) px / r.getWidth());
+            const float f1 = fLo * std::pow (fHi / fLo, (float) (px + 2) / r.getWidth());
             const float pos0 = f0 * binsPerHz, pos1 = f1 * binsPerHz;
             float v;
             if (pos1 - pos0 < 1.0f)
@@ -161,9 +333,94 @@ void SpectrumView::paint (juce::Graphics& g)
         g.setColour (col);
         g.strokePath (p, juce::PathStrokeType (thickness));
     };
+    // Bands (shaded between the crossover lines).
+    const int bands = vts != nullptr ? juce::roundToInt (plain ("bands")) : 1;
+    if (showBands && bands > 1)
+    {
+        float prev = r.getX();
+        for (int k = 0; k < bands; ++k)
+        {
+            const float next = k < bands - 1 ? handlePos (k).x : r.getRight();
+            if (k % 2 == 1)
+            {
+                g.setColour (c::accent.withAlpha (0.06f));
+                g.fillRect (juce::Rectangle<float> (prev, r.getY(), next - prev, r.getHeight()));
+            }
+            g.setColour (c::textMuted.withAlpha (0.8f));
+            g.setFont (font (9.5f, true));
+            g.drawText ("B" + juce::String (k + 1), juce::Rectangle<float> (prev, r.getBottom() - 13.0f, next - prev, 12.0f),
+                        juce::Justification::centred);
+            prev = next;
+        }
+    }
+    if (peakHold)
+    {
+        curve (outPk, c::metalLight.withAlpha (0.35f), 1.0f, false);
+        curve (genPk, c::generated.withAlpha (0.35f), 1.0f, false);
+    }
     curve (inDb, c::textMuted, 1.0f, false);
     curve (genDb, c::generated, 1.4f, true);
     curve (outDb, c::metalLight, 1.4f, false);
+    // Crossover lines (draggable).
+    for (int k = 0; k < bands - 1; ++k)
+    {
+        const auto hp = handlePos (k);
+        g.setColour (c::accent.withAlpha (k == dragHandle ? 1.0f : 0.7f));
+        const float dash[2] = { 4.0f, 3.0f };
+        g.drawDashedLine (juce::Line<float> (hp.x, r.getY(), hp.x, r.getBottom()), dash, 2, 1.0f);
+        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (hp));
+    }
+    // Post-EQ response and its two bell handles (drag: frequency and gain; wheel: Q).
+    if (vts != nullptr && plain ("postEqOn") > 0.5f)
+    {
+        auto setup = [this] (Svf& f, FilterType t, const char* hz, const char* db, const char* q) {
+            f.setup (t, plain (hz), q != nullptr ? plain (q) : 0.7, plain (db), 48000.0);
+        };
+        Svf ls, b1, b2, hs;
+        setup (ls, FilterType::LowShelf, "postLsFreq", "postLsGain", nullptr);
+        setup (b1, FilterType::Bell, "postB1Freq", "postB1Gain", "postB1Q");
+        setup (b2, FilterType::Bell, "postB2Freq", "postB2Gain", "postB2Q");
+        setup (hs, FilterType::HighShelf, "postHsFreq", "postHsGain", nullptr);
+        juce::Path eqp;
+        for (int px = 0; px <= (int) r.getWidth(); px += 2)
+        {
+            const double hz = (double) xToFreq (r.getX() + (float) px, r);
+            const double db = ls.magnitudeDb (hz, 48000.0) + b1.magnitudeDb (hz, 48000.0) + b2.magnitudeDb (hz, 48000.0) + hs.magnitudeDb (hz, 48000.0);
+            const float y = juce::jmap ((float) juce::jlimit (-18.0, 18.0, db), -18.0f, 18.0f, r.getBottom(), r.getY());
+            if (px == 0)
+                eqp.startNewSubPath (r.getX(), y);
+            else
+                eqp.lineTo (r.getX() + (float) px, y);
+        }
+        g.setColour (c::highlight.withAlpha (0.8f));
+        g.strokePath (eqp, juce::PathStrokeType (1.3f));
+        for (int h : { 10, 11 })
+        {
+            g.setColour (h == dragHandle ? c::highlight : c::highlight.withAlpha (0.75f));
+            g.drawEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (handlePos (h)), 1.6f);
+            g.drawText (h == 10 ? "1" : "2", juce::Rectangle<float> (11.0f, 11.0f).withCentre (handlePos (h)), juce::Justification::centred);
+        }
+    }
+    // Tool buttons and the monitor label.
+    {
+        g.setFont (font (9.5f, true));
+        auto row = r.withHeight (14.0f).withTrimmedTop (2.0f).withWidth (232.0f);
+        static const char* names[4] = { "FREEZE", "PEAK", "ZOOM", "BANDS" };
+        const bool states[4] = { frozen, peakHold, zoom != 0, showBands };
+        for (int k = 0; k < 4; ++k)
+        {
+            buttons[(std::size_t) k] = row.removeFromLeft (56.0f).reduced (1.0f, 0.0f);
+            g.setColour (states[k] ? c::accent.withAlpha (0.6f) : c::panelRaised);
+            g.fillRoundedRectangle (buttons[(std::size_t) k], 2.0f);
+            g.setColour (states[k] ? c::textPrimary : c::textMuted);
+            g.drawText (names[k], buttons[(std::size_t) k], juce::Justification::centred);
+        }
+        if (monitorLabel.isNotEmpty())
+        {
+            g.setColour (c::highlight);
+            g.drawText (monitorLabel, r.withTrimmedTop (18.0f).withHeight (14.0f), juce::Justification::left);
+        }
+    }
 
     auto legend = bounds.reduced (12.0f, 10.0f).removeFromTop (14.0f);
     g.setFont (font (11.0f, true));
@@ -207,9 +464,115 @@ void HarmonicPanel::setShowWithoutZhia (bool without)
 void HarmonicPanel::mouseUp (const juce::MouseEvent& e)
 {
     if (toggleWith.contains (e.position))
+    {
+        showMap = false;
         setShowWithoutZhia (false);
+        repaint();
+    }
     else if (toggleWithout.contains (e.position))
+    {
+        showMap = false;
         setShowWithoutZhia (true);
+        repaint();
+    }
+    else if (toggleMap.contains (e.position))
+    {
+        showMap = true;
+        repaint();
+    }
+    else if (showMap && mapGrid.contains (e.position) && hoverRow >= 0)
+    {
+        mapLevel = hoverRow;
+        repaint();
+    }
+}
+
+void HarmonicPanel::mouseMove (const juce::MouseEvent& e)
+{
+    if (! showMap || ! mapGrid.contains (e.position))
+    {
+        if (hoverRow >= 0)
+        {
+            hoverRow = hoverCol = -1;
+            repaint();
+        }
+        return;
+    }
+    const int rows = HarmonicMap::kLevels, cols = 10;
+    const int row = rows - 1 - juce::jlimit (0, rows - 1, (int) ((e.position.y - mapGrid.getY()) / (mapGrid.getHeight() / (float) rows)));
+    const int col = juce::jlimit (0, cols - 1, (int) ((e.position.x - mapGrid.getX()) / (mapGrid.getWidth() / (float) cols)));
+    if (row != hoverRow || col != hoverCol)
+    {
+        hoverRow = row;
+        hoverCol = col;
+        repaint();
+    }
+}
+
+void HarmonicPanel::mouseExit (const juce::MouseEvent&)
+{
+    hoverRow = hoverCol = -1;
+    repaint();
+}
+
+void HarmonicPanel::paintMap (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    // Rows: input level (-36 .. 0 dBFS, loudest on top); columns: H2..H10 and THD, relative to the
+    // fundamental. Click a row to read it out below; hover a cell for its value.
+    const int rows = HarmonicMap::kLevels, cols = 10;
+    auto footer = r.removeFromBottom (28.0f);
+    auto labels = r.removeFromLeft (34.0f);
+    auto heads = r.removeFromTop (12.0f);
+    mapGrid = r;
+    const float cw = r.getWidth() / (float) cols, rh = r.getHeight() / (float) rows;
+    g.setFont (font (9.0f, true));
+    for (int k = 0; k < cols; ++k)
+    {
+        g.setColour (c::textMuted);
+        g.drawText (k < 9 ? "H" + juce::String (k + 2) : juce::String ("THD"), juce::Rectangle<float> (r.getX() + cw * (float) k, heads.getY(), cw, 12.0f),
+                    juce::Justification::centred);
+    }
+    for (int lv = 0; lv < rows; ++lv)
+    {
+        const float y = r.getY() + rh * (float) (rows - 1 - lv);
+        g.setColour (lv == mapLevel ? c::highlight : c::textMuted);
+        g.drawText (juce::String ((int) HarmonicMap::levelsDb[(std::size_t) lv]), juce::Rectangle<float> (labels.getX(), y, labels.getWidth() - 4.0f, rh),
+                    juce::Justification::centredRight);
+        for (int k = 0; k < cols; ++k)
+        {
+            const float db = k < 9 ? result.map.harmonicDb[(std::size_t) lv][(std::size_t) (k + 2)] : result.map.thdDb[(std::size_t) lv];
+            const float t = juce::jlimit (0.0f, 1.0f, (db + 100.0f) / 100.0f);
+            g.setColour (c::panel.interpolatedWith (k < 9 ? c::generated : c::zhia, t));
+            auto cell = juce::Rectangle<float> (r.getX() + cw * (float) k, y, cw, rh).reduced (1.0f);
+            g.fillRect (cell);
+            if (lv == hoverRow && k == hoverCol)
+            {
+                g.setColour (c::textPrimary);
+                g.drawRect (cell, 1.0f);
+            }
+        }
+        if (lv == mapLevel)
+        {
+            g.setColour (c::highlight.withAlpha (0.7f));
+            g.drawRect (juce::Rectangle<float> (r.getX(), y, r.getWidth(), rh), 1.0f);
+        }
+    }
+    g.setFont (font (10.5f));
+    g.setColour (c::textSecondary);
+    juce::String text;
+    if (hoverRow >= 0 && hoverCol >= 0)
+    {
+        const float db = hoverCol < 9 ? result.map.harmonicDb[(std::size_t) hoverRow][(std::size_t) (hoverCol + 2)] : result.map.thdDb[(std::size_t) hoverRow];
+        text = juce::String ((int) HarmonicMap::levelsDb[(std::size_t) hoverRow]) + " dBFS in: " + (hoverCol < 9 ? "H" + juce::String (hoverCol + 2) : juce::String ("THD"))
+               + " " + juce::String (db, 1) + " dB";
+    }
+    else
+    {
+        const auto& m = result.map;
+        text = juce::String ((int) HarmonicMap::levelsDb[(std::size_t) mapLevel]) + " dBFS in: H2 " + juce::String (m.harmonicDb[(std::size_t) mapLevel][2], 1)
+               + ", H3 " + juce::String (m.harmonicDb[(std::size_t) mapLevel][3], 1) + ", THD " + juce::String (m.thdDb[(std::size_t) mapLevel], 1) + " dB";
+    }
+    g.drawText (text, footer, juce::Justification::centredLeft, true);
 }
 
 void HarmonicPanel::paint (juce::Graphics& g)
@@ -222,6 +585,8 @@ void HarmonicPanel::paint (juce::Graphics& g)
     {
         g.setFont (font (10.0f, true));
         auto t = title;
+        toggleMap = t.removeFromRight (42.0f);
+        t.removeFromRight (4.0f);
         toggleWithout = t.removeFromRight (62.0f);
         t.removeFromRight (4.0f);
         toggleWith = t.removeFromRight (52.0f);
@@ -231,9 +596,10 @@ void HarmonicPanel::paint (juce::Graphics& g)
             g.setColour (on ? c::textPrimary : c::textMuted);
             g.drawText (text, b, juce::Justification::centred);
         };
-        drawToggle (toggleWith, "ZHIA", ! showWithout);
-        drawToggle (toggleWithout, "NO ZHIA", showWithout);
-        title.removeFromRight (122.0f);
+        drawToggle (toggleWith, "ZHIA", ! showWithout && ! showMap);
+        drawToggle (toggleWithout, "NO ZHIA", showWithout && ! showMap);
+        drawToggle (toggleMap, "MAP", showMap);
+        title.removeFromRight (168.0f);
     }
     g.setColour (c::textSecondary);
     g.setFont (font (12.0f, true));
@@ -243,6 +609,11 @@ void HarmonicPanel::paint (juce::Graphics& g)
         g.setColour (c::textMuted);
         g.setFont (font (12.0f));
         g.drawText ("Measuring...", r, juce::Justification::centred);
+        return;
+    }
+    if (showMap)
+    {
+        paintMap (g, r);
         return;
     }
     const auto& m = showWithout ? result.withoutZhia : result.withZhia;
@@ -411,13 +782,108 @@ void RoutingGraph::paint (juce::Graphics& g)
             arrow (prev, outBox.getCentre().withX (outBox.getX()));
         }
     }
+    if (dragging && dragModule >= 0)
+    {
+        // Drop marker: where the dragged module will land.
+        const int target = dropIndex (dragPos.x, dragModule);
+        float x = r.getX();
+        int k = 0;
+        for (auto id : state.order)
+        {
+            if ((int) id == dragModule)
+                continue;
+            if (k == target)
+                break;
+            x = nodes[(std::size_t) id].getRight() + 4.0f;
+            ++k;
+        }
+        g.setColour (c::highlight);
+        g.fillRect (juce::Rectangle<float> (x - 1.5f, r.getY(), 3.0f, r.getHeight()));
+        g.setColour (moduleColour (dragModule).withAlpha (0.6f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (70.0f, 22.0f).withCentre (dragPos), 4.0f);
+        g.setColour (c::textPrimary);
+        g.setFont (font (10.0f, true));
+        g.drawText (dsp::moduleName ((dsp::ModuleId) dragModule), juce::Rectangle<float> (70.0f, 22.0f).withCentre (dragPos), juce::Justification::centred);
+    }
+}
+
+int RoutingGraph::dropIndex (float x, int module) const
+{
+    // Position among the other modules (by their centres, in the current order).
+    int index = 0;
+    for (auto id : state.order)
+        if ((int) id != module && nodes[(std::size_t) id].getCentreX() < x)
+            ++index;
+    return index;
+}
+
+void RoutingGraph::mouseDown (const juce::MouseEvent& e)
+{
+    dragModule = -1;
+    dragging = false;
+    for (int m = 0; m < dsp::kNumModules; ++m)
+        if (nodes[(std::size_t) m].contains (e.position))
+            dragModule = m;
+}
+
+void RoutingGraph::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragModule < 0 || state.topology == dsp::Topology::Parallel)
+        return;
+    if (! dragging && e.getDistanceFromDragStart() > 6)
+        dragging = true;
+    dragPos = e.position;
+    if (dragging)
+        repaint();
 }
 
 void RoutingGraph::mouseUp (const juce::MouseEvent& e)
 {
-    for (int m = 0; m < dsp::kNumModules; ++m)
-        if (nodes[(std::size_t) m].contains (e.position) && onSelect)
-            onSelect (m);
+    if (dragging && dragModule >= 0)
+    {
+        const bool twoLanes = state.topology == dsp::Topology::Split || state.topology == dsp::Topology::SendReturn;
+        const int lane = twoLanes ? (e.position.y > getHeight() * 0.5f ? 1 : 0) : state.lanes[(std::size_t) dragModule];
+        if (onMove)
+            onMove (dragModule, dropIndex (e.position.x, dragModule), lane);
+    }
+    else
+    {
+        for (int m = 0; m < dsp::kNumModules; ++m)
+            if (nodes[(std::size_t) m].contains (e.position) && onSelect)
+                onSelect (m);
+    }
+    dragging = false;
+    dragModule = -1;
+    repaint();
+}
+
+bool RoutingGraph::keyPressed (const juce::KeyPress& key)
+{
+    // Left / Right select the neighbour in the chain; with Ctrl they move the selected module;
+    // L switches its lane.
+    int pos = 0;
+    for (int k = 0; k < dsp::kNumModules; ++k)
+        if ((int) state.order[(std::size_t) k] == state.selected)
+            pos = k;
+    const int dir = key.getKeyCode() == juce::KeyPress::leftKey ? -1 : (key.getKeyCode() == juce::KeyPress::rightKey ? 1 : 0);
+    if (dir != 0)
+    {
+        const int next = juce::jlimit (0, dsp::kNumModules - 1, pos + dir);
+        if (key.getModifiers().isCommandDown())
+        {
+            if (onMove && next != pos)
+                onMove (state.selected, next, state.lanes[(std::size_t) state.selected]);
+        }
+        else if (onSelect)
+            onSelect ((int) state.order[(std::size_t) next]);
+        return true;
+    }
+    if (juce::CharacterFunctions::toLowerCase (key.getTextCharacter()) == 'l' && onMove)
+    {
+        onMove (state.selected, pos, 1 - state.lanes[(std::size_t) state.selected]);
+        return true;
+    }
+    return false;
 }
 
 //==================================================================================================

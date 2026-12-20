@@ -153,9 +153,11 @@ void ParamPage::resized()
             toggles[(std::size_t) k]->setBounds (col.getX() + cx * cw, col.getY() + cy * th + 2, cw - 4, th - 4);
         }
     }
+    const bool knobsPresent = ! knobs.empty();
     if (! choices.empty())
     {
-        auto col = r.removeFromLeft (juce::jmin (180, r.getWidth() / 4));
+        // Without knobs the choices take the remaining width (up to 220 px).
+        auto col = r.removeFromLeft (knobsPresent ? juce::jmin (180, r.getWidth() / 4) : juce::jmin (220, r.getWidth()));
         r.removeFromLeft (6);
         const int chH = juce::jmin (54, col.getHeight() / (int) choices.size());
         for (auto* c : choices)

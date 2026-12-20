@@ -10,7 +10,8 @@ namespace
     namespace c = ui::colours;
     using dsp::DistortionType;
 
-    const char* const kTabNames[] = { "DISTORTION", "DRIVER", "EXCITER", "SATURATOR", "ZHIA", "BANDS", "EQ", "STEREO / OUTPUT" };
+    const char* const kTabNames[] = { "DISTORTION", "DRIVER", "EXCITER", "SATURATOR", "ZHIA", "BANDS", "EQ", "MOD / CAB", "OUTPUT / ROUTING" };
+    constexpr int kEqSubs = 5;
     constexpr int kTabGroup = 0x7ab5, kEqGroup = 0x7ab6, kBandGroup = 0x7ab7;
 
     std::vector<juce::String> moduleIds (const juce::String& p, std::initializer_list<const char*> specific)
@@ -32,6 +33,8 @@ namespace
         }
         ids.push_back (p + "Output");
         ids.push_back (p + "Mix");
+        ids.push_back (p + "Harm");
+        ids.push_back (p + "LowKeep");
         return ids;
     }
 
@@ -82,7 +85,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     modulePages[0] = std::make_unique<ui::ParamPage> (
         vts, moduleIds ("dist", { "distType", "distThreshold", "distBias", "distSymmetry", "distShape", "distKnee", "distDensity",
                                   "distEvenOdd", "distTone", "distDynamics", "distTransient", "distFeedback", "distFbTone",
-                                  "distCeiling", "distBits", "distRate", "distRing", "distH2", "distH3", "distH4", "distH5", "distH6" }),
+                                  "distCeiling", "distBits", "distRate", "distRing", "distChebLock", "distH2", "distH3", "distH4", "distH5", "distH6" }),
         c::distortion);
     modulePages[1] = std::make_unique<ui::ParamPage> (
         vts, moduleIds ("drv", { "drvMode", "drvStages", "drvStageGain", "drvBias", "drvHeadroom", "drvLoad", "drvTone", "drvPresence",
@@ -94,15 +97,68 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
         c::exciter);
     modulePages[3] = std::make_unique<ui::ParamPage> (
         vts, moduleIds ("sat", { "satType", "satAmount", "satBias", "satBalance", "satDensity", "satSoftness", "satHeadroom", "satTilt",
-                                 "satLowSat", "satHighSat", "satDynamic", "satNoise" }),
+                                 "satLowSat", "satHighSat", "satDynamic", "satNoise", "satWow", "satFlutter" }),
         c::saturator);
     zhiaPage = std::make_unique<ui::ParamPage> (
         vts, std::vector<juce::String> { "budgetOn", "budgetProfile", "conflictMode", "transientMode", "budget", "conflictThreshold",
                                          "dynamicsAmount", "attackDrive", "sustainDrive", "lowLevel", "peakGuard", "transientAmount" },
         c::zhia);
     outputPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "ceilingOn", "ceiling", "stereoLink", "harmonicSpread", "channelOffset", "laneBalance" },
+        vts, std::vector<juce::String> { "ceilingOn", "sendPoint", "monitorModule", "ceiling", "stereoLink", "harmonicSpread", "channelOffset",
+                                         "laneBalance", "sendAmount", "returnAmount", "feedback", "feedbackDelay", "feedbackTone" },
         c::metalLight);
+    modCabPage = std::make_unique<ui::ParamPage> (
+        vts, std::vector<juce::String> { "sidechain", "lfoShape", "envSource", "cabModel", "lfoRate", "lfoDrive", "lfoMix", "lfoBias",
+                                         "envAttack", "envRelease", "envDrive", "envMix", "envBias", "cabMix" },
+        c::accent);
+    geqControls = std::make_unique<ui::ParamPage> (vts, std::vector<juce::String> { "geqOn", "geqAccurate", "geqBands", "geqPosition" },
+                                                   c::accent);
+    geqView = std::make_unique<ui::GraphicEqView> (vts);
+    {
+        std::vector<juce::String> ids { "deqOn" };
+        for (int k = 1; k <= 4; ++k)
+            for (const char* s : { "On", "Freq", "Q", "Range", "Thresh", "Attack", "Release" })
+                ids.push_back ("deq" + juce::String (k) + s);
+        eqPages[4] = std::make_unique<ui::ParamPage> (vts, ids, c::accent);
+    }
+    suggestions = std::make_unique<ui::SuggestionBar> (vts, p.getUndoManager());
+    browser = std::make_unique<ui::PresetBrowser> (p.getPresetManager());
+    browser->onClose = [this] {
+        browser->setVisible (false);
+        grabKeyboardFocus();
+    };
+    loadIrButton.setTooltip ("Load a cabinet impulse response (WAV, AIFF, FLAC). It is resampled to the session rate; Cabinet switches to User IR.");
+    loadIrButton.onClick = [this] {
+        irChooser = std::make_unique<juce::FileChooser> ("Load a cabinet impulse response", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+        irChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc) {
+            const auto f = fc.getResult();
+            if (f.existsAsFile() && processor.loadCabinetIr (f))
+                if (auto* prm = processor.getValueTreeState().getParameter ("cabModel"))
+                    prm->setValueNotifyingHost (prm->convertTo0to1 (6.0f));
+        });
+    };
+    irName.setColour (juce::Label::textColourId, c::textMuted);
+    irName.setFont (ui::font (11.0f));
+    browseButton.setTooltip ("Browse the presets: search and filter by category and intensity (Ctrl+B).");
+    browseButton.onClick = [this] { openBrowser(); };
+    scaleButton.setTooltip ("Interface size (75 % to 200 %).");
+    scaleButton.onClick = [this] {
+        juce::PopupMenu menu;
+        for (int pct : { 75, 100, 125, 150, 175, 200 })
+            menu.addItem (pct, juce::String (pct) + " %");
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&scaleButton), [this] (int r) {
+            if (r > 0)
+                setUiScale ((float) r / 100.0f);
+        });
+    };
+    historyButton.setClickingTogglesState (true);
+    historyButton.setTooltip ("Show the last ten seconds of budget, trim and conflict activity.");
+    historyButton.onClick = [this] {
+        showHistory = historyButton.getToggleState();
+        zhiaStatus.setVisible (! showHistory);
+        history.setVisible (showHistory);
+    };
+
     bandsCommon = std::make_unique<ui::ParamPage> (
         vts, std::vector<juce::String> { "xoverSlope", "bands", "xover1", "xover2", "xover3", "xover4", "xover5", "xover6", "xover7" },
         c::accent, std::vector<juce::String> { "Slope", "Bands", "X1", "X2", "X3", "X4", "X5", "X6", "X7" });
@@ -110,10 +166,10 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     {
         const juce::String b = "b" + juce::String (k + 1);
         bandPages[(std::size_t) k] = std::make_unique<ui::ParamPage> (
-            vts, std::vector<juce::String> { b + "Solo", b + "Mute", b + "Bypass", b + "Dist", b + "Drv", b + "Exc", b + "Sat",
+            vts, std::vector<juce::String> { b + "Solo", b + "Mute", b + "Bypass", b + "Dist", b + "Drv", b + "Exc", b + "Sat", b + "Stereo",
                                              b + "Drive", b + "Mix", b + "Output" },
             c::accent,
-            std::vector<juce::String> { "Solo", "Mute", "Bypass", "Dist", "Driver", "Exciter", "Saturator", "Drive", "Mix", "Output" });
+            std::vector<juce::String> { "Solo", "Mute", "Bypass", "Dist", "Driver", "Exciter", "Saturator", "Stereo", "Drive", "Mix", "Output" });
     }
     eqPages[0] = std::make_unique<ui::ParamPage> (vts, eqIds ("pre"), c::metalLight);
     eqPages[1] = std::make_unique<ui::ParamPage> (vts, eqIds ("post"), c::metalLight);
@@ -132,31 +188,40 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
         };
         addAndMakeVisible (b);
     }
-    for (int s = 0; s < 11; ++s)
+    static const char* eqNames[kEqSubs] = { "PRE EQ", "POST EQ", "HARMONIC EQ", "GRAPHIC EQ", "DYNAMIC EQ" };
+    static const char* eqTips[kEqSubs] = { "EQ before the band split and the modules (shapes what is driven).",
+                                           "EQ after the modules and the band sum (its bells can be dragged on the spectrum).",
+                                           "Filters that act only on the generated components.",
+                                           "31 / 15 / 10 band graphic EQ, before the modules or at the output.",
+                                           "Four-band dynamic EQ at the output." };
+    for (int s = 0; s < kEqSubs + 8; ++s)
     {
-        auto b = std::make_unique<juce::TextButton> (s < 3 ? juce::String (s == 0 ? "PRE EQ" : s == 1 ? "POST EQ" : "HARMONIC EQ")
-                                                           : "BAND " + juce::String (s - 2));
+        auto b = std::make_unique<juce::TextButton> (s < kEqSubs ? juce::String (eqNames[s]) : "BAND " + juce::String (s - kEqSubs + 1));
         b->setClickingTogglesState (true);
-        b->setRadioGroupId (s < 3 ? kEqGroup : kBandGroup);
+        b->setRadioGroupId (s < kEqSubs ? kEqGroup : kBandGroup);
         b->setColour (juce::TextButton::buttonOnColourId, c::panelRaised.brighter (0.25f));
-        b->setTooltip (s == 0   ? juce::String ("EQ before the band split and the modules (shapes what is driven).")
-                       : s == 1 ? juce::String ("EQ after the modules and the band sum.")
-                       : s == 2 ? juce::String ("Filters that act only on the generated components.")
-                                : "Band " + juce::String (s - 2) + " settings (band 1 is the lowest).");
+        b->setTooltip (s < kEqSubs ? juce::String (eqTips[s]) : "Band " + juce::String (s - kEqSubs + 1) + " settings (band 1 is the lowest).");
         b->onClick = [this, s] {
             if (subButtons[(std::size_t) s]->getToggleState())
-                showSubPage (s < 3 ? s : s - 3);
+                showSubPage (s < kEqSubs ? s : s - kEqSubs);
         };
         addAndMakeVisible (*b);
         subButtons.push_back (std::move (b));
     }
     subButtons[0]->setToggleState (true, juce::dontSendNotification);
-    subButtons[3]->setToggleState (true, juce::dontSendNotification);
+    subButtons[(std::size_t) kEqSubs]->setToggleState (true, juce::dontSendNotification);
 
     for (auto& pg : modulePages)
         addChildComponent (*pg);
     for (auto& pg : eqPages)
-        addChildComponent (*pg);
+        if (pg != nullptr)
+            addChildComponent (*pg);
+    addChildComponent (*modCabPage);
+    addChildComponent (*geqControls);
+    addChildComponent (*geqView);
+    addChildComponent (loadIrButton);
+    addChildComponent (irName);
+    addChildComponent (history);
     for (auto& pg : bandPages)
         addChildComponent (*pg);
     addChildComponent (*zhiaPage);
@@ -200,6 +265,11 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
         selectedModule = m;
         showPage ((Page) m);
     };
+    routingGraph.onMove = [this] (int m, int index, int lane) { moveModule (m, index, lane); };
+    routingGraph.setWantsKeyboardFocus (true);
+    routingGraph.setTitle ("Module routing");
+    routingGraph.setDescription ("Drag a module to reorder it (or between lanes). Left and Right select, Ctrl+Left / Right move, L switches the lane.");
+    spectrum.attach (vts);
     moveLeft.setTooltip ("Move the selected module earlier in the chain.");
     moveRight.setTooltip ("Move the selected module later in the chain.");
     laneButton.setTooltip ("Move the selected module to the other lane (Split routing).");
@@ -211,8 +281,12 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
              &presetBar, &abButtons[0], &abButtons[1], &abButtons[2], &abCopy, &undoButton, &redoButton, &bypass, &autoGain, &intelligence, &monitor, &topology,
              &osQuality, &stereoMode, &adaa, &inputMeter, &outputMeter, &inputGain, &outputGain, &spectrum, &harmonicPanel,
              &routingGraph, &moveLeft, &moveRight, &laneButton, &zhiaStatus, &readouts, &globalDrive, &harmonics, &driveComp,
-             &lowPreserve, &mix })
+             &lowPreserve, &mix, &browseButton, &scaleButton, &historyButton })
         addAndMakeVisible (comp);
+    addChildComponent (*suggestions);
+    addChildComponent (*browser);
+    setFocusContainerType (juce::Component::FocusContainerType::keyboardFocusContainer);
+    setTitle ("ZYGOTE DISTORT");
 
     for (auto& b : specBuf)
         b.assign ((std::size_t) ui::SpectrumView::kFftSize, 0.0f);
@@ -224,8 +298,8 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     tabs[(std::size_t) page].setToggleState (true, juce::dontSendNotification);
     updatePageVisibility();
     setResizable (true, true);
-    setResizeLimits (1000, 700, 2000, 1400);
-    setSize (1200, 820);
+    setResizeLimits (900, 615, 2400, 1640);
+    setUiScale (juce::jlimit (0.75f, 2.0f, (float) (double) processor.getValueTreeState().state.getProperty ("uiScale", 1.0)));
     startTimerHz (30);
 }
 
@@ -243,6 +317,37 @@ float ZygoteDistortEditor::rawValue (const char* id) const
     return 0.0f;
 }
 
+void ZygoteDistortEditor::setUiScale (float scale)
+{
+    processor.getValueTreeState().state.setProperty ("uiScale", scale, nullptr);
+    scaleButton.setButtonText (juce::String (juce::roundToInt (scale * 100.0f)) + "%");
+    setSize (juce::roundToInt (1200.0f * scale), juce::roundToInt (820.0f * scale));
+}
+
+void ZygoteDistortEditor::openBrowser()
+{
+    browser->setBounds (getLocalBounds().reduced (getWidth() / 10, getHeight() / 10));
+    browser->setVisible (true);
+    browser->toFront (true);
+    browser->open();
+}
+
+void ZygoteDistortEditor::moveModule (int module, int index, int lane)
+{
+    auto order = processor.getOrder();
+    auto lanes = processor.getLanes();
+    std::vector<dsp::ModuleId> rest;
+    for (auto id : order)
+        if ((int) id != module)
+            rest.push_back (id);
+    rest.insert (rest.begin() + juce::jlimit (0, (int) rest.size(), index), (dsp::ModuleId) module);
+    for (int k = 0; k < dsp::kNumModules; ++k)
+        order[(std::size_t) k] = rest[(std::size_t) k];
+    lanes[(std::size_t) module] = juce::jlimit (0, 1, lane);
+    selectedModule = module;
+    processor.setRouting (order, lanes);
+}
+
 void ZygoteDistortEditor::showPage (Page newPage)
 {
     page = newPage;
@@ -257,13 +362,13 @@ void ZygoteDistortEditor::showPage (Page newPage)
 void ZygoteDistortEditor::showSubPage (int index)
 {
     if (page == Page::Eq)
-        eqSub = juce::jlimit (0, 2, index);
+        eqSub = juce::jlimit (0, kEqSubs - 1, index);
     else if (page == Page::Bands)
         bandSub = juce::jlimit (0, 7, index);
-    for (int s = 0; s < 3; ++s)
+    for (int s = 0; s < kEqSubs; ++s)
         subButtons[(std::size_t) s]->setToggleState (s == eqSub, juce::dontSendNotification);
     for (int s = 0; s < 8; ++s)
-        subButtons[(std::size_t) (s + 3)]->setToggleState (s == bandSub, juce::dontSendNotification);
+        subButtons[(std::size_t) (s + kEqSubs)]->setToggleState (s == bandSub, juce::dontSendNotification);
     updatePageVisibility();
     resized();
 }
@@ -277,10 +382,16 @@ void ZygoteDistortEditor::updatePageVisibility()
     bandsCommon->setVisible (page == Page::Bands);
     for (int k = 0; k < 8; ++k)
         bandPages[(std::size_t) k]->setVisible (page == Page::Bands && k == bandSub);
-    for (int k = 0; k < 3; ++k)
-        eqPages[(std::size_t) k]->setVisible (page == Page::Eq && k == eqSub);
-    for (int s = 0; s < 11; ++s)
-        subButtons[(std::size_t) s]->setVisible (s < 3 ? page == Page::Eq : page == Page::Bands);
+    for (int k = 0; k < kEqSubs; ++k)
+        if (eqPages[(std::size_t) k] != nullptr)
+            eqPages[(std::size_t) k]->setVisible (page == Page::Eq && k == eqSub);
+    geqControls->setVisible (page == Page::Eq && eqSub == 3);
+    geqView->setVisible (page == Page::Eq && eqSub == 3);
+    modCabPage->setVisible (page == Page::ModCab);
+    loadIrButton.setVisible (page == Page::ModCab);
+    irName.setVisible (page == Page::ModCab);
+    for (int s = 0; s < kEqSubs + 8; ++s)
+        subButtons[(std::size_t) s]->setVisible (s < kEqSubs ? page == Page::Eq : page == Page::Bands);
 }
 
 void ZygoteDistortEditor::moveSelected (int direction)
@@ -319,6 +430,16 @@ bool ZygoteDistortEditor::keyPressed (const juce::KeyPress& key)
     if (mods.isCommandDown() && key.getKeyCode() == 'Y')
     {
         processor.getUndoManager().redo();
+        return true;
+    }
+    if (mods.isCommandDown() && key.getKeyCode() == 'B')
+    {
+        openBrowser();
+        return true;
+    }
+    if (mods.isCommandDown() && key.getKeyCode() >= '1' && key.getKeyCode() <= '9') // Ctrl+1..9: pages
+    {
+        showPage ((Page) juce::jlimit (0, (int) Page::Count - 1, key.getKeyCode() - '1'));
         return true;
     }
     return false;
@@ -375,7 +496,13 @@ void ZygoteDistortEditor::resized()
             h.removeFromRight (px (2.0f));
         }
         h.removeFromRight (px (12.0f));
-        presetBar.setBounds (h.removeFromRight (juce::jmin (px (430.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
+        scaleButton.setBounds (h.removeFromRight (px (52.0f)));
+        h.removeFromRight (px (6.0f));
+        browseButton.setBounds (h.removeFromRight (px (70.0f)));
+        h.removeFromRight (px (6.0f));
+        presetBar.setBounds (h.removeFromRight (juce::jmin (px (400.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
+        if (browser->isVisible())
+            browser->setBounds (getLocalBounds().reduced (getWidth() / 10, getHeight() / 10));
     }
 
     r.reduce (px (14.0f), px (8.0f));
@@ -409,7 +536,7 @@ void ZygoteDistortEditor::resized()
         {
             auto sub = area.removeFromTop (px (24.0f));
             area.removeFromTop (px (6.0f));
-            const int first = page == Page::Eq ? 0 : 3, count = page == Page::Eq ? 3 : 8;
+            const int first = page == Page::Eq ? 0 : kEqSubs, count = page == Page::Eq ? kEqSubs : 8;
             const int w = juce::jmin (px (130.0f), sub.getWidth() / count);
             for (int s = 0; s < count; ++s)
                 subButtons[(std::size_t) (first + s)]->setBounds (sub.removeFromLeft (w).reduced (px (2.0f), 0));
@@ -422,7 +549,25 @@ void ZygoteDistortEditor::resized()
             case Page::Saturator: modulePages[(std::size_t) page]->setBounds (area); break;
             case Page::Zhia: zhiaPage->setBounds (area); break;
             case Page::Output: outputPage->setBounds (area.withWidth (juce::jmin (area.getWidth(), px (760.0f)))); break;
-            case Page::Eq: eqPages[(std::size_t) eqSub]->setBounds (eqSub == 2 ? area.withWidth (juce::jmin (area.getWidth(), px (420.0f))) : area); break;
+            case Page::Eq:
+                if (eqSub == 3)
+                {
+                    geqControls->setBounds (area.removeFromLeft (px (340.0f)));
+                    area.removeFromLeft (px (8.0f));
+                    geqView->setBounds (area);
+                }
+                else
+                    eqPages[(std::size_t) eqSub]->setBounds (eqSub == 2 ? area.withWidth (juce::jmin (area.getWidth(), px (420.0f))) : area);
+                break;
+            case Page::ModCab:
+            {
+                auto side = area.removeFromRight (px (170.0f));
+                loadIrButton.setBounds (side.removeFromTop (px (30.0f)).reduced (px (4.0f), 0));
+                side.removeFromTop (px (6.0f));
+                irName.setBounds (side.removeFromTop (px (22.0f)));
+                modCabPage->setBounds (area);
+                break;
+            }
             case Page::Bands:
             {
                 auto common = area.removeFromLeft (juce::roundToInt ((float) area.getWidth() * 0.55f));
@@ -458,19 +603,28 @@ void ZygoteDistortEditor::resized()
     }
     r.removeFromBottom (px (6.0f));
     readouts.setBounds (r.removeFromBottom (px (24.0f)));
+    if (suggestions->isVisible())
+    {
+        r.removeFromBottom (px (4.0f));
+        suggestions->setBounds (r.removeFromBottom (px (40.0f)));
+    }
     r.removeFromBottom (px (6.0f));
     {
         auto row = r.removeFromBottom (px (118.0f));
-        zhiaStatus.setBounds (row.removeFromRight (juce::roundToInt ((float) row.getWidth() * 0.42f)));
+        auto statusArea = row.removeFromRight (juce::roundToInt ((float) row.getWidth() * 0.42f));
+        zhiaStatus.setBounds (statusArea);
+        history.setBounds (statusArea);
         row.removeFromRight (px (6.0f));
         auto buttons = row.removeFromRight (px (74.0f));
-        const int bh = juce::jmin (px (28.0f), buttons.getHeight() / 3 - px (4.0f));
-        buttons = buttons.withSizeKeepingCentre (buttons.getWidth(), bh * 3 + px (8.0f));
+        const int bh = juce::jmin (px (24.0f), buttons.getHeight() / 4 - px (4.0f));
+        buttons = buttons.withSizeKeepingCentre (buttons.getWidth(), bh * 4 + px (16.0f));
         auto arrows = buttons.removeFromTop (bh);
         moveLeft.setBounds (arrows.removeFromLeft (arrows.getWidth() / 2).reduced (px (1.0f), 0));
         moveRight.setBounds (arrows.reduced (px (1.0f), 0));
         buttons.removeFromTop (px (8.0f));
         laneButton.setBounds (buttons.removeFromTop (bh));
+        buttons.removeFromTop (px (8.0f));
+        historyButton.setBounds (buttons.removeFromTop (bh));
         row.removeFromRight (px (6.0f));
         routingGraph.setBounds (row);
     }
@@ -506,7 +660,8 @@ void ZygoteDistortEditor::refreshFromProcessor()
     constexpr auto relaxed = std::memory_order_relaxed;
     const int ch = m.numChannels.load (relaxed);
     inputMeter.push (MeterState::take (m.inputPeak[0]), MeterState::take (m.inputPeak[1]), ch, dt);
-    outputMeter.push (MeterState::take (m.outputPeak[0]), MeterState::take (m.outputPeak[1]), ch, dt);
+    const float outPeak0 = MeterState::take (m.outputPeak[0]), outPeak1 = MeterState::take (m.outputPeak[1]);
+    outputMeter.push (outPeak0, outPeak1, ch, dt);
 
     const double fs = processor.getCurrentSampleRate();
     {
@@ -553,6 +708,42 @@ void ZygoteDistortEditor::refreshFromProcessor()
     zs.harmonicRatioDb = m.generatedDb.load (relaxed);
     zs.budgetProfile = (dsp::BudgetProfile) juce::roundToInt (rawValue ("budgetProfile"));
     zhiaStatus.setState (zs);
+    {
+        float worstConflict = 0.0f;
+        for (int k = 0; k < 4; ++k)
+            worstConflict = juce::jmin (worstConflict, zs.gainDb[(std::size_t) k]);
+        history.push (zs.budgetReductionDb, zs.budgetTrimDb, worstConflict);
+        ui::SuggestionBar::State ss;
+        ss.assisted = zs.mode == dsp::IntelligenceMode::Assisted;
+        ss.budgetOn = zs.budgetOn;
+        ss.budgetDb = zs.budgetDb;
+        ss.budgetRatioDb = zs.budgetRatioDb;
+        ss.generatedDb = zs.harmonicRatioDb;
+        ss.crestIn = rs.crestIn;
+        ss.crestOut = rs.crestOut;
+        ss.inLufs = rs.inLufs;
+        ss.outLufs = rs.outLufs;
+        ss.autoGainOn = rs.autoGainOn;
+        ss.ceilingOn = rawValue ("ceilingOn") > 0.5f;
+        ss.outPeak = juce::jmax (outPeak0, outPeak1);
+        ss.conflictExcessDb = zs.excessDb;
+        ss.conflictMode = (int) zs.conflict;
+        ss.transientMode = (int) zs.transient;
+        ss.lowPreserveHz = rawValue ("lowPreserve");
+        const bool wasVisible = suggestions->isVisible();
+        suggestions->setState (ss);
+        if (wasVisible != suggestions->isVisible())
+            resized();
+        const int mon = juce::roundToInt (rawValue ("monitor"));
+        spectrum.setMonitorLabel (mon == (int) dsp::MonitorMode::ModuleHarmonics
+                                      ? juce::String ("OUTPUT = generated components of the ")
+                                            + dsp::moduleName ((dsp::ModuleId) juce::roundToInt (rawValue ("monitorModule")))
+                                      : juce::String());
+        if (geqView->isVisible())
+            geqView->refresh();
+        irName.setText (processor.getCabinetIrName().isEmpty() ? juce::String ("No IR loaded") : processor.getCabinetIrName(),
+                        juce::dontSendNotification);
+    }
 
     ui::RoutingGraph::State gs;
     gs.topology = (dsp::Topology) juce::roundToInt (rawValue ("topology"));
@@ -586,6 +777,16 @@ void ZygoteDistortEditor::refreshFromProcessor()
     const bool freqDep = juce::roundToInt (rawValue ("satType")) == (int) dsp::SaturatorType::FrequencyDependent;
     modulePages[3]->setRelevant ("satLowSat", freqDep);
     modulePages[3]->setRelevant ("satHighSat", freqDep);
+    const bool tapeH = juce::roundToInt (rawValue ("satType")) == (int) dsp::SaturatorType::TapeHysteresis;
+    modulePages[3]->setRelevant ("satWow", tapeH);
+    modulePages[3]->setRelevant ("satFlutter", tapeH);
+    dist.setRelevant ("distChebLock", type == DistortionType::Chebyshev);
+    for (const char* id : { "sendPoint", "sendAmount", "returnAmount" })
+        outputPage->setRelevant (id, gs.topology == dsp::Topology::SendReturn);
+    for (const char* id : { "feedbackDelay", "feedbackTone" })
+        outputPage->setRelevant (id, std::abs (rawValue ("feedback")) > 0.001f);
+    outputPage->setRelevant ("monitorModule", juce::roundToInt (rawValue ("monitor")) == (int) dsp::MonitorMode::ModuleHarmonics);
+    modCabPage->setRelevant ("cabMix", juce::roundToInt (rawValue ("cabModel")) != 0);
     for (int k = 0; k < 7; ++k)
         bandsCommon->setRelevant ("xover" + juce::String (k + 1), k < gs.bands - 1);
     outputPage->setRelevant ("laneBalance", gs.topology == dsp::Topology::Split);

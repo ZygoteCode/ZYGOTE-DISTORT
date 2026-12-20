@@ -69,7 +69,8 @@ int main (int argc, char** argv)
     if (editor == nullptr)
         return 1;
     editor->setSize (width, height);
-    static const char* const names[] = { "distortion", "driver", "exciter", "saturator", "zhia", "bands", "eq", "output" };
+    static const char* const names[] = { "distortion", "driver", "exciter", "saturator", "zhia", "bands", "eq", "modcab", "output" };
+    static_assert (sizeof (names) / sizeof (names[0]) == (std::size_t) ZygoteDistortEditor::Page::Count);
     for (int k = 0; k < (int) ZygoteDistortEditor::Page::Count; ++k)
         if (pageName == names[k])
             editor->showPage ((ZygoteDistortEditor::Page) k);
