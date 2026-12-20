@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <sstream>
 #include <unordered_map>
 
@@ -113,8 +114,9 @@ namespace
         B.f ("feedbackDelay", "Feedback Delay", "Routing", 0, 100, 5, "ms", [] (EngineParams& p, int, float v) { p.feedbackDelayMs = v; }, 10.0f);
         B.f ("feedbackTone", "Feedback Tone", "Routing", 200, 16000, 4000, "Hz", [] (EngineParams& p, int, float v) { p.feedbackToneHz = v; }, 2000.0f);
         B.i ("bands", "Bands", "Bands", 1, 8, 1, [] (EngineParams& p, int, float v) { p.bands = idx (v); });
-        B.c ("xoverSlope", "Crossover Slope", "Bands", { "24 dB/oct (LR4)", "48 dB/oct (LR8)" }, 0,
-             [] (EngineParams& p, int, float v) { p.crossoverOrder = idx (v) == 1 ? 8 : 4; });
+        B.c ("xoverSlope", "Crossover Slope", "Bands",
+             { "24 dB/oct (LR4)", "48 dB/oct (LR8)", "6 dB/oct (Butterworth)", "18 dB/oct (Butterworth)", "Linear Phase" }, 0,
+             [] (EngineParams& p, int, float v) { p.crossoverType = std::clamp (idx (v), 0, 4); });
         static constexpr float xoDefaults[7] = { 120, 400, 1200, 3000, 6000, 10000, 15000 };
         for (int k = 0; k < 7; ++k)
             B.f ("xover" + std::to_string (k + 1), "Crossover " + std::to_string (k + 1), "Bands", 20, 20000, xoDefaults[k], "Hz",
@@ -167,6 +169,46 @@ namespace
             B.f (pfx + "HsFreq", nm + "High Shelf Freq", grp, 1000, 20000, 8000, "Hz", [] (EngineParams& p, int w, float v) { eqOf (p, w).highShelfHz = v; }, 6000.0f, e);
             B.f (pfx + "HsGain", nm + "High Shelf Gain", grp, -18, 18, 0, "dB", [] (EngineParams& p, int w, float v) { eqOf (p, w).highShelfDb = v; }, 0.0f, e);
             B.f (pfx + "Tilt", nm + "Tilt", grp, -12, 12, 0, "dB", [] (EngineParams& p, int w, float v) { eqOf (p, w).tiltDb = v; }, 0.0f, e);
+        }
+
+        // ---- Graphic EQ ---------------------------------------------------------------------------
+        B.b ("geqOn", "Graphic EQ", "Graphic EQ", false, [] (EngineParams& p, int, float v) { p.graphicEq.enabled = on (v); });
+        B.c ("geqBands", "Graphic EQ Bands", "Graphic EQ", { "10 Bands", "15 Bands", "31 Bands" }, 2,
+             [] (EngineParams& p, int, float v) { p.graphicEq.layout = std::clamp (idx (v), 0, 2); });
+        B.c ("geqPosition", "Graphic EQ Position", "Graphic EQ", { "Pre", "Post" }, 1,
+             [] (EngineParams& p, int, float v) { p.graphicEq.position = std::clamp (idx (v), 0, 1); });
+        B.b ("geqAccurate", "Graphic EQ Accurate", "Graphic EQ", true, [] (EngineParams& p, int, float v) { p.graphicEq.accurate = on (v); });
+        static const char* geqLabels[31] = { "20 Hz",   "25 Hz",   "31.5 Hz", "40 Hz",   "50 Hz",   "63 Hz",   "80 Hz",   "100 Hz",
+                                             "125 Hz",  "160 Hz",  "200 Hz",  "250 Hz",  "315 Hz",  "400 Hz",  "500 Hz",  "630 Hz",
+                                             "800 Hz",  "1 kHz",   "1.25 kHz", "1.6 kHz", "2 kHz",   "2.5 kHz", "3.15 kHz", "4 kHz",
+                                             "5 kHz",   "6.3 kHz", "8 kHz",   "10 kHz",  "12.5 kHz", "16 kHz",  "20 kHz" };
+        for (int k = 0; k < 31; ++k)
+        {
+            char id[8];
+            std::snprintf (id, sizeof (id), "geq%02d", k + 1);
+            B.f (id, std::string ("GEQ ") + geqLabels[k], "Graphic EQ", -12, 12, 0, "dB",
+                 [] (EngineParams& p, int i, float v) { p.graphicEq.gainDb[(std::size_t) i] = v; }, 0.0f, k);
+        }
+
+        // ---- Dynamic EQ ---------------------------------------------------------------------------
+        B.b ("deqOn", "Dynamic EQ", "Dynamic EQ", false, [] (EngineParams& p, int, float v) { p.dynamicEq.enabled = on (v); });
+        static constexpr float deqFreq[4] = { 120.0f, 800.0f, 3500.0f, 9000.0f };
+        for (int k = 0; k < 4; ++k)
+        {
+            const std::string pfx = "deq" + std::to_string (k + 1);
+            const std::string nm = "DEQ " + std::to_string (k + 1) + " ";
+            B.b (pfx + "On", nm + "On", "Dynamic EQ", false, [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].on = on (v); }, k);
+            B.f (pfx + "Freq", nm + "Freq", "Dynamic EQ", 20, 20000, deqFreq[k], "Hz",
+                 [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].hz = v; }, 1000.0f, k);
+            B.f (pfx + "Q", nm + "Q", "Dynamic EQ", 0.3f, 10, 1, "", [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].q = v; }, 1.5f, k);
+            B.f (pfx + "Range", nm + "Range", "Dynamic EQ", -18, 18, -6, "dB",
+                 [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].rangeDb = v; }, 0.0f, k);
+            B.f (pfx + "Thresh", nm + "Threshold", "Dynamic EQ", -60, 0, -24, "dB",
+                 [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].thresholdDb = v; }, 0.0f, k);
+            B.f (pfx + "Attack", nm + "Attack", "Dynamic EQ", 0.5f, 100, 5, "ms",
+                 [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].attackMs = v; }, 10.0f, k);
+            B.f (pfx + "Release", nm + "Release", "Dynamic EQ", 10, 1000, 120, "ms",
+                 [] (EngineParams& p, int i, float v) { p.dynamicEq.band[(std::size_t) i].releaseMs = v; }, 150.0f, k);
         }
 
         // ---- Module common ------------------------------------------------------------------------

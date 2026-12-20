@@ -71,6 +71,8 @@ public:
         a1 = 1.0 / (1.0 + g * (g + k));
         a2 = g * a1;
         a3 = g * a2;
+        gw = g;
+        kw = k;
         const bool wasBypassed = bypassed;
         bypassed = (type == FilterType::Off);
         if (wasBypassed && ! bypassed)
@@ -107,8 +109,21 @@ public:
         return { v2, v1, v0 - k * v1 - v2 };
     }
 
+    /** Exact magnitude (dB) of the digital response at f: the bilinear image of
+        H(s) = (m0 (s^2 + k s + 1) + m1 s + m2) / (s^2 + k s + 1), s = j tan(pi f / fs) / g. */
+    [[nodiscard]] double magnitudeDb (double f, double sampleRate) const noexcept
+    {
+        if (bypassed)
+            return 0.0;
+        const double w = std::tan (kPi * std::clamp (f, 0.0, 0.4999 * sampleRate) / sampleRate) / gw;
+        const double dr = 1.0 - w * w, di = kw * w;
+        const double nr = m0 * dr + m2, ni = m0 * di + m1 * w;
+        return 10.0 * std::log10 (std::max ((nr * nr + ni * ni) / (dr * dr + di * di), 1.0e-30));
+    }
+
 private:
     double a1 = 1.0, a2 = 0.0, a3 = 0.0, m0 = 1.0, m1 = 0.0, m2 = 0.0;
+    double gw = 1.0, kw = 1.414;
     double ic1 = 0.0, ic2 = 0.0;
     bool bypassed = true;
 };

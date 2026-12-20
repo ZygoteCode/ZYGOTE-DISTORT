@@ -187,21 +187,33 @@ TEST_CASE ("Engine stays finite on pathological input", "[engine][stability]")
 TEST_CASE ("Multiband split reconstructs a flat magnitude (all-pass compensated)", "[engine][multiband]")
 {
     const int bandsN = GENERATE (2, 4, 8);
-    const int order = GENERATE (4, 8);
+    const int type = GENERATE (0, 1, 2, 3, 4); // LR4, LR8, BW6, BW18, Linear Phase
     EngineParams p;
     p.bands = bandsN;
-    p.crossoverOrder = order;
+    p.crossoverType = type;
     auto e = makeEngine (p);
+    const int L = e->getLatencySamples();
+    REQUIRE (L == e->latencyFor (p));
     Stereo x (2, std::vector<float> (65536, 0.0f));
-    x[0][0] = x[1][0] = 1.0f;
+    x[0][4096] = x[1][4096] = 1.0f; // after the linear-phase filters have been designed
     const auto y = render (*e, x, 512);
     std::vector<Complex> spec (y[0].begin(), y[0].end());
     fft (spec);
     double worst = 0.0;
     for (std::size_t k = 28; k < 27307; ++k) // 20 Hz .. 20 kHz
         worst = std::max (worst, std::abs (20.0 * std::log10 (std::abs (spec[k]))));
-    WARN (bandsN << " bands LR" << order << ": worst deviation " << worst << " dB");
+    WARN (bandsN << " bands, crossover type " << type << ": worst deviation " << worst << " dB, latency " << L);
     REQUIRE (worst < 0.01);
+    if (type == 4)
+    {
+        // Linear phase: the sum of the bands is a pure delay (impulse at 4096 + L, nothing else).
+        REQUIRE (std::abs (y[0][(std::size_t) (4096 + L)] - 1.0f) < 1.0e-5f);
+        double rest = 0.0;
+        for (std::size_t i = 0; i < y[0].size(); ++i)
+            if (i != (std::size_t) (4096 + L))
+                rest += (double) y[0][i] * (double) y[0][i];
+        REQUIRE (rest < 1.0e-9);
+    }
 }
 
 TEST_CASE ("Mid/Side domain round trip is transparent", "[engine][stereo]")

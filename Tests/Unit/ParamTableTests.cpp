@@ -37,7 +37,10 @@ TEST_CASE ("Default values build the documented default engine state", "[params]
     REQUIRE (p.saturator.common.driveDb == 6.0);
     REQUIRE (p.bands == 1);
     REQUIRE (p.zhia.intelligence == IntelligenceMode::Assisted);
-    REQUIRE (p.crossoverOrder == 4);
+    REQUIRE (p.crossoverType == 0);
+    REQUIRE (! p.graphicEq.enabled);
+    REQUIRE (p.graphicEq.layout == 2);
+    REQUIRE (! p.dynamicEq.enabled);
     REQUIRE (p.distortion.harmonics[2] == Catch::Approx (0.10).margin (1e-6));
 }
 
@@ -51,7 +54,13 @@ TEST_CASE ("Values map to the engine by ID, clamped to the range", "[params]")
     REQUIRE (applyParamById (p, "postHsGain", 99.0f));
     REQUIRE (p.postEq.highShelfDb == 18.0);
     REQUIRE (applyParamById (p, "xoverSlope", 1.0f));
-    REQUIRE (p.crossoverOrder == 8);
+    REQUIRE (p.crossoverType == 1);
+    REQUIRE (applyParamById (p, "xoverSlope", 4.0f));
+    REQUIRE (p.crossoverType == 4);
+    REQUIRE (applyParamById (p, "geq18", 3.0f));
+    REQUIRE (p.graphicEq.gainDb[17] == 3.0);
+    REQUIRE (applyParamById (p, "deq3Thresh", -30.0f));
+    REQUIRE (p.dynamicEq.band[2].thresholdDb == -30.0);
     REQUIRE (! applyParamById (p, "nope", 1.0f));
 }
 

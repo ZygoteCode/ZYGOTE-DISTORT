@@ -5,7 +5,9 @@
 #include "DSP/Engine/EngineParams.h"
 #include "DSP/Engine/ModuleGroup.h"
 #include "DSP/Filters/Crossover.h"
+#include "DSP/Filters/DynamicEq.h"
 #include "DSP/Filters/EqChain.h"
+#include "DSP/Filters/GraphicEq.h"
 #include "DSP/Modules/DistortionModule.h"
 #include "DSP/Modules/DriverModule.h"
 #include "DSP/Modules/ExciterModule.h"
@@ -104,7 +106,7 @@ private:
         std::array<std::array<int, kNumModules>, kMaxBands> stages {}; // resolved per band and module
         int quality = 0;
         int bands = 1;
-        int crossoverOrder = 4;
+        int crossoverType = 0;
         StereoMode stereo = StereoMode::Stereo;
         SendPoint sendPoint = SendPoint::Pre;
         std::array<std::array<bool, kNumModules>, kMaxBands> use {};
@@ -148,6 +150,7 @@ private:
         std::array<BandGraph, kMaxBands> band;
         int chain = 0;                               // slot latency without the output stage
         std::array<DelayLine, kMaxChannels> dryMix {}, dryBypass {}, transientDelay {};
+        std::array<DelayLine, kMaxChannels> ctlTransient {}, ctlDrive {}; // controls aligned with linear-phase bands
     };
 
     enum class Phase
@@ -194,6 +197,9 @@ private:
     bool hasRequest = false;
 
     std::array<EqChain, kMaxChannels> preEq {}, postEqY {}, postEqR {};
+    GraphicEq graphicEq;
+    DynamicEq dynamicEq;
+    int appliedGeqPosition = -1;
     std::array<TiltFilter, kMaxChannels> harmTilt {};
     std::array<Svf, kMaxChannels> harmLowCut {}, harmHighCut {};
     std::array<ButterworthFilter, kMaxChannels> lowPreserve {};

@@ -234,6 +234,28 @@ struct EqParams
     double tiltDb = 0.0;
 };
 
+/** Graphic EQ on the ISO 1/3-octave centres (see Filters/GraphicEq.h). */
+struct GraphicEqParams
+{
+    bool enabled = false;
+    int layout = 2;                     // 0 = 10 bands (octave), 1 = 15 (2/3 octave), 2 = 31 (1/3 octave)
+    int position = 1;                   // 0 = before the modules, 1 = at the output
+    bool accurate = true;               // interaction-corrected gains
+    std::array<double, 31> gainDb {};
+};
+
+/** Four-band dynamic EQ at the output (see Filters/DynamicEq.h). */
+struct DynamicEqBandParams
+{
+    bool on = false;
+    double hz = 1000.0, q = 1.0, rangeDb = -6.0, thresholdDb = -24.0, attackMs = 5.0, releaseMs = 120.0;
+};
+struct DynamicEqParams
+{
+    bool enabled = false;
+    std::array<DynamicEqBandParams, 4> band {};
+};
+
 struct HarmonicEqParams
 {
     double tiltDb = 0.0;           // spectral tilt of the generated components
@@ -285,10 +307,12 @@ struct EngineParams
 
     int bands = 1;                                       // 1..8
     std::array<double, 7> crossoverHz { 120.0, 400.0, 1200.0, 3000.0, 6000.0, 10000.0, 15000.0 };
-    int crossoverOrder = 4;                              // 4 = LR4 (24 dB/oct), 8 = LR8 (48 dB/oct)
+    int crossoverType = 0;                               // CrossoverType: LR4, LR8, BW6, BW18, Linear Phase
     std::array<BandParams, 8> band {};
 
     EqParams preEq, postEq;
+    GraphicEqParams graphicEq;
+    DynamicEqParams dynamicEq;
     HarmonicEqParams harmonicEq;
     ZhiaParams zhia;
 

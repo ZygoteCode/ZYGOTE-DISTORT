@@ -256,7 +256,7 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
     c.enabled = { p.distortion.common.enabled, p.driver.common.enabled, p.exciter.common.enabled, p.saturator.common.enabled };
     c.quality = std::clamp (p.oversamplingQuality, 0, (int) OversamplingQuality::Count - 1);
     c.bands = std::clamp (p.bands, 1, kMaxBands);
-    c.crossoverOrder = p.crossoverOrder >= 8 ? 8 : 4;
+    c.crossoverType = std::clamp (p.crossoverType, 0, (int) CrossoverType::Count - 1);
     c.stereo = (int) p.stereo < (int) StereoMode::Count ? p.stereo : StereoMode::Stereo;
     c.sendPoint = p.sendPoint == SendPoint::Post ? SendPoint::Post : SendPoint::Pre;
     for (int b = 0; b < c.bands; ++b)
@@ -279,7 +279,7 @@ int ZhiaEngine::slotLatency (const Config& c) const noexcept
     int l = 0;
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, bandLatency (c, b));
-    return l;
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs);
 }
 
 int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
@@ -288,7 +288,8 @@ int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
     int l = 0;
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, planBand (c, p, b).latency);
-    return l + 1; // + the output ceiling's one-sample delay
+    // + the linear-phase crossover, + the output ceiling's one-sample delay
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + 1;
 }
 
 //==================================================================================================
@@ -321,9 +322,11 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
             b.gate.setTimeConstant (0.005, fs);
             b.appliedFbTone = -1.0;
         }
-        for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay })
+        for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive })
             for (auto& d : *arr)
                 d.prepare (kSlotDelayCapacity);
+        for (auto& sp : s.splitter)
+            sp.prepare (fs);
         s.valid = false;
     }
     for (int c = 0; c < kMaxChannels; ++c)
@@ -333,6 +336,9 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
         postEqR[(std::size_t) c].prepare (fs);
         transient[(std::size_t) c].prepare (fs);
     }
+    graphicEq.prepare (fs);
+    dynamicEq.prepare (fs);
+    appliedGeqPosition = -1;
     descriptors.prepare (fs);
     loudIn.prepare (fs);
     loudOut.prepare (fs);
@@ -391,7 +397,7 @@ void ZhiaEngine::resetSlot (Slot& s) noexcept
     }
     for (auto& sp : s.splitter)
         sp.reset();
-    for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay })
+    for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive })
         for (auto& d : *arr)
             d.reset();
 }
@@ -412,6 +418,8 @@ void ZhiaEngine::reset() noexcept
         transient[(std::size_t) c].reset();
         ceiling[(std::size_t) c].reset();
     }
+    graphicEq.reset();
+    dynamicEq.reset();
     descriptors.reset();
     loudIn.reset();
     loudOut.reset();
@@ -517,7 +525,9 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
         buildBand (s, b);
         chain = std::max (chain, s.band[(std::size_t) b].latency);
     }
-    s.chain = chain;
+    // The bands leave the splitter xover samples late (linear phase); they are aligned to the
+    // slowest band, and the dry paths to the whole slot.
+    s.chain = chain + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs);
     for (int b = 0; b < c.bands; ++b)
     {
         auto& bg = s.band[(std::size_t) b];
@@ -530,9 +540,11 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
     }
     for (int ch = 0; ch < kMaxChannels; ++ch)
     {
-        s.dryMix[(std::size_t) ch].setDelay (chain);
-        s.dryBypass[(std::size_t) ch].setDelay (chain + 1);
-        s.transientDelay[(std::size_t) ch].setDelay (chain);
+        s.dryMix[(std::size_t) ch].setDelay (s.chain);
+        s.dryBypass[(std::size_t) ch].setDelay (s.chain + 1);
+        s.transientDelay[(std::size_t) ch].setDelay (s.chain);
+        s.ctlTransient[(std::size_t) ch].setDelay (s.chain - chain);
+        s.ctlDrive[(std::size_t) ch].setDelay (s.chain - chain);
     }
     s.appliedCrossover.fill (-1.0); // re-run the splitter set-up with the band count and slope
     resetSlot (s);
@@ -897,7 +909,7 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
     if (f != s.appliedCrossover)
     {
         for (auto& sp : s.splitter)
-            sp.setup (s.cfg.bands, f.data(), s.cfg.crossoverOrder, fs);
+            sp.setup (s.cfg.bands, f.data(), (CrossoverType) s.cfg.crossoverType, fs);
         s.appliedCrossover = f;
     }
     double bandSig[kMaxBands][kMaxChannels][kSubBlock];
@@ -909,6 +921,15 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
             for (int b = 0; b < s.cfg.bands; ++b)
                 bandSig[b][c][i] = tmp[b];
         }
+    // A linear-phase split delays the bands: the per-sample controls follow them.
+    ModuleControl dctl = ctl;
+    if (s.ctlDrive[0].getDelay() > 0)
+        for (int c = 0; c < kMaxChannels; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                dctl.transient[(std::size_t) c][(std::size_t) i] = s.ctlTransient[(std::size_t) c].process (ctl.transient[(std::size_t) c][(std::size_t) i]);
+                dctl.driveOffsetDb[(std::size_t) c][(std::size_t) i] = s.ctlDrive[(std::size_t) c].process (ctl.driveOffsetDb[(std::size_t) c][(std::size_t) i]);
+            }
     for (int c = 0; c < C; ++c)
     {
         std::fill (io.y[c], io.y[c] + n, 0.0);
@@ -921,7 +942,7 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
         for (int c = 0; c < C; ++c)
             for (int i = 0; i < n; ++i)
                 tw[c][i] = bandSig[b][c][i];
-        ModuleControl bc = ctl;
+        ModuleControl bc = dctl;
         const double bandDrive = std::clamp (params.band[(std::size_t) b].driveDb, -24.0, 24.0);
         if (bandDrive != 0.0)
             for (auto& lane : bc.driveOffsetDb)
@@ -976,6 +997,32 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         postEqY[(std::size_t) c].configure (params.postEq);
         postEqR[(std::size_t) c].configure (params.postEq);
     }
+    {
+        GraphicEq::Settings gs;
+        gs.enabled = params.graphicEq.enabled;
+        gs.layout = params.graphicEq.layout;
+        gs.accurate = params.graphicEq.accurate;
+        gs.gainDb = params.graphicEq.gainDb;
+        if (params.graphicEq.position != appliedGeqPosition)
+        {
+            appliedGeqPosition = params.graphicEq.position; // its states belong to the other place
+            graphicEq.reset();
+        }
+        graphicEq.configure (gs);
+        DynamicEq::Settings ds;
+        ds.enabled = params.dynamicEq.enabled;
+        for (int k = 0; k < DynamicEq::kBands; ++k)
+        {
+            const auto& b = params.dynamicEq.band[(std::size_t) k];
+            ds.band[(std::size_t) k] = { b.on, b.hz, b.q, b.rangeDb, b.thresholdDb, b.attackMs, b.releaseMs };
+        }
+        dynamicEq.setSettings (ds);
+        if (segmentStart)
+            dynamicEq.controlTick();
+    }
+    const bool geqPre = graphicEq.isActive() && params.graphicEq.position == 0;
+    const bool geqPost = graphicEq.isActive() && params.graphicEq.position == 1;
+    const bool deqOn = dynamicEq.isActive();
     if (std::memcmp (&params.harmonicEq, &appliedHarmEq, sizeof (HarmonicEqParams)) != 0)
     {
         appliedHarmEq = params.harmonicEq;
@@ -1056,7 +1103,11 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                 s[c][i] = x[c][i];
         }
         for (int c = 0; c < C; ++c)
+        {
             s[c][i] = preEq[(std::size_t) c].process (s[c][i]);
+            if (geqPre)
+                s[c][i] = graphicEq.process (c, s[c][i]);
+        }
     }
     descriptors.process (mono, n);
     if (C == 2)
@@ -1156,6 +1207,19 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                     o[c][i] *= 1.0 + tieAmt * tie.punch * tau;
                     break;
             }
+        }
+        // Output EQs (Normal monitoring only, so the monitors stay truthful); before the loudness
+        // measurement, so Auto Gain compensates them.
+        if (params.monitor == MonitorMode::Normal && (geqPost || deqOn))
+        {
+            double v[kMaxChannels] = { o[0][i], C == 2 ? o[1][i] : 0.0 };
+            if (geqPost)
+                for (int c = 0; c < C; ++c)
+                    v[c] = graphicEq.process (c, v[c]);
+            if (deqOn)
+                dynamicEq.process (v, C);
+            for (int c = 0; c < C; ++c)
+                o[c][i] = v[c];
         }
     }
     {
