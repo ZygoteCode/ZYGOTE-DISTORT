@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bitcrushed Pluck",
+  "category": "Synths",
+  "description": "6-bit reduction.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Crunchy digital plucks.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distBits": 6,
+    "distDrive": 0,
+    "distOn": true,
+    "distType": "Bit Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.13,
+    "outputPeakDb": -5.35,
+    "generatedDb": -22.5,
+    "latencySamples48k": 74
+  }
+}

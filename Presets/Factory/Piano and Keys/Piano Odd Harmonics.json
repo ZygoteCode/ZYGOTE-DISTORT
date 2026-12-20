@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Piano Odd Harmonics",
+  "category": "Piano & Keys",
+  "description": "Chebyshev targeting of the 3rd and 5th harmonics.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Hollow, woody piano.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distH2": 0,
+    "distH3": 0.12,
+    "distH4": 0,
+    "distH5": 0.04,
+    "distH6": 0,
+    "distOn": true,
+    "distType": "Chebyshev",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -18.16,
+    "outputPeakDb": -4.0,
+    "generatedDb": -33.2,
+    "latencySamples48k": 74
+  }
+}

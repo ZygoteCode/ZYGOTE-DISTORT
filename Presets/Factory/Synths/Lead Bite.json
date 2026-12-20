@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Lead Bite",
+  "category": "Synths",
+  "description": "Asymmetric clipping at 60 %.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Lead cuts through.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 10,
+    "distMix": 0.6,
+    "distOn": true,
+    "distType": "Asymmetric Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.85,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -7.98,
+    "generatedDb": -18.4,
+    "latencySamples48k": 74
+  }
+}

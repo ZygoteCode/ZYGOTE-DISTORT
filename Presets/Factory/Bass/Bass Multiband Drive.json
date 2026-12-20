@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Multiband Drive",
+  "category": "Bass",
+  "description": "Three bands (100 Hz, 800 Hz): crunch drive above 100 Hz only.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Driven mids and highs, clean lows.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Dist": false,
+    "b1Drv": false,
+    "b1Exc": false,
+    "b1Sat": false,
+    "bands": 3,
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -7.5,
+    "satOn": false,
+    "xover1": 100,
+    "xover2": 800,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -9.53,
+    "generatedDb": -19.4,
+    "latencySamples48k": 68
+  }
+}

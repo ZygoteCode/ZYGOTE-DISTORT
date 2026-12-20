@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Acoustic Sparkle",
+  "category": "Guitars",
+  "description": "Air exciter at 10 kHz.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Brighter strings.",
+  "intensity": "Subtle",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.35,
+    "excMode": "Air",
+    "excOn": true,
+    "excShift": -0.87,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -6.79,
+    "generatedDb": -58.2,
+    "latencySamples48k": 66
+  }
+}

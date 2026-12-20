@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Chebyshev Organ",
+  "category": "Synths",
+  "description": "Chebyshev targeting of H2-H6 with decreasing levels.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Organ-like harmonic series.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distH2": 0.2,
+    "distH3": 0.15,
+    "distH4": 0.1,
+    "distH5": 0.05,
+    "distH6": 0.03,
+    "distOn": true,
+    "distType": "Chebyshev",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.31,
+    "outputPeakDb": -5.82,
+    "generatedDb": -30.0,
+    "latencySamples48k": 74
+  }
+}

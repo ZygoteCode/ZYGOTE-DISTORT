@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Synth Bus Polish",
+  "category": "Synths",
+  "description": "Tape saturation and a light presence exciter under an adaptive budget.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Polished synth group.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -28,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.15,
+    "excMode": "Presence",
+    "excOn": true,
+    "intelligence": "Adaptive",
+    "outputGain": -1.45,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -7.5,
+    "generatedDb": -28.8,
+    "latencySamples48k": 132
+  }
+}

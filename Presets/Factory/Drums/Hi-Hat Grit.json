@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Hi-Hat Grit",
+  "category": "Drums",
+  "description": "10-bit reduction at 30 % on the band above 3 kHz.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Crunchy, digital hats.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distBits": 8,
+    "distDrive": 0,
+    "distMix": 0.4,
+    "distOn": true,
+    "distType": "Bit Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 2.61,
+    "preEqOn": true,
+    "preHpFreq": 3000,
+    "preHpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.43,
+    "outputPeakDb": -1.24,
+    "generatedDb": -39.6,
+    "latencySamples48k": 74
+  }
+}

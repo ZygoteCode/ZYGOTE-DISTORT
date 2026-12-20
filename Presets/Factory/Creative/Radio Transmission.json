@@ -1,0 +1,45 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Radio Transmission",
+  "category": "Creative",
+  "description": "Band-limited (500 Hz - 3 kHz) soft clipping into diode saturation.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Distant radio.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 12,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.41,
+    "preEqOn": true,
+    "preHpFreq": 500,
+    "preHpSlope": "24 dB/oct",
+    "preLpFreq": 3000,
+    "preLpSlope": "24 dB/oct",
+    "satDrive": 10,
+    "satOn": true,
+    "satType": "Diode"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.7,
+    "generatedDb": -9.4,
+    "latencySamples48k": 140
+  }
+}

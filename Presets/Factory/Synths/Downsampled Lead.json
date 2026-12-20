@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Downsampled Lead",
+  "category": "Synths",
+  "description": "Sample-rate reduction to 8 kHz.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Aliased, vintage-sampler lead.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRate": 8000,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0.76,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -6.35,
+    "generatedDb": -5.8,
+    "latencySamples48k": 74
+  }
+}

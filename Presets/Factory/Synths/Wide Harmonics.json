@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Wide Harmonics",
+  "category": "Synths",
+  "description": "Asymmetric saturation with a strong mirrored harmonic spread.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Wider stereo synth.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "harmonicSpread": 0.8,
+    "outputGain": -2.97,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Asymmetric"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -3.23,
+    "generatedDb": -15.3,
+    "latencySamples48k": 67
+  }
+}

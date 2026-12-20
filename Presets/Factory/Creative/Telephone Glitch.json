@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Telephone Glitch",
+  "category": "Creative",
+  "description": "Sample-rate reduction to 4 kHz of a telephone band.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Glitchy phone line.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRate": 4000,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 7.25,
+    "preEqOn": true,
+    "preHpFreq": 400,
+    "preHpSlope": "24 dB/oct",
+    "preLpFreq": 3400,
+    "preLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -2.33,
+    "generatedDb": -1.0,
+    "latencySamples48k": 74
+  }
+}

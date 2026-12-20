@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Spectral Smear",
+  "category": "Creative",
+  "description": "Spectral distortion at high drive.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Smeared upper harmonics.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 18,
+    "distOn": true,
+    "distType": "Spectral",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -6.18,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -9.57,
+    "generatedDb": -9.3,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Distorted Lead Vox",
+  "category": "Vocals",
+  "description": "Three-stage tube-style driver with a 9 kHz low-pass after it.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Overdriven rock lead vocal.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvStages": 3,
+    "excOn": false,
+    "outputGain": -10.87,
+    "postEqOn": true,
+    "postLpFreq": 9000,
+    "postLpSlope": "12 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.25,
+    "outputPeakDb": -4.73,
+    "generatedDb": -4.3,
+    "latencySamples48k": 68
+  }
+}

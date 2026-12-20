@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Rap Vocal Edge",
+  "category": "Vocals",
+  "description": "Asymmetric saturation (even harmonics) plus a detail exciter and punchy transients.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Forward, articulate spoken vocal that cuts through beats.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excMode": "Detail",
+    "excOn": true,
+    "outputGain": -4.04,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Asymmetric",
+    "transientAmount": 0.4,
+    "transientMode": "Punch"
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -5.73,
+    "generatedDb": -11.5,
+    "latencySamples48k": 132
+  }
+}

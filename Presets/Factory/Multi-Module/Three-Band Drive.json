@@ -1,0 +1,50 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Three-Band Drive",
+  "category": "Multi-Module",
+  "description": "Three bands (200 Hz, 3 kHz): crunch drive in the mid band only.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Driven mids, clean lows and highs.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Dist": false,
+    "b1Drv": false,
+    "b1Exc": false,
+    "b1Sat": false,
+    "b3Dist": false,
+    "b3Drv": false,
+    "b3Exc": false,
+    "b3Sat": false,
+    "bands": 3,
+    "distOn": false,
+    "drvDrive": 10,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -7.03,
+    "satOn": false,
+    "xover1": 200,
+    "xover2": 3000,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -7.07,
+    "generatedDb": -12.0,
+    "latencySamples48k": 68
+  }
+}

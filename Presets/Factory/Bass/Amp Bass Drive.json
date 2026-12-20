@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Amp Bass Drive",
+  "category": "Bass",
+  "description": "Tube-style driver with output-stage load and a low-end lift.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Amp-like overdrive.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 9,
+    "drvLoad": 0.7,
+    "drvLow": 2,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -6.52,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.92,
+    "outputPeakDb": -10.11,
+    "generatedDb": -5.9,
+    "latencySamples48k": 68
+  }
+}

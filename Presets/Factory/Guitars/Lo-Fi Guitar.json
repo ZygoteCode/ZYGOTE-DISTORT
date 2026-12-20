@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Lo-Fi Guitar",
+  "category": "Guitars",
+  "description": "9-bit reduction into a 5 kHz low-pass.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Lo-fi, digital guitar.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distBits": 7,
+    "distDrive": 0,
+    "distOn": true,
+    "distType": "Bit Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "postEqOn": true,
+    "postLpFreq": 5000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -6.87,
+    "generatedDb": -33.1,
+    "latencySamples48k": 74
+  }
+}

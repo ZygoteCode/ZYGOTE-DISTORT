@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "FM Warble",
+  "category": "Creative",
+  "description": "Deep signal-driven delay modulation.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Warbling, unstable pitch texture.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distShape": 0.9,
+    "distType": "Frequency Modulation",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.26,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.14,
+    "generatedDb": -5.4,
+    "latencySamples48k": 74
+  }
+}

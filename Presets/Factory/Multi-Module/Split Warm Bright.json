@@ -1,0 +1,49 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Split Warm Bright",
+  "category": "Multi-Module",
+  "description": "Split routing: driver and tube saturation on lane A, soft clipping and air on lane B.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Warm body plus bright edge.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "1,0,1,0"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.3,
+    "excMode": "Air",
+    "excOn": true,
+    "laneBalance": 0.4,
+    "outputGain": -3.65,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube",
+    "topology": "Split"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -9.42,
+    "generatedDb": -5.7,
+    "latencySamples48k": 139
+  }
+}

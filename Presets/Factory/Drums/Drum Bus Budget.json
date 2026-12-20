@@ -1,0 +1,45 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Drum Bus Budget",
+  "category": "Drums",
+  "description": "Warm driver under an adaptive harmonic budget and conflict guard.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Consistent drive across quiet and loud sections.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -22,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "conflictMode": "Guard",
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "intelligence": "Adaptive",
+    "outputGain": 2.37,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.45,
+    "outputPeakDb": -0.3,
+    "generatedDb": -22.8,
+    "latencySamples48k": 68
+  }
+}

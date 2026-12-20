@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Low-End Glue",
+  "category": "Mix Bus",
+  "description": "Two bands at 200 Hz: tape saturation in the low band only.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Tighter, denser low end.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b2Dist": false,
+    "b2Drv": false,
+    "b2Exc": false,
+    "b2Sat": false,
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.48,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "xover1": 200,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -3.28,
+    "generatedDb": -28.9,
+    "latencySamples48k": 67
+  }
+}

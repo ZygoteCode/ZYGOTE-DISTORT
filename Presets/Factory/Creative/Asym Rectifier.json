@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Asym Rectifier",
+  "category": "Creative",
+  "description": "Half-wave rectification at high drive.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Gated, buzzy texture.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distDrive": 16,
+    "distOn": true,
+    "distType": "Half-Wave Rectification",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.51,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.27,
+    "outputPeakDb": -0.3,
+    "generatedDb": -0.0,
+    "latencySamples48k": 74
+  }
+}

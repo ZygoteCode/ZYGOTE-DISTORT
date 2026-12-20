@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Side Destruction",
+  "category": "Creative",
+  "description": "Mid/side: hard clipping of the side signal only.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Destroyed width, clean centre.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 24,
+    "distOn": true,
+    "distTarget": "Right / Side",
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -4.17,
+    "satOn": false,
+    "stereoMode": "Mid/Side"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -5.93,
+    "generatedDb": -11.0,
+    "latencySamples48k": 74
+  }
+}

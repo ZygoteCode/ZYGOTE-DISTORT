@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Lo-Fi Drum Loop",
+  "category": "Drums",
+  "description": "Sample-rate reduction to 11 kHz after a 7 kHz low-pass, then tape saturation.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Dusty, sampled loop character.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRate": 11025,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.69,
+    "preEqOn": true,
+    "preLpFreq": 7000,
+    "preLpSlope": "24 dB/oct",
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -7.51,
+    "generatedDb": -7.6,
+    "latencySamples48k": 140
+  }
+}

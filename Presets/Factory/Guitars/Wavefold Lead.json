@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Wavefold Lead",
+  "category": "Guitars",
+  "description": "Wavefolding.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Synth-like folded lead.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 12,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.06,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -13.84,
+    "generatedDb": -1.5,
+    "latencySamples48k": 74
+  }
+}

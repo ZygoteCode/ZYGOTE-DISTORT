@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Quantized Glitch",
+  "category": "Creative",
+  "description": "3-bit quantisation.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Stepped, glitchy waveform.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distBits": 3,
+    "distDrive": 6,
+    "distOn": true,
+    "distType": "Quantization",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -12.94,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -0.3,
+    "generatedDb": 6.3,
+    "latencySamples48k": 74
+  }
+}

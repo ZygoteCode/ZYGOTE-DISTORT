@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Budgeted Drive",
+  "category": "Bass",
+  "description": "Push driver under a conservative low-end-weighted budget.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Drive that never muddies the low end.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -24,
+    "budgetOn": true,
+    "budgetProfile": "Low End",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distOn": false,
+    "drvDrive": 10,
+    "drvMode": "Push",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "intelligence": "Conservative",
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.94,
+    "outputPeakDb": -0.3,
+    "generatedDb": -32.6,
+    "latencySamples48k": 68
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dynamic Evolution",
+  "category": "Multi-Module",
+  "description": "Driver and tape saturation with more drive on attacks and less on sustain.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Harmonics that bloom on hits.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Saturator"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 6,
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "dynamicsAmount": 1,
+    "excOn": false,
+    "lowLevel": 0,
+    "outputGain": -4.61,
+    "peakGuard": 0,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "sustainDrive": -6
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -7.63,
+    "generatedDb": -6.2,
+    "latencySamples48k": 134
+  }
+}

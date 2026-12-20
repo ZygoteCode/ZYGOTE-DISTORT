@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dual Lane Rhythm",
+  "category": "Guitars",
+  "description": "Split routing: driver on lane A, hard clipping on lane B, balanced 50/50.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Two distortion characters layered.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver",
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "1,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 14,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvDrive": 12,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "laneBalance": 0.5,
+    "outputGain": -7.83,
+    "satOn": false,
+    "topology": "Split"
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -12.56,
+    "generatedDb": -9.4,
+    "latencySamples48k": 74
+  }
+}

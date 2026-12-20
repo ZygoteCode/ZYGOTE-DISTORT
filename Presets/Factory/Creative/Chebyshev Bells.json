@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Chebyshev Bells",
+  "category": "Creative",
+  "description": "Chebyshev targeting with alternating harmonic signs.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Bell-like timbres.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distH2": -0.5,
+    "distH3": 0.5,
+    "distH4": -0.3,
+    "distH5": 0.3,
+    "distH6": 0.2,
+    "distOn": true,
+    "distType": "Chebyshev",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.04,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -2.91,
+    "generatedDb": -0.3,
+    "latencySamples48k": 74
+  }
+}

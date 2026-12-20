@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Soft Lead Vocal",
+  "category": "Vocals",
+  "description": "Soft saturation with extra drive on quiet passages (dynamic harmonic evolution).",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Quiet phrases gain density; loud phrases stay clean.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 0,
+    "distOn": false,
+    "drvOn": false,
+    "dynamicsAmount": 0.5,
+    "excOn": false,
+    "lowLevel": 3,
+    "outputGain": -1.63,
+    "peakGuard": 0,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Soft",
+    "sustainDrive": 0
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -8.56,
+    "generatedDb": -26.1,
+    "latencySamples48k": 67
+  }
+}

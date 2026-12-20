@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dynamic Lead Drive",
+  "category": "Synths",
+  "description": "Envelope-dependent drive.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Drive follows the playing.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 12,
+    "distDynamics": 0.6,
+    "distOn": true,
+    "distType": "Dynamic",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.76,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -11.32,
+    "generatedDb": -15.4,
+    "latencySamples48k": 74
+  }
+}

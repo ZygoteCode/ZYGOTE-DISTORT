@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Parallel Exciter Blend",
+  "category": "Multi-Module",
+  "description": "Parallel routing of an exciter and a saturator.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Brightness and warmth side by side.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.35,
+    "excMode": "Presence",
+    "excOn": true,
+    "outputGain": -0.77,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube",
+    "topology": "Parallel"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -4.95,
+    "generatedDb": -17.5,
+    "latencySamples48k": 67
+  }
+}

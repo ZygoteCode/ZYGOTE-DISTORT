@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Snare Fizz",
+  "category": "Drums",
+  "description": "Wavefolding above 200 Hz at 35 % mix.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Buzzing, fizzy snare texture.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 8,
+    "distMix": 0.35,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0.9,
+    "preEqOn": true,
+    "preHpFreq": 200,
+    "preHpSlope": "12 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -5.36,
+    "generatedDb": -9.5,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Knee Clip",
+  "category": "Mastering",
+  "description": "Symmetric clipping with a wide knee.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Transparent peak shaving.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 2,
+    "distKnee": 0.8,
+    "distOn": true,
+    "distType": "Symmetric Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -0.83,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.86,
+    "outputPeakDb": -2.5,
+    "generatedDb": -32.4,
+    "latencySamples48k": 74
+  }
+}

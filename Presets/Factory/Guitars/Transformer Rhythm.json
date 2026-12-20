@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Transformer Rhythm",
+  "category": "Guitars",
+  "description": "Warm driver into transformer saturation.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Dense, weighty rhythm.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Saturator"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distOn": false,
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": 12.98,
+    "satDrive": 12,
+    "satOn": true,
+    "satType": "Transformer"
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.27,
+    "outputPeakDb": -0.3,
+    "generatedDb": -0.1,
+    "latencySamples48k": 134
+  }
+}

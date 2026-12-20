@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Organ Hot Preamp",
+  "category": "Piano & Keys",
+  "description": "Three-stage tube-style driver.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Saturated organ preamp.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 16,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvStages": 3,
+    "excOn": false,
+    "outputGain": -18.54,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -9.96,
+    "generatedDb": -1.8,
+    "latencySamples48k": 68
+  }
+}

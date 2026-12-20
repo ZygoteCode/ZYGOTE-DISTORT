@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Grand Clarity",
+  "category": "Piano & Keys",
+  "description": "Presence exciter under an adaptive presence-weighted budget.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Clear grand piano.",
+  "intensity": "Subtle",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -32,
+    "budgetOn": true,
+    "budgetProfile": "Presence",
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.3,
+    "excMode": "Presence",
+    "excOn": true,
+    "intelligence": "Adaptive",
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -3.77,
+    "generatedDb": -45.7,
+    "latencySamples48k": 66
+  }
+}

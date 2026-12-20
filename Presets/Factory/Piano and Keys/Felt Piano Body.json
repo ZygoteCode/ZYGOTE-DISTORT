@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Felt Piano Body",
+  "category": "Piano & Keys",
+  "description": "Body exciter and tape saturation into a 9 kHz low-pass.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Soft, intimate felt piano.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.2,
+    "excMode": "Body",
+    "excOn": true,
+    "outputGain": -0.96,
+    "postEqOn": true,
+    "postLpFreq": 9000,
+    "postLpSlope": "12 dB/oct",
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -4.53,
+    "generatedDb": -23.2,
+    "latencySamples48k": 132
+  }
+}

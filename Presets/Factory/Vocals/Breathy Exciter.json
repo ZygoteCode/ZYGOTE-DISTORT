@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Breathy Exciter",
+  "category": "Vocals",
+  "description": "Soft air exciter with high dynamic sensitivity.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Gentle breath and sheen on quiet passages, restrained on loud ones.",
+  "intensity": "Subtle",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excDynamic": 0.8,
+    "excMode": "Air",
+    "excOn": true,
+    "excShift": -0.46,
+    "excSoftness": 0.8,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -7.84,
+    "generatedDb": -51.5,
+    "latencySamples48k": 66
+  }
+}

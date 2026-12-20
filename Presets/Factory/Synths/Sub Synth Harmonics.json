@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Sub Synth Harmonics",
+  "category": "Synths",
+  "description": "Low-end harmonics exciter.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Audible sub bass on small speakers.",
+  "intensity": "Moderate",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.35,
+    "excMode": "Low-End Harmonics",
+    "excOn": true,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -5.48,
+    "generatedDb": -35.7,
+    "latencySamples48k": 66
+  }
+}

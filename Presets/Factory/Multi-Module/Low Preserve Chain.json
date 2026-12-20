@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Low Preserve Chain",
+  "category": "Multi-Module",
+  "description": "Heavy driver and tube saturation with the content below 150 Hz kept linear.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Heavy drive, clean low end.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Saturator"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Heavy",
+    "drvOn": true,
+    "drvStages": 3,
+    "excOn": false,
+    "lowPreserve": 150,
+    "outputGain": -16.55,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -3.57,
+    "generatedDb": -4.7,
+    "latencySamples48k": 134
+  }
+}

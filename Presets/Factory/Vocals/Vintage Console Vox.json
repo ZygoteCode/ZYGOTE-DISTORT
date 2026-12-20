@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Vintage Console Vox",
+  "category": "Vocals",
+  "description": "Console-inspired saturation with a slight 10 kHz shelf after it.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Classic polished vocal colour.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0.35,
+    "postEqOn": true,
+    "postHsFreq": 10000,
+    "postHsGain": 1.5,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Console"
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -8.3,
+    "generatedDb": -26.3,
+    "latencySamples48k": 67
+  }
+}

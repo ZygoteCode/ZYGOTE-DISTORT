@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Sine Shaper Lead",
+  "category": "Synths",
+  "description": "Sine shaper.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Smooth, bell-like overtones.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 8,
+    "distOn": true,
+    "distType": "Sine Shaper",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -6.23,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -10.6,
+    "generatedDb": -11.8,
+    "latencySamples48k": 74
+  }
+}

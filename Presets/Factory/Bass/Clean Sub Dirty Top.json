@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Clean Sub Dirty Top",
+  "category": "Bass",
+  "description": "Two bands at 150 Hz: hard clipping only above the crossover.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Distorted bass texture over an untouched sub.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Dist": false,
+    "b1Drv": false,
+    "b1Exc": false,
+    "b1Sat": false,
+    "bands": 2,
+    "distDrive": 16,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.78,
+    "satOn": false,
+    "xover1": 150,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -7.54,
+    "generatedDb": -15.3,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bus Width",
+  "category": "Mix Bus",
+  "description": "Mid/side: tube saturation on the side only, with harmonic spread.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Wider mix.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "harmonicSpread": 0.3,
+    "outputGain": -0.6,
+    "satDrive": 6,
+    "satOn": true,
+    "satTarget": "Right / Side",
+    "satType": "Tube",
+    "stereoMode": "Mid/Side"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.5,
+    "generatedDb": -26.1,
+    "latencySamples48k": 67
+  }
+}

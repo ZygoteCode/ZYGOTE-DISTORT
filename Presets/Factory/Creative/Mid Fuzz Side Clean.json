@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Mid Fuzz Side Clean",
+  "category": "Creative",
+  "description": "Mid/side: extreme driver on the mid signal only.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Fuzzy centre, clean sides.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 14,
+    "drvMode": "Extreme",
+    "drvOn": true,
+    "drvStages": 3,
+    "drvTarget": "Left / Mid",
+    "excOn": false,
+    "outputGain": -10.21,
+    "satOn": false,
+    "stereoMode": "Mid/Side"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -10.33,
+    "generatedDb": -7.5,
+    "latencySamples48k": 68
+  }
+}

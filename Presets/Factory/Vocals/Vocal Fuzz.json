@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Vocal Fuzz",
+  "category": "Vocals",
+  "description": "Foldback distortion at 50 % with a 7 kHz low-pass.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Buzzing, broken-up vocal effect.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 18,
+    "distMix": 0.5,
+    "distOn": true,
+    "distType": "Foldback",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 1.52,
+    "postEqOn": true,
+    "postLpFreq": 7000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -10.39,
+    "generatedDb": -2.0,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dub Bass",
+  "category": "Bass",
+  "description": "Soft tape saturation into a 4 kHz low-pass.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Round, dark dub bass.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -4.29,
+    "postEqOn": true,
+    "postLpFreq": 4000,
+    "postLpSlope": "12 dB/oct",
+    "satDrive": 9,
+    "satOn": true,
+    "satSoftness": 0.8,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -11.3,
+    "generatedDb": -19.4,
+    "latencySamples48k": 67
+  }
+}

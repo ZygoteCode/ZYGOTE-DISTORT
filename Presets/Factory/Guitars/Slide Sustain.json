@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Slide Sustain",
+  "category": "Guitars",
+  "description": "Tube driver with compression and more drive on sustained notes.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Long, singing sustain.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 0,
+    "distOn": false,
+    "drvCompression": 0.6,
+    "drvDrive": 14,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvStages": 2,
+    "dynamicsAmount": 0.6,
+    "excOn": false,
+    "lowLevel": 0,
+    "outputGain": -16.22,
+    "peakGuard": 0,
+    "satOn": false,
+    "sustainDrive": 4
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -7.34,
+    "generatedDb": 5.4,
+    "latencySamples48k": 68
+  }
+}

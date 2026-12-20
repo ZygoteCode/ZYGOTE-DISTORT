@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Side Shimmer",
+  "category": "Synths",
+  "description": "Mid/side: air excitation on the side signal only.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Airy width, solid centre.",
+  "intensity": "Moderate",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.35,
+    "excMode": "Air",
+    "excOn": true,
+    "excShift": -0.46,
+    "excTarget": "Right / Side",
+    "outputGain": 0,
+    "satOn": false,
+    "stereoMode": "Mid/Side"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -5.45,
+    "generatedDb": -45.7,
+    "latencySamples48k": 66
+  }
+}

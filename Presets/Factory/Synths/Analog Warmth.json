@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Analog Warmth",
+  "category": "Synths",
+  "description": "Tube saturation.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Warmer, less sterile synth.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.94,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.19,
+    "outputPeakDb": -8.15,
+    "generatedDb": -15.2,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Megaphone",
+  "category": "Vocals",
+  "description": "Diode-inspired asymmetric clipping of a 600 Hz - 3 kHz band with a resonant mid boost.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Loud-hailer style, aggressive and narrow.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 22,
+    "distOn": true,
+    "distShape": 0.7,
+    "distType": "Diode-Inspired",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.39,
+    "postB1Freq": 1800,
+    "postB1Gain": 6,
+    "postB1Q": 1.2,
+    "postEqOn": true,
+    "preEqOn": true,
+    "preHpFreq": 600,
+    "preHpSlope": "24 dB/oct",
+    "preLpFreq": 3000,
+    "preLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -10.78,
+    "generatedDb": -5.2,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Soft Keys Lift",
+  "category": "Piano & Keys",
+  "description": "Soft saturation with more drive on quiet passages.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Quiet playing gains presence.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 0,
+    "distOn": false,
+    "drvOn": false,
+    "dynamicsAmount": 0.7,
+    "excOn": false,
+    "lowLevel": 6,
+    "outputGain": -1.47,
+    "peakGuard": 0,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Soft",
+    "sustainDrive": 0
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -5.71,
+    "generatedDb": -24.1,
+    "latencySamples48k": 67
+  }
+}

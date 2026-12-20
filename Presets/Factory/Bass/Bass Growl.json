@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Growl",
+  "category": "Bass",
+  "description": "Two-stage crunch driver; content below 100 Hz kept linear.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Growl in the mids with a clean sub.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "lowPreserve": 100,
+    "outputGain": -11,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -6.69,
+    "generatedDb": -9.7,
+    "latencySamples48k": 68
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Ring Mod Robot",
+  "category": "Creative",
+  "description": "Ring modulation at 120 Hz, full depth.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Robotic voice effect.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRing": 120,
+    "distShape": 1,
+    "distType": "Ring Modulation",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 2.95,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.08,
+    "generatedDb": 60,
+    "latencySamples48k": 74
+  }
+}

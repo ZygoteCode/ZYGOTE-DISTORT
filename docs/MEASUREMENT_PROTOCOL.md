@@ -28,9 +28,11 @@ campioni (assestamento, latenza) e analisi degli ultimi N campioni.
 Definizioni:
 
 - **THD** = 10·log10(Σ_{m≥2, mk<N/2} |X(mk)|² / |X(k)|²);
-- **inarmonico** = energia di tutti i bin che non sono DC, fondamentale o armoniche sotto Nyquist,
+- **inarmonico** = energia dei bin sotto 20 kHz che non sono DC, fondamentale o armoniche,
   relativa alla fondamentale (alias + intermodulazione + rumore); con il tono a 5 kHz è dominato
-  dall'aliasing;
+  dall'aliasing. Il valore a banda piena (fino a Nyquist) è riportato a parte: tra 20 kHz e Nyquist
+  compaiono prodotti della banda di transizione dei filtri half-band, indipendenti dal fattore di
+  oversampling. Senza fondamentale in uscita (raddrizzatore a onda intera) i rapporti sono "n/a";
 - **IMD** = energia delle bande laterali relativa al tono a 7 kHz;
 - **null** = livello di (a − b) relativo ad a, per due percorsi che devono coincidere.
 
@@ -43,6 +45,7 @@ Definizioni:
 | ModuleTests | null del gemello (< −60 dB; Driver < −50 dB); bypass esatto e ritardato; uscita solo dispari con pari < −100 dB; comportamento dipendente dalla frequenza (Transformer); Exciter (fondamentale invariata, livelli H2/H3); sag del Driver |
 | EngineTests | nessun modulo = ritardo di un campione; latenza = misura per ogni topologia; output bit-identico per blocchi 1/32/512/casuali; zero allocazioni nel processo; NaN/Inf/1e30 → uscita finita; multibanda piatta (1-8 bande, LR4/LR8); M/S trasparente; monitor Harmonics e Harmonics = 0; budget; auto gain (entro 0.25 LU, misurato 0.001 LU); cambi strutturali |
 | ParamTableTests | ID e nomi unici, default nei range, mappatura per ID, codifica ordine/corsie |
+| ModuleTests (distinti) | ogni coppia di algoritmi di ogni motore differisce di più di −50 dB su materiale misto (418 confronti) |
 
 ## 4. Verifiche del plugin (`Tests/Integration`)
 

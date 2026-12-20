@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Tape Drums",
+  "category": "Drums",
+  "description": "Tape saturation with soft top and generated harmonics limited to 12 kHz.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Warm, rounded vintage drum sound.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "hEqHighCut": 12000,
+    "outputGain": -3.77,
+    "satDrive": 10,
+    "satOn": true,
+    "satSoftness": 0.6,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -4.57,
+    "generatedDb": -14.0,
+    "latencySamples48k": 67
+  }
+}

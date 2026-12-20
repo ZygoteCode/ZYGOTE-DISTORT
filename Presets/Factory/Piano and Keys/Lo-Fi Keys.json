@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Lo-Fi Keys",
+  "category": "Piano & Keys",
+  "description": "10-bit reduction and tape saturation into a 6 kHz low-pass.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Dusty lo-fi keys.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distBits": 10,
+    "distDrive": 0,
+    "distOn": true,
+    "distType": "Bit Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.01,
+    "postEqOn": true,
+    "postLpFreq": 6000,
+    "postLpSlope": "24 dB/oct",
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -6.58,
+    "generatedDb": -19.4,
+    "latencySamples48k": 140
+  }
+}

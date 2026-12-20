@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Whisper Enhancer",
+  "category": "Vocals",
+  "description": "Detail exciter above 3 kHz with extra drive on low-level passages.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Whispers and quiet words become clearer.",
+  "intensity": "Moderate",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 0,
+    "distOn": false,
+    "drvOn": false,
+    "dynamicsAmount": 0.6,
+    "excAmount": 0.3,
+    "excDynamic": 0.3,
+    "excMode": "Detail",
+    "excOn": true,
+    "lowLevel": 6,
+    "outputGain": 0,
+    "peakGuard": 0,
+    "satOn": false,
+    "sustainDrive": 0
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -7.84,
+    "generatedDb": -41.4,
+    "latencySamples48k": 66
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Octave Up Bass",
+  "category": "Bass",
+  "description": "Full-wave rectification at 30 % mix (adds the octave).",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Octave-up layer on the bass.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distMix": 0.3,
+    "distOn": true,
+    "distType": "Full-Wave Rectification",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 2.78,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -5.97,
+    "generatedDb": -4.4,
+    "latencySamples48k": 74
+  }
+}

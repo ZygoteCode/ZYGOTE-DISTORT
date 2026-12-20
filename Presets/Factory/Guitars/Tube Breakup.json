@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Tube Breakup",
+  "category": "Guitars",
+  "description": "Tube-style driver with a little supply sag.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Touch-sensitive breakup.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvSag": 0.3,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -10.61,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -4.47,
+    "generatedDb": -4.9,
+    "latencySamples48k": 68
+  }
+}

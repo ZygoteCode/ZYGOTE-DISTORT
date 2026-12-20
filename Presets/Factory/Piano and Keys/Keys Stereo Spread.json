@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Keys Stereo Spread",
+  "category": "Piano & Keys",
+  "description": "Tube saturation with harmonic spread.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Wider keys.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "harmonicSpread": 0.6,
+    "outputGain": -2.27,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -3.35,
+    "generatedDb": -12.6,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Destroyed Drums",
+  "category": "Creative",
+  "description": "Destructive transient mode with very hard clipping.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Obliterated transients.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 30,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.72,
+    "satOn": false,
+    "transientAmount": 1,
+    "transientMode": "Destroy"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -7.14,
+    "generatedDb": -1.2,
+    "latencySamples48k": 74
+  }
+}

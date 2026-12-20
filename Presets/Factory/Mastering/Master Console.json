@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Console",
+  "category": "Mastering",
+  "description": "Console saturation.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Console colour.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 1.77,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Console"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.86,
+    "outputPeakDb": -2.72,
+    "generatedDb": -28.7,
+    "latencySamples48k": 67
+  }
+}

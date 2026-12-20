@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bus Presence",
+  "category": "Mix Bus",
+  "description": "Presence exciter.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "More forward mix.",
+  "intensity": "Subtle",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.15,
+    "excMode": "Presence",
+    "excOn": true,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -2.41,
+    "generatedDb": -38.1,
+    "latencySamples48k": 66
+  }
+}

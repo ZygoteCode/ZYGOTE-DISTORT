@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Parallel Drum Smash",
+  "category": "Drums",
+  "description": "Hard clipping at 30 % mix with transient preservation.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Huge sustain and density under clean hits.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 20,
+    "distMix": 0.3,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.13,
+    "satOn": false,
+    "transientAmount": 0.8,
+    "transientMode": "Preserve"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -3.77,
+    "generatedDb": -13.6,
+    "latencySamples48k": 74
+  }
+}

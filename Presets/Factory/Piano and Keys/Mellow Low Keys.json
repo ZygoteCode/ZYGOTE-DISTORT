@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Mellow Low Keys",
+  "category": "Piano & Keys",
+  "description": "Two bands at 300 Hz: tube saturation in the low band only.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Warm low register, untouched top.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b2Dist": false,
+    "b2Drv": false,
+    "b2Exc": false,
+    "b2Sat": false,
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.52,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube",
+    "xover1": 300,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -3.01,
+    "generatedDb": -19.1,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Breakbeat Crush",
+  "category": "Drums",
+  "description": "Sample-rate reduction to 12 kHz at 60 % mix.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Sampler-style aliased break.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 3,
+    "distMix": 0.6,
+    "distOn": true,
+    "distRate": 12000,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 1.16,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -3.78,
+    "generatedDb": -9.0,
+    "latencySamples48k": 74
+  }
+}

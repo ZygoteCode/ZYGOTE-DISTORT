@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Clav Bite",
+  "category": "Piano & Keys",
+  "description": "Asymmetric saturation with a detail exciter.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Funky, biting clavinet.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excMode": "Detail",
+    "excOn": true,
+    "outputGain": -4.47,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Asymmetric"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.95,
+    "outputPeakDb": -2.88,
+    "generatedDb": -11.8,
+    "latencySamples48k": 132
+  }
+}

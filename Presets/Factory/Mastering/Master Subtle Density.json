@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Subtle Density",
+  "category": "Mastering",
+  "description": "Soft saturation at minimal drive.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Barely audible density.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -0.66,
+    "satDrive": 2,
+    "satOn": true,
+    "satType": "Soft"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.86,
+    "outputPeakDb": -3.14,
+    "generatedDb": -26.5,
+    "latencySamples48k": 67
+  }
+}

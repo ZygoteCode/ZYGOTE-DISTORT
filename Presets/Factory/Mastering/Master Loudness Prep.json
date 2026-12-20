@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Loudness Prep",
+  "category": "Mastering",
+  "description": "Soft clipping and tape saturation with balanced transients.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Denser master before limiting.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 4,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.54,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Tape",
+    "transientAmount": 0.4,
+    "transientMode": "Balanced"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.87,
+    "outputPeakDb": -5.3,
+    "generatedDb": -23.1,
+    "latencySamples48k": 140
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Sample Rate Crusher",
+  "category": "Creative",
+  "description": "Sample-rate reduction to 6 kHz.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Heavy aliasing.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRate": 6000,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 1.17,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -4.05,
+    "generatedDb": -5.8,
+    "latencySamples48k": 74
+  }
+}

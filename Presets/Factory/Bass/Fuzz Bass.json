@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Fuzz Bass",
+  "category": "Bass",
+  "description": "Foldback distortion at 60 % with the sub below 80 Hz kept linear.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Fuzzy, buzzing bass.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 14,
+    "distMix": 0.6,
+    "distOn": true,
+    "distType": "Foldback",
+    "drvOn": false,
+    "excOn": false,
+    "lowPreserve": 80,
+    "outputGain": -9.51,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.92,
+    "outputPeakDb": -8.42,
+    "generatedDb": -4.1,
+    "latencySamples48k": 74
+  }
+}

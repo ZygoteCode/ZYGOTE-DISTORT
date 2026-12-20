@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Heavy Rhythm",
+  "category": "Guitars",
+  "description": "Heavy three-stage driver between a 100 Hz high-pass and an 8 kHz low-pass.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Tight high-gain rhythm.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 18,
+    "drvMode": "Heavy",
+    "drvOn": true,
+    "drvStages": 3,
+    "excOn": false,
+    "outputGain": -12.82,
+    "postEqOn": true,
+    "postLpFreq": 8000,
+    "postLpSlope": "24 dB/oct",
+    "preEqOn": true,
+    "preHpFreq": 100,
+    "preHpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -15.21,
+    "generatedDb": -5.0,
+    "latencySamples48k": 68
+  }
+}

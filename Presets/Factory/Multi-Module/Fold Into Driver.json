@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Fold Into Driver",
+  "category": "Multi-Module",
+  "description": "Wavefolding followed by a push driver.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Folded harmonics smoothed by the driver.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Driver"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "0,1,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvDrive": 10,
+    "drvMode": "Push",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -9.68,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -12.47,
+    "generatedDb": -2.5,
+    "latencySamples48k": 141
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Airy Vocal",
+  "category": "Vocals",
+  "description": "Air exciter around 10 kHz with dynamic excitation, plus gentle soft saturation.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Open, breathy top end that follows the performance.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.35,
+    "excDynamic": 0.6,
+    "excMode": "Air",
+    "excOn": true,
+    "excShift": -0.14,
+    "outputGain": -1.2,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Soft"
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -8.42,
+    "generatedDb": -28.0,
+    "latencySamples48k": 132
+  }
+}

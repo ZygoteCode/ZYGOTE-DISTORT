@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Room Destroyer",
+  "category": "Drums",
+  "description": "Very hard clipping of the room above 150 Hz with destructive transient mode.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Exploding, compressed room sound.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 30,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "globalDrive": 6,
+    "outputGain": -1.3,
+    "preEqOn": true,
+    "preHpFreq": 150,
+    "preHpSlope": "24 dB/oct",
+    "satOn": false,
+    "transientAmount": 0.8,
+    "transientMode": "Destroy"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -8.63,
+    "generatedDb": -0.8,
+    "latencySamples48k": 74
+  }
+}

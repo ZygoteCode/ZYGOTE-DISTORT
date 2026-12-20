@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Rhodes Bell",
+  "category": "Piano & Keys",
+  "description": "Detail exciter with soft saturation.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Bell-like tines.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.2,
+    "excMode": "Detail",
+    "excOn": true,
+    "outputGain": -1.04,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Soft"
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -5.35,
+    "generatedDb": -25.9,
+    "latencySamples48k": 132
+  }
+}

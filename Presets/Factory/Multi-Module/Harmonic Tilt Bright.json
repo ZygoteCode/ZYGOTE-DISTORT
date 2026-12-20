@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Harmonic Tilt Bright",
+  "category": "Multi-Module",
+  "description": "Tube and presence with the generated components tilted up, none below 400 Hz.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Bright, clean harmonics.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.2,
+    "excMode": "Presence",
+    "excOn": true,
+    "hEqLowCut": 400,
+    "hEqTilt": 6,
+    "outputGain": -3.4,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -3.21,
+    "generatedDb": -15.5,
+    "latencySamples48k": 132
+  }
+}

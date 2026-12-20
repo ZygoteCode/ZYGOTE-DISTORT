@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Kick Drive",
+  "category": "Drums",
+  "description": "Heavy two-stage driver with the content below 40 Hz kept linear.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Aggressive, distorted kick with a clean sub.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Heavy",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "lowPreserve": 40,
+    "outputGain": -7.13,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -7.34,
+    "generatedDb": -12.9,
+    "latencySamples48k": 68
+  }
+}

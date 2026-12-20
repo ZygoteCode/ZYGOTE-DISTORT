@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bus Soft Clip",
+  "category": "Mix Bus",
+  "description": "Soft clipping with the soft output ceiling at -0.3 dB.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Controlled peaks, denser mix.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distDrive": 4,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.98,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -4.29,
+    "generatedDb": -42.9,
+    "latencySamples48k": 74
+  }
+}

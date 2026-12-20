@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "808 Saturation",
+  "category": "Drums",
+  "description": "Two bands at 150 Hz: tube saturation only in the low band.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Thicker, more audible 808 while the top of the kit stays clean.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b2Dist": false,
+    "b2Drv": false,
+    "b2Exc": false,
+    "b2Sat": false,
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.25,
+    "satDrive": 10,
+    "satOn": true,
+    "satType": "Tube",
+    "xover1": 150,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -3.56,
+    "generatedDb": -12.0,
+    "latencySamples48k": 67
+  }
+}

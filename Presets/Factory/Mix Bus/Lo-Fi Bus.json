@@ -1,0 +1,45 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Lo-Fi Bus",
+  "category": "Mix Bus",
+  "description": "Tape saturation plus sample-rate reduction at 30 % into a 9 kHz low-pass.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Lo-fi mix character.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distMix": 0.3,
+    "distOn": true,
+    "distRate": 16000,
+    "distType": "Sample Rate Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.34,
+    "postEqOn": true,
+    "postLpFreq": 9000,
+    "postLpSlope": "24 dB/oct",
+    "satDrive": 10,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.6,
+    "generatedDb": -14.6,
+    "latencySamples48k": 140
+  }
+}

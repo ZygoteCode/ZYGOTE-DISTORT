@@ -1,0 +1,47 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Full Chain Aggressive",
+  "category": "Multi-Module",
+  "description": "Crunch driver, hard clipping, transistor saturation and presence excitation in series.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Aggressive full chain.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 10,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvDrive": 12,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.25,
+    "excMode": "Presence",
+    "excOn": true,
+    "outputGain": -11.93,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Transistor"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -14.05,
+    "generatedDb": -2.5,
+    "latencySamples48k": 272
+  }
+}

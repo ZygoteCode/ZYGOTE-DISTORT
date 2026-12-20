@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Split Body And Grit",
+  "category": "Multi-Module",
+  "description": "Split routing: soft saturation on lane A, heavy hard clipping on lane B at 25 %.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Clean body with a layer of grit.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "1,0,1,0"
+  },
+  "parameters": {
+    "distDrive": 18,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "laneBalance": 0.25,
+    "outputGain": -2.52,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Soft",
+    "topology": "Split"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.94,
+    "generatedDb": -13.8,
+    "latencySamples48k": 74
+  }
+}

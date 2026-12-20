@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Extreme Lead",
+  "category": "Guitars",
+  "description": "Four-stage extreme driver with a 7 kHz low-pass.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Maximum sustain lead.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 22,
+    "drvMode": "Extreme",
+    "drvOn": true,
+    "drvStages": 4,
+    "excOn": false,
+    "outputGain": -13.92,
+    "postEqOn": true,
+    "postLpFreq": 7000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -16.31,
+    "generatedDb": -2.8,
+    "latencySamples48k": 68
+  }
+}

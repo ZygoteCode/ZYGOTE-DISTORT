@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Pad Movement",
+  "category": "Synths",
+  "description": "Tube saturation with less drive on attacks and more on sustain.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Swelling, evolving pad.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": -4,
+    "distOn": false,
+    "drvOn": false,
+    "dynamicsAmount": 0.7,
+    "excOn": false,
+    "lowLevel": 0,
+    "outputGain": -3.1,
+    "peakGuard": 0,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tube",
+    "sustainDrive": 4
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.19,
+    "outputPeakDb": -9.18,
+    "generatedDb": -10.4,
+    "latencySamples48k": 67
+  }
+}

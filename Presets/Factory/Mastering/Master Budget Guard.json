@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Budget Guard",
+  "category": "Mastering",
+  "description": "Tube saturation and air excitation under a conservative budget.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Safe, controlled colour.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -38,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.1,
+    "excMode": "Air",
+    "excOn": true,
+    "intelligence": "Conservative",
+    "outputGain": 9.92,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.88,
+    "outputPeakDb": -0.3,
+    "generatedDb": -41.6,
+    "latencySamples48k": 132
+  }
+}

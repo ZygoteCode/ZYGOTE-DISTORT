@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Odd Harmonics",
+  "category": "Bass",
+  "description": "Chebyshev targeting of the 3rd and 5th harmonics.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Hollow, reedy bass tone.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distH2": 0,
+    "distH3": 0.25,
+    "distH4": 0,
+    "distH5": 0.08,
+    "distH6": 0,
+    "distOn": true,
+    "distType": "Chebyshev",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -20.15,
+    "outputPeakDb": -10.47,
+    "generatedDb": -31.7,
+    "latencySamples48k": 74
+  }
+}

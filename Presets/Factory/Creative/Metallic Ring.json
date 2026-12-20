@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Metallic Ring",
+  "category": "Creative",
+  "description": "Ring modulation at 1.3 kHz, 60 % depth.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Metallic shimmer.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 0,
+    "distOn": true,
+    "distRing": 1300,
+    "distShape": 0.6,
+    "distType": "Ring Modulation",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 3.54,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -0.58,
+    "generatedDb": 0.4,
+    "latencySamples48k": 74
+  }
+}

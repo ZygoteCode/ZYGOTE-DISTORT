@@ -1,0 +1,48 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Everything Half Mix",
+  "category": "Multi-Module",
+  "description": "All four engines in series at strong settings, global mix 50 %.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Strong colour blended with the dry signal.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 10,
+    "distOn": true,
+    "distType": "Asymmetric Clip",
+    "drvDrive": 12,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.4,
+    "excMode": "Presence",
+    "excOn": true,
+    "mix": 0.5,
+    "outputGain": -5.91,
+    "satDrive": 10,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -10.36,
+    "generatedDb": -2.1,
+    "latencySamples48k": 272
+  }
+}

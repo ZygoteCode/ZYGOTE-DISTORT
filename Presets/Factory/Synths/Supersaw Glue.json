@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Supersaw Glue",
+  "category": "Synths",
+  "description": "Console saturation under an adaptive budget.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Cohesive supersaw stack.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -30,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Adaptive",
+    "outputGain": 0.85,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Console"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -7.29,
+    "generatedDb": -32.1,
+    "latencySamples48k": 67
+  }
+}

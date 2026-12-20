@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Clap Spread",
+  "category": "Drums",
+  "description": "Asymmetric saturation with a strong mirrored harmonic spread.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Wider claps and percussion.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "harmonicSpread": 0.6,
+    "outputGain": -4.06,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Asymmetric"
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -0.3,
+    "generatedDb": -11.1,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Crushed Stereo",
+  "category": "Creative",
+  "description": "6-bit reduction with maximum harmonic spread and channel drive offset.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Wide, unstable crush.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "channelOffset": 4,
+    "distBits": 6,
+    "distDrive": 0,
+    "distOn": true,
+    "distType": "Bit Reduction",
+    "drvOn": false,
+    "excOn": false,
+    "harmonicSpread": 1,
+    "outputGain": -0.58,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -1.07,
+    "generatedDb": -22.0,
+    "latencySamples48k": 74
+  }
+}

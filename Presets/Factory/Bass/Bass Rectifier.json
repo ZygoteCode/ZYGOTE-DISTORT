@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Rectifier",
+  "category": "Bass",
+  "description": "Half-wave rectification at 40 % mix.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Hollow, octave-rich bass.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 8,
+    "distMix": 0.4,
+    "distOn": true,
+    "distType": "Half-Wave Rectification",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0.65,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -7.33,
+    "generatedDb": -9.2,
+    "latencySamples48k": 74
+  }
+}

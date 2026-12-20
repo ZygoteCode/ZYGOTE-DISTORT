@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bass Grind",
+  "category": "Bass",
+  "description": "Four-stage extreme driver with a linear sub and a 5 kHz low-pass.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Grinding, saturated bass.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Extreme",
+    "drvOn": true,
+    "drvStages": 4,
+    "excOn": false,
+    "lowPreserve": 100,
+    "outputGain": -13.79,
+    "postEqOn": true,
+    "postLpFreq": 5000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -8.73,
+    "generatedDb": -6.8,
+    "latencySamples48k": 68
+  }
+}

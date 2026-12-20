@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Master Harshness Control",
+  "category": "Mastering",
+  "description": "Tube saturation with strict conflict management and a conservative harshness budget.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Warmth with controlled upper mids.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -36,
+    "budgetOn": true,
+    "budgetProfile": "Harshness",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "conflictMode": "Strict",
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Conservative",
+    "outputGain": 10.41,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.89,
+    "outputPeakDb": -0.3,
+    "generatedDb": -41.2,
+    "latencySamples48k": 67
+  }
+}

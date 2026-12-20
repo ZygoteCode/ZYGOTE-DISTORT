@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "808 Distortion",
+  "category": "Bass",
+  "description": "Tube-inspired distortion with a 6 kHz low-pass.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Distorted, aggressive 808.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 18,
+    "distOn": true,
+    "distType": "Tube-Inspired",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -10.4,
+    "postEqOn": true,
+    "postLpFreq": 6000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.92,
+    "outputPeakDb": -5.66,
+    "generatedDb": 7.8,
+    "latencySamples48k": 74
+  }
+}

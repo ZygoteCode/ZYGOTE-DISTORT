@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Synth Bass Bite",
+  "category": "Bass",
+  "description": "Asymmetric clipping at 50 % mix.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Bite and edge on synth bass.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 10,
+    "distMix": 0.5,
+    "distOn": true,
+    "distType": "Asymmetric Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.49,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -9.8,
+    "generatedDb": -22.4,
+    "latencySamples48k": 74
+  }
+}

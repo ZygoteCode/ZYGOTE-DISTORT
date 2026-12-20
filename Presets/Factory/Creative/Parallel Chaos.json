@@ -1,0 +1,48 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Parallel Chaos",
+  "category": "Creative",
+  "description": "Parallel routing of all four engines at high drive.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Dense, chaotic wall of harmonics.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 14,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvDrive": 14,
+    "drvMode": "Heavy",
+    "drvOn": true,
+    "drvStages": 3,
+    "excAmount": 0.5,
+    "excMode": "Detail",
+    "excOn": true,
+    "outputGain": -1.96,
+    "satDrive": 14,
+    "satOn": true,
+    "satType": "Diode",
+    "topology": "Parallel"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.97,
+    "generatedDb": -4.8,
+    "latencySamples48k": 74
+  }
+}

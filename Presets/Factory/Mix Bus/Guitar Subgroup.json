@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Guitar Subgroup",
+  "category": "Mix Bus",
+  "description": "Warm driver with harmonic spread.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Wider, denser guitar group.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "harmonicSpread": 0.3,
+    "outputGain": -6.49,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.57,
+    "generatedDb": -7.1,
+    "latencySamples48k": 68
+  }
+}

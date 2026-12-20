@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Conservative Chain",
+  "category": "Multi-Module",
+  "description": "Tube saturation and air excitation with the conservative ZHIA mode.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Safe, polished colour.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -32,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.15,
+    "excMode": "Air",
+    "excOn": true,
+    "intelligence": "Conservative",
+    "outputGain": 9.35,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.28,
+    "outputPeakDb": -0.3,
+    "generatedDb": -35.7,
+    "latencySamples48k": 132
+  }
+}

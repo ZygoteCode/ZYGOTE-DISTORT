@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "EP Bark",
+  "category": "Piano & Keys",
+  "description": "Warm driver with more drive on attacks.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Electric piano barks when played hard.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": 4,
+    "distOn": false,
+    "drvDrive": 10,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "dynamicsAmount": 0.6,
+    "excOn": false,
+    "lowLevel": 0,
+    "outputGain": -6.8,
+    "peakGuard": 0,
+    "satOn": false,
+    "sustainDrive": 0
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -10.18,
+    "generatedDb": -5.3,
+    "latencySamples48k": 68
+  }
+}

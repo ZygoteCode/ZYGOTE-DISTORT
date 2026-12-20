@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Polynomial Warmth",
+  "category": "Synths",
+  "description": "Polynomial curve (2nd and 3rd harmonic).",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Subtle analogue warmth.",
+  "intensity": "Subtle",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 4,
+    "distOn": true,
+    "distShape": 0.6,
+    "distType": "Polynomial",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.92,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -4.93,
+    "generatedDb": -23.6,
+    "latencySamples48k": 74
+  }
+}

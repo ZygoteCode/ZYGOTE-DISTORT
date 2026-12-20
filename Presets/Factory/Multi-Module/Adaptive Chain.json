@@ -1,0 +1,53 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Adaptive Chain",
+  "category": "Multi-Module",
+  "description": "Driver, tape saturation and presence excitation under an adaptive budget, conflict guard and balanced transients.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Full colour that stays controlled.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -24,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "conflictMode": "Guard",
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.2,
+    "excMode": "Presence",
+    "excOn": true,
+    "intelligence": "Adaptive",
+    "outputGain": 10.71,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "transientAmount": 0.5,
+    "transientMode": "Balanced"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.28,
+    "outputPeakDb": -0.3,
+    "generatedDb": -24.4,
+    "latencySamples48k": 199
+  }
+}

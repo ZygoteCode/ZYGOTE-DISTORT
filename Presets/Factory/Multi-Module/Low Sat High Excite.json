@@ -1,0 +1,51 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Low Sat High Excite",
+  "category": "Multi-Module",
+  "description": "Two bands at 500 Hz: saturation below, excitation above.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Warm lows, bright highs.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Dist": false,
+    "b1Drv": false,
+    "b1Exc": false,
+    "b1Sat": true,
+    "b2Dist": false,
+    "b2Drv": false,
+    "b2Exc": true,
+    "b2Sat": false,
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.3,
+    "excMode": "Presence",
+    "excOn": true,
+    "outputGain": -1.53,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tube",
+    "xover1": 500,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -4.38,
+    "generatedDb": -13.1,
+    "latencySamples48k": 132
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Transformer Bus",
+  "category": "Mix Bus",
+  "description": "Transformer saturation.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Weight in the low mids.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.3,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Transformer"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -1.87,
+    "generatedDb": -16.4,
+    "latencySamples48k": 67
+  }
+}

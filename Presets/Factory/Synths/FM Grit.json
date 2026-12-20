@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "FM Grit",
+  "category": "Synths",
+  "description": "Signal-driven delay modulation (frequency modulation).",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Gritty, metallic movement.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distShape": 0.6,
+    "distType": "Frequency Modulation",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.66,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -8.04,
+    "generatedDb": -6.7,
+    "latencySamples48k": 74
+  }
+}

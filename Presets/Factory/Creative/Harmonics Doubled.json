@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Harmonics Doubled",
+  "category": "Creative",
+  "description": "Tube saturation with the generated components scaled by 200 %.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Exaggerated harmonic content.",
+  "intensity": "Strong",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "harmonics": 2,
+    "outputGain": 0.74,
+    "satDrive": 10,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.61,
+    "generatedDb": -3.4,
+    "latencySamples48k": 67
+  }
+}

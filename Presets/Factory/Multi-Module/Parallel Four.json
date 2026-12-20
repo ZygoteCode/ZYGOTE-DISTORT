@@ -1,0 +1,48 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Parallel Four",
+  "category": "Multi-Module",
+  "description": "Parallel routing of all four engines at moderate settings.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Blended multi-character colour.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.25,
+    "excMode": "Air",
+    "excOn": true,
+    "outputGain": -2.31,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "topology": "Parallel"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.17,
+    "generatedDb": -13.6,
+    "latencySamples48k": 74
+  }
+}

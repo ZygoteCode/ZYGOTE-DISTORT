@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Mono Low Saturation",
+  "category": "Mix Bus",
+  "description": "Mid/side and two bands at 150 Hz: saturation of the mid low end only.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Solid mono low end.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b2Dist": false,
+    "b2Drv": false,
+    "b2Exc": false,
+    "b2Sat": false,
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.32,
+    "satDrive": 6,
+    "satOn": true,
+    "satTarget": "Left / Mid",
+    "satType": "Tape",
+    "stereoMode": "Mid/Side",
+    "xover1": 150,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.8,
+    "generatedDb": -30.3,
+    "latencySamples48k": 67
+  }
+}

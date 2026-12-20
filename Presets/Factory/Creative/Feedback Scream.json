@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Feedback Scream",
+  "category": "Creative",
+  "description": "Feedback distortion near the stability limit with a bright feedback tone.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Screaming feedback.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 20,
+    "distFbTone": 4000,
+    "distFeedback": 0.9,
+    "distOn": true,
+    "distType": "Feedback",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -6.02,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.49,
+    "generatedDb": -5.0,
+    "latencySamples48k": 74
+  }
+}

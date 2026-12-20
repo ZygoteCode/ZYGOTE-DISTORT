@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Sag Blues",
+  "category": "Guitars",
+  "description": "Tube-style driver with heavy sag and stage compression.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Spongy, compressed blues tone.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvCompression": 0.4,
+    "drvDrive": 14,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvSag": 0.7,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -10.58,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -2.22,
+    "generatedDb": -0.4,
+    "latencySamples48k": 68
+  }
+}

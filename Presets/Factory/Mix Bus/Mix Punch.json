@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Mix Punch",
+  "category": "Mix Bus",
+  "description": "Punchy transients with transistor saturation.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Punchier mix.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Transistor",
+    "transientAmount": 0.4,
+    "transientMode": "Punch"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -2.98,
+    "generatedDb": -43.1,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dynamic Bus Saturation",
+  "category": "Mix Bus",
+  "description": "Dynamic saturation that responds to level.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Saturation follows the arrangement.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.08,
+    "satDrive": 6,
+    "satDynamic": 0.5,
+    "satOn": true,
+    "satType": "Dynamic"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.64,
+    "generatedDb": -17.7,
+    "latencySamples48k": 67
+  }
+}

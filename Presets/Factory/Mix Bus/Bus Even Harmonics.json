@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bus Even Harmonics",
+  "category": "Mix Bus",
+  "description": "Harmonic saturation balanced towards even harmonics.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Warm, smooth colour.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.15,
+    "satBalance": 0.6,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Harmonic"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -0.77,
+    "generatedDb": -19.8,
+    "latencySamples48k": 67
+  }
+}

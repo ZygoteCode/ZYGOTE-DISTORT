@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Hip-Hop Bus Weight",
+  "category": "Mix Bus",
+  "description": "Low-end harmonics exciter with tube saturation.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Heavy, warm low end.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excMode": "Low-End Harmonics",
+    "excOn": true,
+    "outputGain": -1.13,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.12,
+    "generatedDb": -14.4,
+    "latencySamples48k": 132
+  }
+}

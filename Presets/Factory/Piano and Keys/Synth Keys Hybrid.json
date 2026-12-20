@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Synth Keys Hybrid",
+  "category": "Piano & Keys",
+  "description": "Sine shaper at 50 %.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Synth-like overtones on keys.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distMix": 0.5,
+    "distOn": true,
+    "distType": "Sine Shaper",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.74,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -8.92,
+    "generatedDb": -13.9,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" font-family="Segoe UI, sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#15171b"/>
+<text x="70" y="24" fill="#e8eaee" font-size="15">Inharmonic energy (aliasing) - 5000 Hz sine, -6 dBFS, drive +18 dB</text>
+<line x1="70" y1="330.0" x2="560" y2="330.0" stroke="#32373f"/>
+<text x="64" y="334.0" fill="#a3aab5" text-anchor="end">-140</text>
+<line x1="70" y1="288.6" x2="560" y2="288.6" stroke="#32373f"/>
+<text x="64" y="292.6" fill="#a3aab5" text-anchor="end">-120</text>
+<line x1="70" y1="247.1" x2="560" y2="247.1" stroke="#32373f"/>
+<text x="64" y="251.1" fill="#a3aab5" text-anchor="end">-100</text>
+<line x1="70" y1="205.7" x2="560" y2="205.7" stroke="#32373f"/>
+<text x="64" y="209.7" fill="#a3aab5" text-anchor="end">-80</text>
+<line x1="70" y1="164.3" x2="560" y2="164.3" stroke="#32373f"/>
+<text x="64" y="168.3" fill="#a3aab5" text-anchor="end">-60</text>
+<line x1="70" y1="122.9" x2="560" y2="122.9" stroke="#32373f"/>
+<text x="64" y="126.9" fill="#a3aab5" text-anchor="end">-40</text>
+<line x1="70" y1="81.4" x2="560" y2="81.4" stroke="#32373f"/>
+<text x="64" y="85.4" fill="#a3aab5" text-anchor="end">-20</text>
+<line x1="70" y1="40.0" x2="560" y2="40.0" stroke="#32373f"/>
+<text x="64" y="44.0" fill="#a3aab5" text-anchor="end">0</text>
+<text x="70.0" y="350" fill="#a3aab5" text-anchor="middle">1x</text>
+<text x="168.0" y="350" fill="#a3aab5" text-anchor="middle">2x</text>
+<text x="266.0" y="350" fill="#a3aab5" text-anchor="middle">4x</text>
+<text x="364.0" y="350" fill="#a3aab5" text-anchor="middle">8x</text>
+<text x="462.0" y="350" fill="#a3aab5" text-anchor="middle">16x</text>
+<text x="560.0" y="350" fill="#a3aab5" text-anchor="middle">32x</text>
+<text x="16" y="185" fill="#a3aab5" transform="rotate(-90 16 185)" text-anchor="middle">dB re fundamental</text>
+<polyline points="70.0,83.0 168.0,111.7 266.0,144.8 364.0,167.7 462.0,187.0 560.0,217.9" fill="none" stroke="#e8615a" stroke-width="2"/>
+<circle cx="70.0" cy="83.0" r="3" fill="#e8615a"/>
+<circle cx="168.0" cy="111.7" r="3" fill="#e8615a"/>
+<circle cx="266.0" cy="144.8" r="3" fill="#e8615a"/>
+<circle cx="364.0" cy="167.7" r="3" fill="#e8615a"/>
+<circle cx="462.0" cy="187.0" r="3" fill="#e8615a"/>
+<circle cx="560.0" cy="217.9" r="3" fill="#e8615a"/>
+<rect x="574" y="50" width="14" height="3" fill="#e8615a"/>
+<text x="594" y="54" fill="#e8eaee">Hard Clip, ADAA off</text>
+<polyline points="70.0,119.5 168.0,156.2 266.0,196.0 364.0,235.2 462.0,263.3 560.0,287.4" fill="none" stroke="#62c6e4" stroke-width="2"/>
+<circle cx="70.0" cy="119.5" r="3" fill="#62c6e4"/>
+<circle cx="168.0" cy="156.2" r="3" fill="#62c6e4"/>
+<circle cx="266.0" cy="196.0" r="3" fill="#62c6e4"/>
+<circle cx="364.0" cy="235.2" r="3" fill="#62c6e4"/>
+<circle cx="462.0" cy="263.3" r="3" fill="#62c6e4"/>
+<circle cx="560.0" cy="287.4" r="3" fill="#62c6e4"/>
+<rect x="574" y="68" width="14" height="3" fill="#62c6e4"/>
+<text x="594" y="72" fill="#e8eaee">Hard Clip, ADAA on</text>
+<polyline points="70.0,78.2 168.0,117.2 266.0,163.5 364.0,203.1 462.0,240.9 560.0,274.6" fill="none" stroke="#f0aa3c" stroke-width="2"/>
+<circle cx="70.0" cy="78.2" r="3" fill="#f0aa3c"/>
+<circle cx="168.0" cy="117.2" r="3" fill="#f0aa3c"/>
+<circle cx="266.0" cy="163.5" r="3" fill="#f0aa3c"/>
+<circle cx="364.0" cy="203.1" r="3" fill="#f0aa3c"/>
+<circle cx="462.0" cy="240.9" r="3" fill="#f0aa3c"/>
+<circle cx="560.0" cy="274.6" r="3" fill="#f0aa3c"/>
+<rect x="574" y="86" width="14" height="3" fill="#f0aa3c"/>
+<text x="594" y="90" fill="#e8eaee">Tube-Inspired, ADAA off</text>
+<polyline points="70.0,111.0 168.0,154.9 266.0,213.8 364.0,262.9 462.0,283.9 560.0,283.9" fill="none" stroke="#5fd394" stroke-width="2"/>
+<circle cx="70.0" cy="111.0" r="3" fill="#5fd394"/>
+<circle cx="168.0" cy="154.9" r="3" fill="#5fd394"/>
+<circle cx="266.0" cy="213.8" r="3" fill="#5fd394"/>
+<circle cx="364.0" cy="262.9" r="3" fill="#5fd394"/>
+<circle cx="462.0" cy="283.9" r="3" fill="#5fd394"/>
+<circle cx="560.0" cy="283.9" r="3" fill="#5fd394"/>
+<rect x="574" y="104" width="14" height="3" fill="#5fd394"/>
+<text x="594" y="108" fill="#e8eaee">Tube-Inspired, ADAA on</text>
+<polyline points="70.0,40.0 168.0,47.4 266.0,211.4 364.0,215.4 462.0,215.5 560.0,215.5" fill="none" stroke="#ad86f5" stroke-width="2"/>
+<circle cx="70.0" cy="40.0" r="3" fill="#ad86f5"/>
+<circle cx="168.0" cy="47.4" r="3" fill="#ad86f5"/>
+<circle cx="266.0" cy="211.4" r="3" fill="#ad86f5"/>
+<circle cx="364.0" cy="215.4" r="3" fill="#ad86f5"/>
+<circle cx="462.0" cy="215.5" r="3" fill="#ad86f5"/>
+<circle cx="560.0" cy="215.5" r="3" fill="#ad86f5"/>
+<rect x="574" y="122" width="14" height="3" fill="#ad86f5"/>
+<text x="594" y="126" fill="#e8eaee">Wavefold, ADAA off</text>
+<polyline points="70.0,101.6 168.0,108.4 266.0,227.5 364.0,219.4 462.0,216.5 560.0,215.8" fill="none" stroke="#f2d65e" stroke-width="2"/>
+<circle cx="70.0" cy="101.6" r="3" fill="#f2d65e"/>
+<circle cx="168.0" cy="108.4" r="3" fill="#f2d65e"/>
+<circle cx="266.0" cy="227.5" r="3" fill="#f2d65e"/>
+<circle cx="364.0" cy="219.4" r="3" fill="#f2d65e"/>
+<circle cx="462.0" cy="216.5" r="3" fill="#f2d65e"/>
+<circle cx="560.0" cy="215.8" r="3" fill="#f2d65e"/>
+<rect x="574" y="140" width="14" height="3" fill="#f2d65e"/>
+<text x="594" y="144" fill="#e8eaee">Wavefold, ADAA on</text>
+</svg>

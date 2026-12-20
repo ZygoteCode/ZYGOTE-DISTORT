@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Spectral Edge",
+  "category": "Synths",
+  "description": "Spectral distortion type.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Edgy, upper-mid harmonics.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 10,
+    "distOn": true,
+    "distType": "Spectral",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -4.85,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.19,
+    "outputPeakDb": -7.94,
+    "generatedDb": -27.4,
+    "latencySamples48k": 74
+  }
+}

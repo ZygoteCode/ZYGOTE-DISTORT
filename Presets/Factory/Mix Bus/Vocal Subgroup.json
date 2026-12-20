@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Vocal Subgroup",
+  "category": "Mix Bus",
+  "description": "Tube saturation with a light vocal-clarity exciter.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Cohesive vocal group.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.15,
+    "excMode": "Vocal Clarity",
+    "excOn": true,
+    "outputGain": -1.11,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -6.03,
+    "generatedDb": -14.8,
+    "latencySamples48k": 132
+  }
+}

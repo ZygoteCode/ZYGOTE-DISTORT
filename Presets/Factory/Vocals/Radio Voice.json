@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Radio Voice",
+  "category": "Vocals",
+  "description": "Band-limited (300 Hz - 4 kHz) soft clipping with a mid bump after the curve.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Small-speaker broadcast character.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 14,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.81,
+    "postB1Freq": 1500,
+    "postB1Gain": 4,
+    "postB1Q": 0.8,
+    "postEqOn": true,
+    "preEqOn": true,
+    "preHpFreq": 300,
+    "preHpSlope": "24 dB/oct",
+    "preLpFreq": 4000,
+    "preLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -9.69,
+    "generatedDb": -12.2,
+    "latencySamples48k": 74
+  }
+}

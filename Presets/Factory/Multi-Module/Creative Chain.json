@@ -1,0 +1,46 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Creative Chain",
+  "category": "Multi-Module",
+  "description": "Wavefolding and tape saturation with the creative ZHIA mode (wider limits).",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Bold, evolving texture.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion",
+    "Saturator"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -16,
+    "budgetOn": true,
+    "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distDrive": 10,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Creative",
+    "outputGain": 1.83,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -0.43,
+    "generatedDb": -11.7,
+    "latencySamples48k": 140
+  }
+}

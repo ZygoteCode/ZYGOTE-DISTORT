@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Muted Bass Thump",
+  "category": "Bass",
+  "description": "Body exciter at 120 Hz with light tube saturation.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Thumpy, muted bass.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excMode": "Body",
+    "excOn": true,
+    "excShift": -1.32,
+    "outputGain": -1.17,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -8.93,
+    "generatedDb": -16.5,
+    "latencySamples48k": 132
+  }
+}

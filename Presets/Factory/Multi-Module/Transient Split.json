@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Transient Split",
+  "category": "Multi-Module",
+  "description": "Hard clipping with full transient preservation plus a transient exciter.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Clean attacks, saturated body.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 14,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excAmount": 0.2,
+    "excMode": "Transient",
+    "excOn": true,
+    "outputGain": -5.7,
+    "satOn": false,
+    "transientAmount": 1,
+    "transientMode": "Preserve"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.75,
+    "generatedDb": -15.7,
+    "latencySamples48k": 139
+  }
+}

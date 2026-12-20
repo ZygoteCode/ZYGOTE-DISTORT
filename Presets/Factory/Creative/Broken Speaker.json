@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Broken Speaker",
+  "category": "Creative",
+  "description": "Rectification of a 300 Hz - 4 kHz band.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Blown, rattling speaker.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distDrive": 20,
+    "distOn": true,
+    "distType": "Rectifier",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.32,
+    "preEqOn": true,
+    "preHpFreq": 300,
+    "preHpSlope": "24 dB/oct",
+    "preLpFreq": 4000,
+    "preLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -0.61,
+    "generatedDb": 1.9,
+    "latencySamples48k": 74
+  }
+}

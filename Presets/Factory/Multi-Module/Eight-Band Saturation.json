@@ -1,0 +1,54 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Eight-Band Saturation",
+  "category": "Multi-Module",
+  "description": "Eight bands of tape saturation with alternating band drive.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Detailed, frequency-dependent saturation.",
+  "intensity": "Strong",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Drive": 2,
+    "b2Drive": -2,
+    "b3Drive": 2,
+    "b4Drive": -2,
+    "b5Drive": 2,
+    "b6Drive": -2,
+    "b7Drive": 2,
+    "b8Drive": -2,
+    "bands": 8,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -4.66,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tape",
+    "xover1": 120,
+    "xover2": 400,
+    "xover3": 1200,
+    "xover4": 3000,
+    "xover5": 6000,
+    "xover6": 10000,
+    "xover7": 15000,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -3.45,
+    "generatedDb": -24.6,
+    "latencySamples48k": 67
+  }
+}

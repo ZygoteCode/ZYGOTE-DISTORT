@@ -1,0 +1,44 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Bus Harshness Guard",
+  "category": "Mix Bus",
+  "description": "Tube saturation with strict conflict management and a harshness-weighted budget.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Warmth without extra harshness.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -28,
+    "budgetOn": true,
+    "budgetProfile": "Harshness",
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "conflictMode": "Strict",
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Adaptive",
+    "outputGain": 8.03,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.27,
+    "outputPeakDb": -0.3,
+    "generatedDb": -31.1,
+    "latencySamples48k": 67
+  }
+}

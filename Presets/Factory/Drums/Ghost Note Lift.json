@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Ghost Note Lift",
+  "category": "Drums",
+  "description": "Soft saturation with low-level drive and less drive on attacks.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Ghost notes and room detail come up; hits stay clean.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": -3,
+    "distOn": false,
+    "drvOn": false,
+    "dynamicsAmount": 0.8,
+    "excOn": false,
+    "lowLevel": 6,
+    "outputGain": -1.36,
+    "peakGuard": 0,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Soft",
+    "sustainDrive": 0
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -3.87,
+    "generatedDb": -28.5,
+    "latencySamples48k": 67
+  }
+}

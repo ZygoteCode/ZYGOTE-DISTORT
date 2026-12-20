@@ -1,0 +1,47 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Full Chain Warm",
+  "category": "Multi-Module",
+  "description": "Warm driver, soft clipping, tape saturation and air excitation in series.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Rich, warm full chain.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 6,
+    "distOn": true,
+    "distType": "Soft Clip",
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.2,
+    "excMode": "Air",
+    "excOn": true,
+    "outputGain": -9.03,
+    "satDrive": 5,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -11.59,
+    "generatedDb": -5.8,
+    "latencySamples48k": 272
+  }
+}

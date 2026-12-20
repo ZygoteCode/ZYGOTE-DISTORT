@@ -1,0 +1,45 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Multiband Mangle",
+  "category": "Creative",
+  "description": "Four bands of wavefolding with drive rising towards the top band.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Frequency-dependent destruction.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Drive": -12,
+    "b3Drive": 6,
+    "b4Drive": 12,
+    "bands": 4,
+    "distDrive": 10,
+    "distOn": true,
+    "distType": "Wavefold",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.61,
+    "satOn": false,
+    "xover1": 200,
+    "xover2": 1000,
+    "xover3": 4000,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.13,
+    "generatedDb": -4.7,
+    "latencySamples48k": 74
+  }
+}

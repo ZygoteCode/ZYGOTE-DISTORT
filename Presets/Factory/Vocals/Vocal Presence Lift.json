@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Vocal Presence Lift",
+  "category": "Vocals",
+  "description": "Presence exciter at 3 kHz with adaptive excitation; harshness-weighted budget and conflict guard keep it controlled.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Vocal steps forward in the mix without extra EQ boost.",
+  "intensity": "Moderate",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -28,
+    "budgetOn": true,
+    "budgetProfile": "Harshness",
+    "conflictMode": "Guard",
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.3,
+    "excDynamic": 0.7,
+    "excMode": "Presence",
+    "excOn": true,
+    "intelligence": "Adaptive",
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.24,
+    "outputPeakDb": -7.79,
+    "generatedDb": -35.0,
+    "latencySamples48k": 66
+  }
+}

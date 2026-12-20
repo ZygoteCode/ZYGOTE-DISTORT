@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Swelling Fuzz",
+  "category": "Creative",
+  "description": "Envelope-dependent distortion with more drive on sustained parts.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Fuzz that swells after each attack.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "attackDrive": -6,
+    "distDrive": 24,
+    "distDynamics": 1,
+    "distOn": true,
+    "distType": "Dynamic",
+    "drvOn": false,
+    "dynamicsAmount": 0.8,
+    "excOn": false,
+    "lowLevel": 0,
+    "outputGain": -2.82,
+    "peakGuard": 0,
+    "satOn": false,
+    "sustainDrive": 6
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -7.97,
+    "generatedDb": -1.7,
+    "latencySamples48k": 74
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Beat Bus",
+  "category": "Mix Bus",
+  "description": "Warm driver plus a low-end harmonics exciter.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Weighty beat bus.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver",
+    "Exciter"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 6,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excAmount": 0.15,
+    "excMode": "Low-End Harmonics",
+    "excOn": true,
+    "outputGain": -5.72,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.34,
+    "generatedDb": -7.4,
+    "latencySamples48k": 133
+  }
+}

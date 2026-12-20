@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Trash Kit",
+  "category": "Drums",
+  "description": "Extreme driver into an 8 kHz low-pass.",
+  "intendedSource": "Drum bus or individual drums (kick, snare, overheads, room).",
+  "intendedResult": "Blown-out, trashy kit.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Transient behaviour depends on the material; check attacks on solo and in the mix.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 14,
+    "drvMode": "Extreme",
+    "drvOn": true,
+    "drvStages": 3,
+    "excOn": false,
+    "outputGain": -8.91,
+    "postEqOn": true,
+    "postLpFreq": 8000,
+    "postLpSlope": "24 dB/oct",
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic drums reference (48 kHz, 6 s)",
+    "inputLufs": -18.44,
+    "outputLufs": -18.44,
+    "outputPeakDb": -10.07,
+    "generatedDb": -6.7,
+    "latencySamples48k": 68
+  }
+}

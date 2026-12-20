@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Multiband Bus Saturation",
+  "category": "Mix Bus",
+  "description": "Four bands (120 Hz, 800 Hz, 5 kHz) with less drive on the top band.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Balanced saturation across the spectrum.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b4Drive": -3,
+    "bands": 4,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -3.13,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "xover1": 120,
+    "xover2": 800,
+    "xover3": 5000,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -3.26,
+    "generatedDb": -29.5,
+    "latencySamples48k": 67
+  }
+}

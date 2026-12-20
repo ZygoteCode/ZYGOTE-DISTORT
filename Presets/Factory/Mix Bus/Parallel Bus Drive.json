@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Parallel Bus Drive",
+  "category": "Mix Bus",
+  "description": "Warm driver at 30 % mix.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Energy and grit under the mix.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 8,
+    "drvMix": 0.3,
+    "drvMode": "Warm",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -1.42,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -5.78,
+    "generatedDb": -10.5,
+    "latencySamples48k": 68
+  }
+}
