@@ -24,7 +24,7 @@
     "excAmount": 0.25,
     "excMode": "Low-End Harmonics",
     "excOn": true,
-    "outputGain": -1.13,
+    "outputGain": -1.14,
     "satDrive": 4,
     "satOn": true,
     "satType": "Tube"
@@ -33,8 +33,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -6.12,
-    "generatedDb": -14.4,
-    "latencySamples48k": 132
+    "outputPeakDb": -6.08,
+    "generatedDb": -14.5,
+    "latencySamples48k": 68
   }
 }

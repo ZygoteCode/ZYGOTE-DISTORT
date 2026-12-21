@@ -25,15 +25,15 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -3.73,
+    "outputGain": -3.72,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.24,
-    "outputPeakDb": -9.88,
+    "outputLufs": -17.25,
+    "outputPeakDb": -9.9,
     "generatedDb": -12.8,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

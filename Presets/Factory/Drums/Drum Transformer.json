@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -3.31,
+    "outputGain": -3.34,
     "satDrive": 8,
     "satOn": true,
     "satType": "Transformer"
@@ -29,9 +29,9 @@
   "calibration": {
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
-    "outputLufs": -18.44,
-    "outputPeakDb": -0.34,
+    "outputLufs": -18.43,
+    "outputPeakDb": -0.37,
     "generatedDb": -13.8,
-    "latencySamples48k": 67
+    "latencySamples48k": 4
   }
 }

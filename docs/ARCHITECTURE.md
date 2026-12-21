@@ -179,3 +179,37 @@ stanno in `Documenti/ZYGOTE DISTORT/Presets/User`. Bypass e monitor non fanno pa
 | Sotto-blocchi da 32 campioni allineati | indipendenza dalla dimensione del blocco, test riproducibili |
 | Preset calibrati in loudness | confronto senza "più forte = migliore" |
 | Nessun ML | non necessario per gli obiettivi; comportamento deterministico e documentabile |
+
+## Engine v2 (v0.2.0)
+
+**Gruppi di oversampling.** I moduli non sovracampionano più da soli: lavorano alla frequenza F·fs
+fissata da un `ModuleGroup`, che fa un solo up/down per una sequenza di moduli consecutivi (alla
+frequenza più alta richiesta). I gruppi si separano tra moduli 1x e moduli sovracampionati (l'aliasing
+voluto di Bit/Sample-Rate Reduction resta). Tutti i filtri dei moduli lavorano alla frequenza del modulo;
+i percorsi lineari sono due: il riferimento della catena (twin) e la risposta lineare del singolo modulo
+(own: Harmonics, Low Preserve e monitor per modulo). Latenza del gruppo:
+L = L_os(S) + ceil(D/F), con D = somma (serie) o massimo (parallelo) delle profondità dei membri.
+
+**Auto OS.** Per algoritmo (`autoStagesFor`) e per banda: una banda il cui decimo armonico resta sotto
+Nyquist non sovracampiona oltre il necessario. FFT Spectral non sovracampiona mai.
+
+**Grafo in due slot.** Un cambio strutturale (oversampling, topologia, bande, crossover, profondità di
+un algoritmo, cabinet) costruisce il nuovo grafo nello slot inattivo, lo fa girare per latenza + 10 ms
+(pre-roll) e poi dissolve in 20 ms; solo il cambio di modalità stereo usa una dissolvenza globale.
+
+**Salti.** Un gruppo i cui membri sono tutti in bypass (o mix 0) e già sfumati è un ritardo intero
+bit-esatto (ingresso e uscita con dissolvenza di un sotto-blocco); una banda in mute già sfumata non
+viene elaborata.
+
+**Topologie.** Serial, Parallel (un gruppo parallelo OS e uno 1x), Split (due corsie), Send/Return
+(Pre: B riceve send·ingresso; Post: B riceve send·uscita di A; uscita = A + return·B). Feedback per
+banda: fb·tanh(LP(DC(uscita ritardata))) sommato al solo percorso elaborato (ritardo minimo 32 campioni).
+
+**Crossover.** LR4, LR8, Butterworth 6 dB/ott (somma = 1), Butterworth 18 dB/ott (somma = all-pass del
+2° ordine, Q 1), fase lineare (passa-basso FIR Kaiser per convoluzione FFT partizionata, bande per
+sottrazione: somma = ritardo puro, circa 21 ms). Con la fase lineare i controlli per campione
+(transienti, drive dinamico) vengono ritardati come le bande.
+
+**Stadi di uscita.** EQ grafica (pre o post), EQ dinamica (post), cabinet (convoluzione sul percorso
+elaborato e sul riferimento, quindi le componenti generate restano coerenti), modulazione LFO/inviluppo
+su drive, mix e bias, side-chain esterno per la rilevazione.

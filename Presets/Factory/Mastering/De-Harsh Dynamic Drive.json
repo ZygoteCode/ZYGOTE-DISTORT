@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "De-Harsh Dynamic Drive",
+  "category": "Mastering",
+  "description": "Tube drive with a dynamic EQ cutting 3.5 kHz when it gets harsh.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Warm drive without harshness.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "deq3Freq": 3500,
+    "deq3On": true,
+    "deq3Q": 1.5,
+    "deq3Range": -6,
+    "deq3Thresh": -30,
+    "deqOn": true,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -0.55,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.86,
+    "outputPeakDb": -5.97,
+    "generatedDb": -11.5,
+    "latencySamples48k": 67
+  }
+}

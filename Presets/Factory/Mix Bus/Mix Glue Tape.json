@@ -21,11 +21,13 @@
     "budget": -32,
     "budgetOn": true,
     "budgetProfile": "Flat",
+    "ceiling": -0.3,
+    "ceilingOn": true,
     "distOn": false,
     "drvOn": false,
     "excOn": false,
     "intelligence": "Adaptive",
-    "outputGain": 3.41,
+    "outputGain": 3.98,
     "satDrive": 4,
     "satOn": true,
     "satType": "Tape"
@@ -33,9 +35,9 @@
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.26,
-    "outputPeakDb": -0.5,
-    "generatedDb": -36.1,
+    "outputLufs": -16.25,
+    "outputPeakDb": -0.64,
+    "generatedDb": -35.1,
     "latencySamples48k": 67
   }
 }

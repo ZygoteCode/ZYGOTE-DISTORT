@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -2.02,
+    "outputGain": -2.03,
     "satDrive": 5,
     "satOn": true,
     "satType": "Tube"
@@ -30,7 +30,7 @@
     "material": "synthetic bass reference (48 kHz, 6 s)",
     "inputLufs": -19.93,
     "outputLufs": -19.92,
-    "outputPeakDb": -9.16,
+    "outputPeakDb": -9.06,
     "generatedDb": -15.9,
     "latencySamples48k": 67
   }

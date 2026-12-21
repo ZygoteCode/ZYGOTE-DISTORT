@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -1,
+    "outputGain": -1.02,
     "satDrive": 4,
     "satOn": true,
     "satType": "Tube"
@@ -29,8 +29,8 @@
   "calibration": {
     "material": "synthetic piano reference (48 kHz, 6 s)",
     "inputLufs": -17.95,
-    "outputLufs": -17.94,
-    "outputPeakDb": -5.26,
+    "outputLufs": -17.95,
+    "outputPeakDb": -5.08,
     "generatedDb": -15.0,
     "latencySamples48k": 67
   }

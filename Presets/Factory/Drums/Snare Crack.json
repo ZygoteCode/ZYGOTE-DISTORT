@@ -35,8 +35,8 @@
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.44,
-    "outputPeakDb": -1.78,
+    "outputPeakDb": -1.79,
     "generatedDb": -11.5,
-    "latencySamples48k": 132
+    "latencySamples48k": 68
   }
 }

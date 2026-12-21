@@ -31,7 +31,7 @@
     "excAmount": 0.25,
     "excMode": "Presence",
     "excOn": true,
-    "outputGain": -11.93,
+    "outputGain": -11.9,
     "satDrive": 8,
     "satOn": true,
     "satType": "Transistor"
@@ -40,8 +40,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -14.05,
+    "outputPeakDb": -14.01,
     "generatedDb": -2.5,
-    "latencySamples48k": 272
+    "latencySamples48k": 77
   }
 }

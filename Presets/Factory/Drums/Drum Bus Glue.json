@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -2.19,
+    "outputGain": -2.14,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tape",
@@ -32,8 +32,8 @@
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.43,
-    "outputPeakDb": -6.04,
-    "generatedDb": -24.1,
+    "outputPeakDb": -6.15,
+    "generatedDb": -24.0,
     "latencySamples48k": 67
   }
 }

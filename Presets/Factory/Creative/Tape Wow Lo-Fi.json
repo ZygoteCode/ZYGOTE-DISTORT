@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Tape Wow Lo-Fi",
+  "category": "Creative",
+  "description": "Tape Hysteresis with strong wow.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Slowly drifting pitch, warm saturation.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -2.9,
+    "satDrive": 6,
+    "satFlutter": 0.2,
+    "satOn": true,
+    "satType": "Tape Hysteresis",
+    "satWow": 1
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -6.76,
+    "generatedDb": -21.5,
+    "latencySamples48k": 146
+  }
+}

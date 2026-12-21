@@ -31,7 +31,7 @@
     "excAmount": 0.5,
     "excMode": "Detail",
     "excOn": true,
-    "outputGain": -1.96,
+    "outputGain": -3.1,
     "satDrive": 14,
     "satOn": true,
     "satType": "Diode",
@@ -40,9 +40,9 @@
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.26,
-    "outputPeakDb": -8.97,
-    "generatedDb": -4.8,
-    "latencySamples48k": 74
+    "outputLufs": -16.25,
+    "outputPeakDb": -8.23,
+    "generatedDb": -5.5,
+    "latencySamples48k": 75
   }
 }

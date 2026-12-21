@@ -11,7 +11,7 @@
     "Driver",
     "Exciter"
   ],
-  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
   "author": "ZYGOTE",
   "version": "1.0.0",
   "routing": {
@@ -36,6 +36,6 @@
     "outputLufs": -18.23,
     "outputPeakDb": -10.68,
     "generatedDb": -13.4,
-    "latencySamples48k": 133
+    "latencySamples48k": 69
   }
 }

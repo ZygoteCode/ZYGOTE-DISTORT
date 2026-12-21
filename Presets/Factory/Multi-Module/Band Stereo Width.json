@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Band Stereo Width",
+  "category": "Multi-Module",
+  "description": "Two bands: the high band in M/S with the exciter on the side.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Wide top, mono-safe lows.",
+  "intensity": "Moderate",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Exc": false,
+    "b2Stereo": "M/S",
+    "bands": 2,
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.3,
+    "excMode": "Air",
+    "excOn": true,
+    "excTarget": "Right / Side",
+    "outputGain": 0,
+    "satOn": false,
+    "xover1": 2500,
+    "xoverSlope": "24 dB/oct (LR4)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.79,
+    "generatedDb": -47.6,
+    "latencySamples48k": 66
+  }
+}

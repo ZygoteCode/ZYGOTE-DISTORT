@@ -26,14 +26,14 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -6.52,
+    "outputGain": -6.51,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic bass reference (48 kHz, 6 s)",
     "inputLufs": -19.93,
-    "outputLufs": -19.92,
-    "outputPeakDb": -10.11,
+    "outputLufs": -19.93,
+    "outputPeakDb": -10.16,
     "generatedDb": -5.9,
     "latencySamples48k": 68
   }

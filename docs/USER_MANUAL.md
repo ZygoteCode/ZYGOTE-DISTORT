@@ -193,3 +193,27 @@ vedere `MEASUREMENTS.md`.
 - EQ grafico (10/15/31 bande), EQ dinamico, mappa armonica interattiva e confronto A/B/C sono
   pianificati per versioni successive.
 - I nomi dei modi indicano comportamenti ispirati a famiglie di circuiti, non emulazioni di prodotti.
+
+## Novità della versione 0.2.0
+
+- **Routing**: Send/Return (Pre: la corsia B elabora l'ingresso; Post: elabora l'uscita della corsia A;
+  Return dosa B), Feedback per banda (quantità, ritardo, tono), modalità stereo per banda (Global, L/R,
+  M/S). Nel grafo del routing i moduli si trascinano per cambiare ordine o corsia.
+- **Per modulo**: Harmonics (dose delle componenti generate da quel modulo) e Low Preserve (niente
+  componenti generate sotto la frequenza). Monitor "Module Harmonics" + Monitor Module per ascoltare
+  solo ciò che genera un modulo.
+- **Oversampling**: qualità Minimum Phase (latenza minima, fase non lineare) e Ultra (nessun ripiegamento
+  sopra fs/2). Auto sceglie per algoritmo e per banda.
+- **Crossover**: Butterworth 6 e 18 dB/ott, Linear Phase (circa 21 ms di latenza).
+- **EQ grafica** (scheda EQ > GRAPHIC EQ): 31/15/10 bande, Pre o Post, Accurate. Cursori: trascinare,
+  doppio clic azzera, tastiera (frecce, Shift per passi fini, Canc).
+- **EQ dinamica** (EQ > DYNAMIC EQ): quattro bande; Range negativo taglia quando la banda supera la
+  soglia, positivo la esalta.
+- **Algoritmi nuovi**: FFT Spectral, Chebyshev Level Lock, Tape Hysteresis (Bias = bias del nastro,
+  Wow, Flutter), Triode (WDF).
+- **MOD / CAB**: LFO e inviluppo verso Drive, Mix e Bias; Side-chain Detection (attivare il bus
+  side-chain nell'host); Cabinet con cinque risposte sintetiche o un IR caricato con LOAD IR…
+- **Spettro**: FREEZE, PEAK, ZOOM (anche rotella del mouse; doppio clic ripristina), BANDS; le linee dei
+  crossover e le maniglie 1/2 delle campane del Post EQ si trascinano (rotella sulla maniglia = Q).
+- **Altro**: mappa armonica (MAP), cronologia ZHIA (HISTORY), suggerimenti in modalità Assisted (APPLY),
+  browser dei preset (BROWSE o Ctrl+B), scala dell'interfaccia 75–200 %, A/B/C, Ctrl+1…9 per le schede.

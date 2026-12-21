@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -1.39,
+    "outputGain": -1.37,
     "postEqOn": true,
     "postHsFreq": 12000,
     "postHsGain": -1.5,
@@ -33,8 +33,8 @@
     "material": "synthetic master reference (48 kHz, 6 s)",
     "inputLufs": -14.86,
     "outputLufs": -14.86,
-    "outputPeakDb": -3.8,
-    "generatedDb": -23.6,
+    "outputPeakDb": -3.77,
+    "generatedDb": -23.5,
     "latencySamples48k": 67
   }
 }

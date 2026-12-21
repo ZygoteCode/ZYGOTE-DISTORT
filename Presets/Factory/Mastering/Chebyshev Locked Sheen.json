@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Chebyshev Locked Sheen",
+  "category": "Mastering",
+  "description": "Chebyshev with Level Lock: second and third harmonics at a fixed ratio.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Even sheen independent of the level.",
+  "intensity": "Subtle",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distChebLock": true,
+    "distDrive": 0,
+    "distH2": 0.02,
+    "distH3": 0.01,
+    "distH4": 0,
+    "distH5": 0,
+    "distH6": 0,
+    "distOn": true,
+    "distType": "Chebyshev",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 0,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.82,
+    "outputPeakDb": -3.15,
+    "generatedDb": -26.1,
+    "latencySamples48k": 67
+  }
+}

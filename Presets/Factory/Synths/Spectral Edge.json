@@ -29,9 +29,9 @@
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
-    "outputLufs": -17.19,
-    "outputPeakDb": -7.94,
-    "generatedDb": -27.4,
-    "latencySamples48k": 74
+    "outputLufs": -17.18,
+    "outputPeakDb": -7.88,
+    "generatedDb": -27.5,
+    "latencySamples48k": 67
   }
 }

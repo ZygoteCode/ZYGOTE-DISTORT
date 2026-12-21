@@ -23,7 +23,7 @@
     "distType": "Tube-Inspired",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -10.4,
+    "outputGain": -10.42,
     "postEqOn": true,
     "postLpFreq": 6000,
     "postLpSlope": "24 dB/oct",
@@ -32,9 +32,9 @@
   "calibration": {
     "material": "synthetic bass reference (48 kHz, 6 s)",
     "inputLufs": -19.93,
-    "outputLufs": -19.92,
-    "outputPeakDb": -5.66,
-    "generatedDb": 7.8,
-    "latencySamples48k": 74
+    "outputLufs": -19.93,
+    "outputPeakDb": -5.69,
+    "generatedDb": 7.7,
+    "latencySamples48k": 67
   }
 }

@@ -28,7 +28,7 @@
     "excMode": "Presence",
     "excOn": true,
     "intelligence": "Adaptive",
-    "outputGain": -1.45,
+    "outputGain": -0.89,
     "satDrive": 5,
     "satOn": true,
     "satType": "Tape"
@@ -37,8 +37,8 @@
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
     "outputLufs": -17.18,
-    "outputPeakDb": -7.5,
-    "generatedDb": -28.8,
-    "latencySamples48k": 132
+    "outputPeakDb": -7.31,
+    "generatedDb": -29.3,
+    "latencySamples48k": 68
   }
 }

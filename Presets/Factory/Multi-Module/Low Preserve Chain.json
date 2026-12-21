@@ -26,7 +26,7 @@
     "drvStages": 3,
     "excOn": false,
     "lowPreserve": 150,
-    "outputGain": -16.55,
+    "outputGain": -16.54,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tube"
@@ -35,8 +35,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -3.57,
+    "outputPeakDb": -3.59,
     "generatedDb": -4.7,
-    "latencySamples48k": 134
+    "latencySamples48k": 75
   }
 }

@@ -18,23 +18,21 @@
     "lanes": "0,0,1,1"
   },
   "parameters": {
-    "ceiling": -0.3,
-    "ceilingOn": true,
     "distBits": 3,
     "distDrive": 6,
     "distOn": true,
     "distType": "Quantization",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -12.94,
+    "outputGain": -12.87,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -0.3,
-    "generatedDb": 6.3,
-    "latencySamples48k": 74
+    "outputPeakDb": -0.2,
+    "generatedDb": 6.2,
+    "latencySamples48k": 67
   }
 }

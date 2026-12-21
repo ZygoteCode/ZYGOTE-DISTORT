@@ -29,7 +29,7 @@
     "excMode": "Presence",
     "excOn": true,
     "intelligence": "Adaptive",
-    "outputGain": 5.99,
+    "outputGain": 6.63,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tube"
@@ -37,9 +37,9 @@
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.25,
-    "outputPeakDb": -4.42,
-    "generatedDb": -27.0,
-    "latencySamples48k": 132
+    "outputLufs": -17.24,
+    "outputPeakDb": -4.12,
+    "generatedDb": -27.8,
+    "latencySamples48k": 68
   }
 }

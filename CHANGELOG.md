@@ -3,6 +3,55 @@
 All notable changes to ZYGOTE DISTORT are documented in this file. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-21
+
+Second release: a new engine core (shared, per-band and per-algorithm oversampling, graph
+crossfades), new routing, EQs, crossovers, algorithms, modulation, cabinets and a much richer editor.
+278 factory presets. Windows x64, VST3 and Standalone.
+
+### Added
+
+- **Engine**: modules run inside oversampling groups, so consecutive modules share one up/down
+  sampling; low bands oversample less (their 10th harmonic stays below Nyquist); Auto oversampling
+  chooses per algorithm; silent groups and muted bands cost nothing (bit-exact bypass).
+- **Structural changes crossfade** between the old and the new graph (20 ms after a pre-roll) instead
+  of fading out and in.
+- **Routing**: Send/Return (pre or post), band feedback (amount, delay, tone), per-band stereo mode
+  (global, L/R, M/S); per-module Harmonics and Low Preserve; a Module Harmonics monitor.
+- **Oversampling**: SIMD block kernels (SSE2, AVX2 + FMA chosen at run time), about 4-6x faster;
+  Minimum Phase quality (polyphase IIR, about 3 samples at 2x) and Ultra quality (first stage with its
+  stopband from fs/2, 120 dB).
+- **Crossovers**: Butterworth 6 dB/oct (exact sum), Butterworth 18 dB/oct and Linear Phase (FIR by
+  partitioned FFT convolution, the sum is a pure delay of about 21 ms).
+- **Graphic EQ** (31 ISO bands, 10/15/31 layouts, pre or post, Accurate interaction correction) and
+  **Dynamic EQ** (four stereo-linked bands at the output).
+- **Algorithms**: Distortion "FFT Spectral" (true STFT spectral clipping, crush, smear, shift, phase
+  scramble), Chebyshev "Level Lock", Saturator "Tape Hysteresis" (Jiles-Atherton, AC bias, wow and
+  flutter), Driver "Triode (WDF)" (12AX7 common-cathode stage as a wave digital filter).
+- **Cabinet**: five synthetic speaker responses and user impulse responses (WAV/AIFF/FLAC), with mix.
+- **Modulation**: LFO and envelope follower on drive, mix and bias; optional external side-chain for
+  the dynamic drive and the envelope.
+- **Editor**: spectrum freeze, peak hold, zoom and band view; draggable crossover lines and post-EQ
+  handles; routing drag and drop; interactive harmonic map; ZHIA history; Assisted one-click
+  suggestions; preset browser with search and filters; A/B/C comparison; interface scale 75-200 %;
+  keyboard control and screen-reader titles.
+- 18 presets for the new features (278 in total).
+
+### Changed
+
+- Routing, A/B/C and preset changes are undoable; switching slots keeps the undo history.
+- The generated-components readout is smoothed and uses the budget's measurement; the exciter's
+  adaptive gain and the budget are shown separately; the harmonic panel shows the settings with and
+  without ZHIA.
+- Piano Air and Acoustic Sparkle were re-tuned on real recordings (about +2 dB above 9 kHz).
+- All factory presets re-calibrated with the new engine (within 0.23 LU).
+
+### Fixed
+
+- Routing changes now mark the preset as modified.
+- Side-only generated components are visible in the spectrum (mean power of both channels).
+- The budget weighting filters were shared between channels.
+
 ## [0.1.0] - 2026-12-20
 
 First release: four harmonic engines on one graph, ZHIA, the editor, 260 factory presets, measurements

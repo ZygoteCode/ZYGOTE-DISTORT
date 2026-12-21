@@ -25,15 +25,15 @@
     "drvPresence": 4,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -10.37,
+    "outputGain": -10.36,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
-    "outputLufs": -17.19,
-    "outputPeakDb": -10.69,
+    "outputLufs": -17.18,
+    "outputPeakDb": -11.07,
     "generatedDb": -5.4,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

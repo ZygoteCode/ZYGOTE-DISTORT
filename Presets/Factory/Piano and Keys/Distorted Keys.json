@@ -23,15 +23,15 @@
     "distType": "Tube-Inspired",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -10.47,
+    "outputGain": -10.46,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic piano reference (48 kHz, 6 s)",
     "inputLufs": -17.95,
     "outputLufs": -17.95,
-    "outputPeakDb": -4.46,
-    "generatedDb": 3.1,
-    "latencySamples48k": 74
+    "outputPeakDb": -4.45,
+    "generatedDb": 3.0,
+    "latencySamples48k": 67
   }
 }

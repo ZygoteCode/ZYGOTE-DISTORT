@@ -33,7 +33,7 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -7.03,
+    "outputGain": -7.02,
     "satOn": false,
     "xover1": 200,
     "xover2": 3000,
@@ -42,8 +42,8 @@
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.26,
-    "outputPeakDb": -7.07,
+    "outputLufs": -16.25,
+    "outputPeakDb": -7.03,
     "generatedDb": -12.0,
     "latencySamples48k": 68
   }

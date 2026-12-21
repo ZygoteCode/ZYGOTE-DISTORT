@@ -25,7 +25,7 @@
     "excMode": "Body",
     "excOn": true,
     "excShift": -1,
-    "outputGain": -1.63,
+    "outputGain": -1.62,
     "satDrive": 4,
     "satOn": true,
     "satType": "Soft"
@@ -33,9 +33,9 @@
   "calibration": {
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
-    "outputLufs": -18.44,
+    "outputLufs": -18.43,
     "outputPeakDb": -4.29,
     "generatedDb": -24.6,
-    "latencySamples48k": 132
+    "latencySamples48k": 68
   }
 }

@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Triode Crunch",
+  "category": "Guitars",
+  "description": "Two WDF triode stages into the closed 2x12 cabinet.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Touch-sensitive tube crunch.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Closed 2x12",
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Triode (WDF)",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -12.43,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -10.96,
+    "generatedDb": -9.3,
+    "latencySamples48k": 100
+  }
+}

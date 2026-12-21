@@ -38,7 +38,7 @@
     "inputLufs": -14.86,
     "outputLufs": -14.86,
     "outputPeakDb": -1.54,
-    "generatedDb": -33.9,
-    "latencySamples48k": 67
+    "generatedDb": -33.8,
+    "latencySamples48k": 4
   }
 }

@@ -3,9 +3,10 @@
 **A unified harmonic processor — Distortion, Driver, Exciter and Saturator in one plugin, coordinated by
 ZHIA, the ZYGOTE Harmonic Intelligence Architecture. VST3, C++20, JUCE.**
 
-![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.1.png)
+![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.2.png)
 
-> **Status: v0.1.0 — first release.** Four engines, routing, multiband, ZHIA, the editor and 260
+> **Status: v0.2.0.** Four engines (57 algorithms), routing with send/return and feedback, multiband
+> with linear-phase crossovers, graphic and dynamic EQ, cabinets, modulation, ZHIA, the editor and 278
 > factory presets are implemented and verified by automated tests (DSP, plugin integration, hosting of
 > the built VST3 bundle) and by the measurements in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md). It has
 > **not yet** been validated with listening tests or in every DAW. Feedback is welcome.
@@ -34,28 +35,39 @@ rule on measured quantities, and **Manual mode never changes anything by itself*
 
 ## Highlights
 
-- **Four engines, 54 algorithms**: Distortion (24 algorithms, including Chebyshev harmonic targeting,
-  foldback/wavefold, rectifiers, bit and sample-rate reduction, ring and frequency modulation, stable
-  feedback, multi-stage, dynamic, spectral), Driver (9 voicings, 1–4 cascaded stages with sag,
-  compression and load), Exciter (8 modes, generated in band and added to the untouched signal),
-  Saturator (13 families with exact even/odd balance).
-- **Routing**: serial in any order, parallel, or two lanes (split) with balance; every module can
-  process both channels, only left/mid or only right/side.
-- **Multiband**: 1–8 bands, Linkwitz-Riley 24/48 dB/oct with all-pass compensation (flat sum within
-  6e-7 dB), per-band solo/mute/bypass, drive, mix, output and module selection.
+- **Four engines, 57 algorithms**: Distortion (25 algorithms, including Chebyshev harmonic targeting
+  with an optional level lock, foldback/wavefold, rectifiers, bit and sample-rate reduction, ring and
+  frequency modulation, stable feedback, multi-stage, dynamic, and true FFT spectral distortion), Driver
+  (10 voicings, 1–4 cascaded stages with sag, compression and load, including a 12AX7 triode stage as a
+  wave digital filter), Exciter (8 modes), Saturator (14 families with exact even/odd balance, including
+  Jiles-Atherton tape hysteresis with wow and flutter).
+- **Routing**: serial in any order, parallel, two lanes (split), or send/return (pre or post); band
+  feedback; per-module Harmonics and Low Preserve; every module can process both channels, only
+  left/mid or only right/side, and each band can switch to L/R or M/S.
+- **Multiband**: 1–8 bands; Linkwitz-Riley 24/48, Butterworth 6/18 dB/oct or linear-phase crossovers
+  (flat sum within 6e-7 dB; linear phase sums to a pure delay); per-band solo/mute/bypass, drive, mix,
+  output and module selection.
+- **EQ**: pre and post parametric EQs, harmonic EQ, a 31/15/10-band graphic EQ with interaction
+  correction, and a four-band dynamic EQ.
+- **Cabinets and modulation**: five synthetic speaker responses or your own impulse response; LFO and
+  envelope follower on drive, mix and bias; external side-chain for the dynamic drive.
 - **ZHIA**: harmonic budget (weighted, acts on drive first, then trims the generated components),
   spectral conflict guard in four regions, transient integrity (Preserve … Destroy), dynamic harmonic
   evolution (attack, sustain, low-level, peak guard), harmonic EQ and low preserve, five intelligence
   modes (Manual, Assisted, Adaptive, Conservative, Creative).
-- **Antialiasing**: polyphase half-band oversampling 1x–32x per module (High 100 dB / Low Latency
-  70 dB filters, Auto per sample rate) plus antiderivative antialiasing on every curve.
-- **Monitoring**: Normal, Delta (what the plugin adds or removes) and Harmonics (generated components
-  only); BS.1770 auto gain; A/B slots; undo/redo; soft output ceiling that is never exceeded.
+- **Antialiasing**: oversampling 1x–32x shared by consecutive modules, reduced on low bands, Auto per
+  algorithm; High (100 dB), Low Latency (70 dB), Minimum Phase (IIR, about 3 samples) and Ultra
+  (stopband from fs/2) filters with SSE2/AVX2 kernels; antiderivative antialiasing on every curve.
+- **Monitoring**: Normal, Delta, Harmonics and Module Harmonics (one module's generated components);
+  BS.1770 auto gain; A/B/C slots; undo/redo of every change, routing included; structural changes
+  crossfade; soft output ceiling that is never exceeded.
 - **Editor in the ZYGOTE COMP style**: spectrum of input, output and generated components; a background
   measurement of the current settings (H2–H10, THD, inharmonic energy, IMD, alias); interactive routing
-  graph; plain-language ZHIA status; loudness/crest/correlation/latency readouts; every parameter on
-  tabbed pages, with the controls the current algorithm does not use dimmed.
-- **260 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
+  graph with drag and drop; interactive harmonic map; draggable crossover and EQ handles on the
+  spectrum (freeze, peak hold, zoom); ZHIA status and history; Assisted one-click suggestions; preset
+  browser with search; interface scale 75–200 %; keyboard and screen-reader support; every parameter
+  on tabbed pages, with the controls the current algorithm does not use dimmed.
+- **278 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
   Mastering, Creative, Multi-Module), each with description, intended source and result, intensity,
   modules and limitations, **loudness-calibrated** (within 0.5 LU on reference material) so they can be
   compared fairly. User presets and favourites.
@@ -89,17 +101,19 @@ All figures come from programs in this repository (tests, `scripts/measure.py`, 
 
 | What | Result |
 |---|---|
-| Oversampling image/alias rejection (2x) | −122.5 dB |
+| Oversampling image/alias rejection (2x) | −122.5 dB (Ultra: also above fs/2, −115 dB) |
+| Oversampling cost, 2x up + down (AVX2) | 13 ns per sample (v0.1: 52 ns) |
 | Oversampling null up to 20 kHz (2x–32x) | −89 to −104 dB |
 | Hard clip, drive +18 dB, 5 kHz tone, aliasing below 20 kHz | 1x: −20.8 dB, with ADAA −38.4 dB; 2x + ADAA −56.1 dB; 32x + ADAA −119.4 dB |
 | Linear twin null (small-signal-linear curves) | below −60 dB (Driver below −50 dB) |
-| Multiband reconstruction, 1–8 bands | flat within 5.9e-7 dB |
+| Multiband reconstruction, 1–8 bands, every crossover family | flat within 5.9e-7 dB; linear phase: pure delay |
 | Harmonic budget −30 dB (hard clip, drive +30 dB / two-stage driver) | −31.0 dB / −30.1 dB generated |
 | Auto gain (BS.1770, 30 s) | within 0.001 LU |
 | Output for host blocks of 1 / 32 / 333 / 512 / random samples | bit-identical |
 | Factory presets, loudness after calibration | within 0.25 LU of the input (reference material) |
-| Distinct algorithms | every pair of the 54 algorithms differs by more than −50 dB (418 comparisons) |
-| CPU, 48 kHz, one core (thread time) | all four modules, 1 band: 16 %; 4 bands: 56 %; 8 bands: 113 % (not real time) |
+| Distinct algorithms | every pair of the algorithms differs by more than −50 dB |
+| Triode (WDF) linear reference null | −116 dB |
+| CPU, 48 kHz, one core (thread time) | all four modules, 1 band: 20 %; 4 bands: 43 %; 8 bands: 112 % (not real time) |
 
 ## Download and installation
 
@@ -162,9 +176,9 @@ docs/             architecture, mathematics, measurement protocol and results, m
 ## Limitations and roadmap
 
 - Windows x64 only; VST3 and Standalone formats.
-- Not yet: graphic EQ (10/15/31 bands), dynamic EQ, interactive harmonic map, A/B/C comparison,
-  routing feedback loops, minimum-phase oversampling filters, listening tests, pluginval and DAW
-  test reports.
+- Not yet: listening tests, pluginval and DAW test reports, macOS/Linux builds.
+- The built-in cabinets are synthetic responses (no third-party impulse responses are shipped); load
+  your own for specific cabinets.
 - Heavy configurations need a lot of CPU: 8 bands × 4 modules exceed one core on the development
   machine at 44.1/48 kHz; use fewer bands or fewer modules per band. CPU table in
   [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).

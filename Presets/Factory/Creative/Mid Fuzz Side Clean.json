@@ -25,16 +25,16 @@
     "drvStages": 3,
     "drvTarget": "Left / Mid",
     "excOn": false,
-    "outputGain": -10.21,
+    "outputGain": -10.18,
     "satOn": false,
     "stereoMode": "Mid/Side"
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.26,
-    "outputPeakDb": -10.33,
+    "outputLufs": -16.25,
+    "outputPeakDb": -10.52,
     "generatedDb": -7.5,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

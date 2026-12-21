@@ -31,7 +31,7 @@
     "excAmount": 0.2,
     "excMode": "Air",
     "excOn": true,
-    "outputGain": -9.03,
+    "outputGain": -9.01,
     "satDrive": 5,
     "satOn": true,
     "satType": "Tape"
@@ -40,8 +40,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -11.59,
+    "outputPeakDb": -11.56,
     "generatedDb": -5.8,
-    "latencySamples48k": 272
+    "latencySamples48k": 72
   }
 }

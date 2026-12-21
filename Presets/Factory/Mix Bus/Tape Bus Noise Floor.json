@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -2.04,
+    "outputGain": -2.02,
     "satDrive": 5,
     "satNoise": -78,
     "satOn": true,
@@ -31,7 +31,7 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.25,
-    "outputPeakDb": -5.12,
+    "outputPeakDb": -5.1,
     "generatedDb": -23.8,
     "latencySamples48k": 67
   }

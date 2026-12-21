@@ -24,7 +24,7 @@
     "distType": "Diode-Inspired",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -3.39,
+    "outputGain": -3.41,
     "postB1Freq": 1800,
     "postB1Gain": 6,
     "postB1Q": 1.2,
@@ -39,9 +39,9 @@
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.24,
-    "outputPeakDb": -10.78,
+    "outputLufs": -17.25,
+    "outputPeakDb": -10.75,
     "generatedDb": -5.2,
-    "latencySamples48k": 74
+    "latencySamples48k": 67
   }
 }

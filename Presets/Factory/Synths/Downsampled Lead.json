@@ -24,15 +24,15 @@
     "distType": "Sample Rate Reduction",
     "drvOn": false,
     "excOn": false,
-    "outputGain": 0.76,
+    "outputGain": 0.67,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
     "outputLufs": -17.18,
-    "outputPeakDb": -6.35,
-    "generatedDb": -5.8,
-    "latencySamples48k": 74
+    "outputPeakDb": -6.51,
+    "generatedDb": -6.4,
+    "latencySamples48k": 5
   }
 }

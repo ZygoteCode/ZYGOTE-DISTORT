@@ -25,7 +25,7 @@
     "excMode": "Air",
     "excOn": true,
     "excTarget": "Right / Side",
-    "outputGain": -1.59,
+    "outputGain": -1.6,
     "satDrive": 7,
     "satOn": true,
     "satTarget": "Left / Mid",
@@ -36,8 +36,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -5.03,
-    "generatedDb": -12.5,
-    "latencySamples48k": 132
+    "outputPeakDb": -5.04,
+    "generatedDb": -12.6,
+    "latencySamples48k": 68
   }
 }

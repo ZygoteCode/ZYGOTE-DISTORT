@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Triode Clean Warmth",
+  "category": "Guitars",
+  "description": "One WDF triode stage at low drive.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Clean tone with tube warmth.",
+  "intensity": "Subtle",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 3,
+    "drvMode": "Triode (WDF)",
+    "drvOn": true,
+    "drvStages": 1,
+    "excOn": false,
+    "outputGain": -4.91,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -9.08,
+    "generatedDb": -20.3,
+    "latencySamples48k": 68
+  }
+}

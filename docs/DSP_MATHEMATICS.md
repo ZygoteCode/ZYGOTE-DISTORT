@@ -236,3 +236,47 @@ rimosse; il basso resta lineare come in ingresso).
 - M/S: M = (L + R)/2, S = (L − R)/2, decodifica esatta (trasparenza < 1e−6).
 - Harmonic Spread: offset del punto di lavoro speculare tra i canali (+β, −β): le armoniche pari
   si decorrelano e allargano l'immagine senza decorrelazione casuale.
+
+## Aggiunte v0.2.0
+
+**Oversampling IIR a fase minima.** Mezza banda polifase H(z) = 0.5 (A0(z²) + z⁻¹ A1(z²)), sezioni
+passa-tutto del primo ordine A(z) = (c + z⁻¹)/(1 + c z⁻¹); coefficienti ellittici in forma chiusa
+(nomo q della transizione, serie di Jacobi, come in HIIR). Stadio 0: 10 coefficienti, 108.5 dB, banda
+passante fino a 0.45 fs. Il decimatore tiene la fase dispari: il percorso di andata e ritorno è
+A0(z)·A1(z), un passa-tutto (nessuna ondulazione), con ritardo a DC Σ (1−c)/(1+c).
+
+**Ultra.** Primo stadio passa-basso FIR (329 coefficienti, Kaiser 120 dB) con banda passante 0.45 fs e
+attenuazione da 0.5 fs: nulla tra fs/2 e 0.55 fs si ripiega.
+
+**Kernel SIMD.** y[i] = Σ_k h[k] x[i+k] vettorializzato sulle uscite (SSE2: 8 uscite per passo; AVX2 +
+FMA: 16), ogni uscita è la stessa somma ordinata qualunque sia la posizione nel blocco: risultato
+indipendente dalla partizione del flusso.
+
+**FFT Spectral.** STFT 1024 punti, Hann in analisi e sintesi, sovrapposizione 75 % (somma 1.5), uscita
+esattamente 1024 campioni in ritardo. Per frame: |X_k| ≤ max|X|/drive (clipping spettrale), quantizzazione
+in dB (Density), media mobile ±r bin (Shape), traslazione ±24 bin (Bias), fase + rumore (Symmetry),
+energia del frame conservata. Omogenea (scalare l'ingresso scala l'uscita esattamente).
+
+**Chebyshev Level Lock.** u = d / e, e = inviluppo di picco di d = g·x (attacco 0.5 ms, rilascio
+150 ms, minimo 0.01): y = e · P(u) · g^(−k); i rapporti armonici non dipendono più dal livello.
+
+**Tape Hysteresis (Jiles-Atherton, Ms = 1).**
+dM/dH = [(1−c) δ_M (Man − M)/((1−c) δ k − α (Man − M)) + c Man'] / (1 − c α Man'),
+Man = L(Q), Q = (H + αM)/a, L = Langevin; RK4 nel campo (lineare nel campione). Il bias AC è modellato
+come miscela verso la curva anisteretica (Bias: 0.6 … 1.0). Wow e flutter: ritardo modulato (centro
+1.5 ms, due parziali lente e due veloci) identico su tutti i percorsi, quindi anche sul riferimento.
+
+**Triode (WDF).** Stadio a catodo comune 12AX7 (B+ 250 V, Rp 100 k, Rk 1.5 k ∥ Ck 22 µF, accoppiamento
+7.2 Hz), modello di Koren. Albero WDF: adattatore serie (sorgente resistiva, rete di catodo come
+adattatore parallelo di Rk e del condensatore bilineare) con il tubo come radice; Vk è lineare nell'onda
+riflessa della radice, quindi l'equazione della radice si risolve in modo implicito (Newton con derivate
+analitiche). Uscita normalizzata dal guadagno ai piccoli segnali. Il riferimento lineare contiene la
+mensola di catodo (1 + sτ)/(1 + K + sτ), τ = Rk Ck, K = (gm + 1/rp) Rk/(1 + Rp/rp), e il passa-alto
+d'accoppiamento: null −116 dB.
+
+**EQ grafica.** Campane SVF a Q costante sui centri ISO 1/3 ottava; modalità Accurate: iterazioni di
+Jacobi g_i += 0.8 (target_i − risposta_i) sulle magnitudini esatte finché l'errore ai centri è < 0.01 dB.
+
+**Cabinet.** Convoluzione partizionata uniforme (blocchi 32, FFT 64), latenza 32 campioni; risposte
+sintetiche (cascata minima fase: passa-alto, risonanza, break-up, notch del microfono, passa-basso
+ripido) normalizzate a 0 dB a 800 Hz.

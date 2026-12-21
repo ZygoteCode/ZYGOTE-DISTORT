@@ -23,15 +23,15 @@
     "distType": "Multi-Stage",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -7,
+    "outputGain": -7.01,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
     "outputLufs": -17.18,
-    "outputPeakDb": -11.02,
+    "outputPeakDb": -10.99,
     "generatedDb": -12.8,
-    "latencySamples48k": 74
+    "latencySamples48k": 67
   }
 }

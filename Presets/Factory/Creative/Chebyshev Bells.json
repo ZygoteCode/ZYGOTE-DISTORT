@@ -28,15 +28,15 @@
     "distType": "Chebyshev",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -1.04,
+    "outputGain": -0.99,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.25,
-    "outputPeakDb": -2.91,
-    "generatedDb": -0.3,
-    "latencySamples48k": 74
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.85,
+    "generatedDb": -0.4,
+    "latencySamples48k": 67
   }
 }

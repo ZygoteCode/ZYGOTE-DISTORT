@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "LFO Pumping Drive",
+  "category": "Creative",
+  "description": "LFO modulates the drive (2 Hz).",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Rhythmic pulsing saturation.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "lfoDrive": 9,
+    "lfoRate": 2,
+    "lfoShape": "Triangle",
+    "outputGain": -2.18,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Soft"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -6.56,
+    "generatedDb": -19.0,
+    "latencySamples48k": 67
+  }
+}

@@ -51,23 +51,32 @@ DIST_TYPES = ["Soft Clip", "Hard Clip", "Symmetric Clip", "Asymmetric Clip", "Tu
               "Transistor-Inspired", "Foldback", "Wavefold", "Rectifier", "Full-Wave Rectification",
               "Half-Wave Rectification", "Polynomial", "Chebyshev", "Sine Shaper", "Quantization", "Bit Reduction",
               "Sample Rate Reduction", "Ring Modulation", "Frequency Modulation", "Feedback", "Multi-Stage", "Dynamic",
-              "Spectral"]
-DRV_MODES = ["Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme"]
+              "Spectral", "FFT Spectral"]
+DRV_MODES = ["Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme", "Triode (WDF)"]
 EXC_MODES = ["Air", "Presence", "Body", "Detail", "Vocal Clarity", "Transient", "Low-End Harmonics", "Mastering"]
 SAT_TYPES = ["Tube", "Tape", "Transformer", "Console", "Diode", "Transistor", "Soft", "Asymmetric", "Dynamic",
-             "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel"]
+             "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel", "Tape Hysteresis"]
 CHOICES = {
     "distType": DIST_TYPES, "drvMode": DRV_MODES, "excMode": EXC_MODES, "satType": SAT_TYPES,
     "intelligence": ["Manual", "Assisted", "Adaptive", "Conservative", "Creative"],
     "budgetProfile": ["Flat", "Presence", "Harshness", "Low End", "Air"],
     "conflictMode": ["Off", "Monitor", "Guard", "Strict"],
     "transientMode": ["Off", "Preserve", "Balanced", "Punch", "Aggressive", "Destroy"],
-    "topology": ["Serial", "Parallel", "Split"],
+    "topology": ["Serial", "Parallel", "Split", "Send/Return"],
     "stereoMode": ["Stereo", "Dual Mono", "Mid/Side", "Mid Only", "Side Only"],
-    "xoverSlope": ["24 dB/oct (LR4)", "48 dB/oct (LR8)"],
-    "osQuality": ["High", "Low Latency"],
-    "monitor": ["Normal", "Delta", "Harmonics"],
+    "xoverSlope": ["24 dB/oct (LR4)", "48 dB/oct (LR8)", "6 dB/oct (Butterworth)", "18 dB/oct (Butterworth)", "Linear Phase"],
+    "osQuality": ["High", "Low Latency", "Minimum Phase", "Ultra"],
+    "monitor": ["Normal", "Delta", "Harmonics", "Module Harmonics"],
+    "monitorModule": ["Distortion", "Driver", "Exciter", "Saturator"],
+    "sendPoint": ["Pre", "Post"],
+    "geqBands": ["10 Bands", "15 Bands", "31 Bands"],
+    "geqPosition": ["Pre", "Post"],
+    "lfoShape": ["Sine", "Triangle", "Square", "Saw", "Random"],
+    "envSource": ["Input", "Side-chain"],
+    "cabModel": ["Off", "Open 1x12", "Closed 2x12", "Vintage 4x12", "Bright 1x10", "Dark Room", "User IR"],
 }
+for k in range(1, 9):
+    CHOICES["b%dStereo" % k] = ["Global", "L/R", "M/S"]
 for p in ("dist", "drv", "exc", "sat"):
     CHOICES[p + "Os"] = ["Auto", "1x", "2x", "4x", "8x", "16x", "32x"]
     CHOICES[p + "Target"] = ["Both", "Left / Mid", "Right / Side"]
@@ -87,7 +96,7 @@ CATEGORIES = {
                  limits="Low-frequency harmonics can mask the kick; check the low end on full-range monitors."),
     "Guitars": dict(folder="Guitars", material="guitar",
                     source="DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
-                    limits="Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included."),
+                    limits="Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses."),
     "Synths": dict(folder="Synths", material="synth",
                    source="Synth pads, leads, plucks and arpeggios.",
                    limits="Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches."),
@@ -552,9 +561,9 @@ add("Guitars", [
     ("Octave Fuzz", "Extreme", "Full-wave rectification at high drive.",
      "Octave-up fuzz.",
      merge(DIST("Full-Wave Rectification", 18))),
-    ("Acoustic Sparkle", "Subtle", "Air exciter at 10 kHz.",
+    ("Acoustic Sparkle", "Subtle", "Air exciter focused near 4.8 kHz with drive (measured on real recordings: about +2 dB above 9 kHz).",
      "Brighter strings.",
-     merge(EXC("Air", 0.35, focus=6000))),
+     merge(EXC("Air", 0.6, focus=4800, drive=9, saturation=0.8))),
     ("Acoustic Body", "Subtle", "Body exciter at 200 Hz with light tape saturation.",
      "Fuller acoustic guitar.",
      merge(EXC("Body", 0.25, focus=200), SAT("Tape", 3))),
@@ -655,7 +664,8 @@ add("Synths", [
 # ---------------------------------------------------------------------------------------------
 add("Piano & Keys", [
     ("Piano Warmth", "Subtle", "Tube saturation.", "Warmer piano.", merge(SAT("Tube", 4))),
-    ("Piano Air", "Subtle", "Air exciter shifted down to about 3-11 kHz.", "More open top end.", merge(EXC("Air", 0.35, focus=6000))),
+    ("Piano Air", "Subtle", "Air exciter focused near 4.8 kHz with drive (measured on real recordings: about +2 dB above 9 kHz).",
+     "More open top end.", merge(EXC("Air", 0.5, focus=4800, drive=9, saturation=0.8))),
     ("Felt Piano Body", "Subtle", "Body exciter and tape saturation into a 9 kHz low-pass.", "Soft, intimate felt piano.",
      merge(EXC("Body", 0.2), SAT("Tape", 3), POST(lp=9000, lpSlope="12 dB/oct"))),
     ("EP Bark", "Moderate", "Warm driver with more drive on attacks.", "Electric piano barks when played hard.",
@@ -932,6 +942,56 @@ add("Multi-Module", [
      merge(DRV("Crunch", 12, 2), DIST("Asymmetric Clip", 10), SAT("Tape", 10), EXC("Presence", 0.4), {"mix": 0.5})),
 ])
 
+
+# ---- v0.2 features ---------------------------------------------------------------------------
+add("Creative", [
+    ("FFT Spectral Crush", "Strong", "FFT Spectral: spectral clipping with magnitude crush.", "Flattened, granular spectrum.",
+     merge(DIST("FFT Spectral", 18, shape=0.2, density=0.5))),
+    ("FFT Spectral Shift", "Strong", "FFT Spectral: clipped spectrum shifted upwards (inharmonic).", "Metallic, detuned colour.",
+     merge(DIST("FFT Spectral", 12, bias=0.25, shape=0.1, mix=0.6))),
+    ("Spectral Phase Haze", "Moderate", "FFT Spectral: light clipping with phase scramble.", "Diffuse, smeared haze.",
+     merge(DIST("FFT Spectral", 6, symmetry=0.7, shape=0.3, mix=0.5))),
+    ("Worn Cassette", "Strong", "Tape Hysteresis under-biased, with wow and flutter.", "Gritty, wobbling cassette.",
+     merge(SAT("Tape Hysteresis", 9, bias=-0.7, wow=0.6, flutter=0.5), POST(lp=9000.0))),
+    ("Tape Wow Lo-Fi", "Moderate", "Tape Hysteresis with strong wow.", "Slowly drifting pitch, warm saturation.",
+     merge(SAT("Tape Hysteresis", 6, wow=1.0, flutter=0.2))),
+    ("Envelope Grit", "Moderate", "The envelope follower adds drive on loud passages.", "Dynamic grit that follows the performance.",
+     merge(SAT("Tube", 3), {"envDrive": 12.0, "envAttack": 5.0, "envRelease": 150.0})),
+    ("LFO Pumping Drive", "Moderate", "LFO modulates the drive (2 Hz).", "Rhythmic pulsing saturation.",
+     merge(SAT("Soft", 6), {"lfoRate": 2.0, "lfoDrive": 9.0, "lfoShape": "Triangle"})),
+    ("Feedback Screamer", "Extreme", "Band feedback with a short loop around hard clipping.", "Screaming, resonant distortion.",
+     merge(DIST("Hard Clip", 12, mix=0.7), {"feedback": 0.6, "feedbackDelay": 2.0, "feedbackTone": 3000.0})),
+])
+add("Guitars", [
+    ("Triode Clean Warmth", "Subtle", "One WDF triode stage at low drive.", "Clean tone with tube warmth.",
+     merge(DRV("Triode (WDF)", 3, 1))),
+    ("Triode Crunch", "Moderate", "Two WDF triode stages into the closed 2x12 cabinet.", "Touch-sensitive tube crunch.",
+     merge(DRV("Triode (WDF)", 12, 2), {"cabModel": "Closed 2x12"})),
+    ("Triode Lead 4x12", "Strong", "Three WDF triode stages into the vintage 4x12 cabinet.", "Saturated lead tone.",
+     merge(DRV("Triode (WDF)", 18, 3, tone=0.2), {"cabModel": "Vintage 4x12"})),
+    ("Bright 1x10 Grit", "Moderate", "Crunch driver into the bright 1x10 cabinet.", "Biting small-amp grit.",
+     merge(DRV("Crunch", 9, 2), {"cabModel": "Bright 1x10"})),
+])
+add("Mastering", [
+    ("Chebyshev Locked Sheen", "Subtle", "Chebyshev with Level Lock: second and third harmonics at a fixed ratio.",
+     "Even sheen independent of the level.",
+     merge(DIST("Chebyshev", 0, chebLock=True, h2=0.02, h3=0.01, h4=0.0, h5=0.0, h6=0.0))),
+    ("Linear Phase Glue", "Subtle", "Three linear-phase bands with console saturation.", "Glue without phase shift between bands.",
+     merge(BANDS(3, [150.0, 4000.0], slope="Linear Phase"), SAT("Console", 3))),
+    ("Graphic Smile Drive", "Moderate", "Graphic EQ smile curve before light tape drive.", "Fuller lows and highs into the saturation.",
+     merge(SAT("Tape", 4), {"geqOn": True, "geqBands": "10 Bands", "geqPosition": "Pre", "geq03": 3.0, "geq06": 2.0,
+                            "geq27": 2.0, "geq30": 3.0, "geq18": -1.0})),
+    ("De-Harsh Dynamic Drive", "Moderate", "Tube drive with a dynamic EQ cutting 3.5 kHz when it gets harsh.", "Warm drive without harshness.",
+     merge(SAT("Tube", 6), {"deqOn": True, "deq3On": True, "deq3Freq": 3500.0, "deq3Range": -6.0, "deq3Thresh": -30.0, "deq3Q": 1.5})),
+])
+add("Multi-Module", [
+    ("Send Return Crush", "Strong", "Send/Return: hard distortion in the return lane under the dry lane.",
+     "Parallel crush without losing the dry body.",
+     merge(DIST("Hard Clip", 18), SAT("Tube", 3), {"topology": "Send/Return", "returnAmount": 0.35, "sendPoint": "Pre"}),
+     dict(lanes={"Distortion": 1, "Driver": 0, "Exciter": 0, "Saturator": 0})),
+    ("Band Stereo Width", "Moderate", "Two bands: the high band in M/S with the exciter on the side.", "Wide top, mono-safe lows.",
+     merge(BANDS(2, [2500.0]), EXC("Air", 0.3, target="Right / Side"), {"b2Stereo": "M/S", "b1Exc": False})),
+])
 
 # ---------------------------------------------------------------------------------------------
 #  Synthetic reference material (deterministic)

@@ -29,7 +29,7 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -7.5,
+    "outputGain": -7.49,
     "satOn": false,
     "xover1": 100,
     "xover2": 800,
@@ -38,9 +38,9 @@
   "calibration": {
     "material": "synthetic bass reference (48 kHz, 6 s)",
     "inputLufs": -19.93,
-    "outputLufs": -19.93,
-    "outputPeakDb": -9.53,
-    "generatedDb": -19.4,
-    "latencySamples48k": 68
+    "outputLufs": -19.92,
+    "outputPeakDb": -9.56,
+    "generatedDb": -19.3,
+    "latencySamples48k": 75
   }
 }

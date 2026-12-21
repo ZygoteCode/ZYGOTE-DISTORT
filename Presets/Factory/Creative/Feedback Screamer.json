@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Feedback Screamer",
+  "category": "Creative",
+  "description": "Band feedback with a short loop around hard clipping.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Screaming, resonant distortion.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 12,
+    "distMix": 0.7,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "feedback": 0.6,
+    "feedbackDelay": 2,
+    "feedbackTone": 3000,
+    "outputGain": -6.24,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -10.49,
+    "generatedDb": 0.6,
+    "latencySamples48k": 74
+  }
+}

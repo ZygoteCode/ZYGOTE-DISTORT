@@ -27,15 +27,15 @@
     "excAmount": 0.15,
     "excMode": "Low-End Harmonics",
     "excOn": true,
-    "outputGain": -5.72,
+    "outputGain": -5.71,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -8.34,
+    "outputPeakDb": -8.3,
     "generatedDb": -7.4,
-    "latencySamples48k": 133
+    "latencySamples48k": 69
   }
 }

@@ -31,7 +31,7 @@
     "drvStages": 2,
     "excOn": false,
     "intelligence": "Adaptive",
-    "outputGain": 2.37,
+    "outputGain": 2.4,
     "satOn": false
   },
   "calibration": {
@@ -39,7 +39,7 @@
     "inputLufs": -18.44,
     "outputLufs": -18.45,
     "outputPeakDb": -0.3,
-    "generatedDb": -22.8,
+    "generatedDb": -23.0,
     "latencySamples48k": 68
   }
 }

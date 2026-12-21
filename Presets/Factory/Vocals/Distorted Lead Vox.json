@@ -24,7 +24,7 @@
     "drvOn": true,
     "drvStages": 3,
     "excOn": false,
-    "outputGain": -10.87,
+    "outputGain": -10.78,
     "postEqOn": true,
     "postLpFreq": 9000,
     "postLpSlope": "12 dB/oct",
@@ -33,8 +33,8 @@
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.25,
-    "outputPeakDb": -4.73,
+    "outputLufs": -17.24,
+    "outputPeakDb": -4.64,
     "generatedDb": -4.3,
     "latencySamples48k": 68
   }

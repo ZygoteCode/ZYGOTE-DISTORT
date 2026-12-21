@@ -24,7 +24,7 @@
     "excAmount": 0.3,
     "excMode": "Presence",
     "excOn": true,
-    "outputGain": -1.74,
+    "outputGain": -1.75,
     "satDrive": 8,
     "satOn": true,
     "satType": "Tube"
@@ -33,8 +33,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -7.77,
+    "outputPeakDb": -7.69,
     "generatedDb": -11.0,
-    "latencySamples48k": 132
+    "latencySamples48k": 68
   }
 }

@@ -10,7 +10,7 @@
   "modules": [
     "Driver"
   ],
-  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
   "author": "ZYGOTE",
   "version": "1.0.0",
   "routing": {
@@ -28,7 +28,7 @@
     "dynamicsAmount": 0.6,
     "excOn": false,
     "lowLevel": 0,
-    "outputGain": -16.22,
+    "outputGain": -16.2,
     "peakGuard": 0,
     "satOn": false,
     "sustainDrive": 4
@@ -37,8 +37,8 @@
     "material": "synthetic guitar reference (48 kHz, 6 s)",
     "inputLufs": -18.23,
     "outputLufs": -18.23,
-    "outputPeakDb": -7.34,
-    "generatedDb": 5.4,
+    "outputPeakDb": -7.33,
+    "generatedDb": 5.3,
     "latencySamples48k": 68
   }
 }

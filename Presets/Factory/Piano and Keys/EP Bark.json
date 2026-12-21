@@ -27,7 +27,7 @@
     "dynamicsAmount": 0.6,
     "excOn": false,
     "lowLevel": 0,
-    "outputGain": -6.8,
+    "outputGain": -6.82,
     "peakGuard": 0,
     "satOn": false,
     "sustainDrive": 0
@@ -35,8 +35,8 @@
   "calibration": {
     "material": "synthetic piano reference (48 kHz, 6 s)",
     "inputLufs": -17.95,
-    "outputLufs": -17.94,
-    "outputPeakDb": -10.18,
+    "outputLufs": -17.95,
+    "outputPeakDb": -10.06,
     "generatedDb": -5.3,
     "latencySamples48k": 68
   }

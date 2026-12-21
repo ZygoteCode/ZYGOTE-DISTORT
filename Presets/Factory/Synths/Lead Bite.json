@@ -31,8 +31,8 @@
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
     "outputLufs": -17.18,
-    "outputPeakDb": -7.98,
+    "outputPeakDb": -8.0,
     "generatedDb": -18.4,
-    "latencySamples48k": 74
+    "latencySamples48k": 67
   }
 }

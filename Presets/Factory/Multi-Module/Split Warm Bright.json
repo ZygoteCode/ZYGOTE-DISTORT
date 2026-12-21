@@ -32,7 +32,7 @@
     "excMode": "Air",
     "excOn": true,
     "laneBalance": 0.4,
-    "outputGain": -3.65,
+    "outputGain": -3.62,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tube",
@@ -41,9 +41,9 @@
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.26,
-    "outputPeakDb": -9.42,
+    "outputLufs": -16.25,
+    "outputPeakDb": -9.21,
     "generatedDb": -5.7,
-    "latencySamples48k": 139
+    "latencySamples48k": 69
   }
 }

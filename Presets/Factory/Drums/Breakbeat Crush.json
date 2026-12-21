@@ -25,15 +25,15 @@
     "distType": "Sample Rate Reduction",
     "drvOn": false,
     "excOn": false,
-    "outputGain": 1.16,
+    "outputGain": 1.11,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.44,
-    "outputPeakDb": -3.78,
-    "generatedDb": -9.0,
-    "latencySamples48k": 74
+    "outputPeakDb": -3.53,
+    "generatedDb": -9.5,
+    "latencySamples48k": 5
   }
 }

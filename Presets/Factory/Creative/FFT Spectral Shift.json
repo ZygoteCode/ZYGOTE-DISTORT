@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "FFT Spectral Shift",
+  "category": "Creative",
+  "description": "FFT Spectral: clipped spectrum shifted upwards (inharmonic).",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Metallic, detuned colour.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distBias": 0.25,
+    "distDrive": 12,
+    "distMix": 0.6,
+    "distOn": true,
+    "distShape": 0.1,
+    "distType": "FFT Spectral",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": 6.68,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -0.14,
+    "generatedDb": -4.0,
+    "latencySamples48k": 1029
+  }
+}

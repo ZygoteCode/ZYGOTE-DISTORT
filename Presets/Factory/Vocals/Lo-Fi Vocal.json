@@ -35,8 +35,8 @@
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
     "outputLufs": -17.24,
-    "outputPeakDb": -7.75,
-    "generatedDb": -34.9,
-    "latencySamples48k": 74
+    "outputPeakDb": -7.76,
+    "generatedDb": -32.6,
+    "latencySamples48k": 5
   }
 }

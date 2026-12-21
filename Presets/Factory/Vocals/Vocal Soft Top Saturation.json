@@ -26,7 +26,7 @@
     "drvOn": false,
     "excOn": false,
     "intelligence": "Adaptive",
-    "outputGain": 8.24,
+    "outputGain": 8.07,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tube"
@@ -34,9 +34,9 @@
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.25,
-    "outputPeakDb": -4.61,
-    "generatedDb": -31.6,
+    "outputLufs": -17.24,
+    "outputPeakDb": -5.15,
+    "generatedDb": -31.0,
     "latencySamples48k": 67
   }
 }

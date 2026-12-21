@@ -22,7 +22,7 @@
     "drvOn": false,
     "excOn": false,
     "hEqHighCut": 12000,
-    "outputGain": -3.77,
+    "outputGain": -3.71,
     "satDrive": 10,
     "satOn": true,
     "satSoftness": 0.6,
@@ -32,8 +32,8 @@
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.44,
-    "outputPeakDb": -4.57,
-    "generatedDb": -14.0,
+    "outputPeakDb": -4.88,
+    "generatedDb": -13.9,
     "latencySamples48k": 67
   }
 }

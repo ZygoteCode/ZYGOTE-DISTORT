@@ -25,15 +25,15 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -2.53,
+    "outputGain": -2.4,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.44,
-    "outputPeakDb": -7.0,
+    "outputPeakDb": -6.76,
     "generatedDb": -13.2,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

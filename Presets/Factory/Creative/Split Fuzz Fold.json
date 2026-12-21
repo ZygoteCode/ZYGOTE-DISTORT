@@ -28,7 +28,7 @@
     "drvStages": 3,
     "excOn": false,
     "laneBalance": 0.5,
-    "outputGain": -5.44,
+    "outputGain": -5.41,
     "satOn": false,
     "topology": "Split"
   },
@@ -36,8 +36,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -10.69,
+    "outputPeakDb": -10.62,
     "generatedDb": -3.0,
-    "latencySamples48k": 74
+    "latencySamples48k": 75
   }
 }

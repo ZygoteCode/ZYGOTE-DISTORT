@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Worn Cassette",
+  "category": "Creative",
+  "description": "Tape Hysteresis under-biased, with wow and flutter.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Gritty, wobbling cassette.",
+  "intensity": "Strong",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.23,
+    "postEqOn": true,
+    "postLpFreq": 9000,
+    "postLpSlope": "24 dB/oct",
+    "satBias": -0.7,
+    "satDrive": 9,
+    "satFlutter": 0.5,
+    "satOn": true,
+    "satType": "Tape Hysteresis",
+    "satWow": 0.6
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -7.58,
+    "generatedDb": -15.0,
+    "latencySamples48k": 146
+  }
+}

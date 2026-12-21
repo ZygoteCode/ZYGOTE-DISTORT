@@ -166,16 +166,21 @@ Latenza dichiarata all'host per un singolo modulo Distortion (Soft Clip); intera
 
 | Configuration | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |
 |---|---|---|---|---|
-| Engine only (no module) | 1.56 % | 1.17 % | 2.73 % | 6.25 % |
-| Saturator (default, Auto OS) | 3.52 % | 3.52 % | 5.86 % | 10.55 % |
-| Distortion only (Soft Clip, Auto OS) | 4.69 % | 4.69 % | 6.64 % | 9.38 % |
-| Driver only (Tube, 2 stages) | 5.86 % | 6.64 % | 8.20 % | 16.02 % |
-| Exciter only (Presence) | 5.47 % | 6.25 % | 7.81 % | 14.45 % |
-| All four modules, 1 band | 14.45 % | 16.02 % | 17.58 % | 31.25 % |
-| All four modules, 4 bands | 50.00 % | 55.86 % | 57.03 % | 102.34 % |
-| All four modules, 8 bands | 105.08 % | 112.89 % | 122.66 % | 217.19 % |
-| Distortion at 32x | 21.48 % | 23.83 % | 44.92 % | 96.09 % |
-| All modules + budget + conflict + EQs | 12.11 % | 14.06 % | 16.02 % | 28.12 % |
+| Engine only (no module) | 2.34 % | 2.34 % | 5.08 % | 9.38 % |
+| Saturator (default, Auto OS) | 5.47 % | 6.25 % | 8.98 % | 17.19 % |
+| Distortion only (Soft Clip, Auto OS) | 4.69 % | 5.08 % | 7.42 % | 15.23 % |
+| Driver only (Tube, 2 stages) | 8.59 % | 8.98 % | 11.72 % | 23.83 % |
+| Exciter only (Presence) | 8.20 % | 7.03 % | 10.94 % | 23.44 % |
+| All four modules, 1 band | 17.58 % | 19.92 % | 23.83 % | 48.83 % |
+| All four modules, 4 bands | 43.36 % | 43.36 % | 73.83 % | 146.88 % |
+| All four modules, 8 bands | 96.09 % | 111.72 % | 148.05 % | 292.58 % |
+| Distortion at 32x | 32.42 % | 36.72 % | 75.00 % | 142.19 % |
+| All modules + budget + conflict + EQs | 16.80 % | 16.80 % | 19.14 % | 40.62 % |
+
+v0.2.0 (kernel FIR AVX2 + FMA). Confronto alla pari con v0.1.0 compilata e misurata nella stessa
+sessione: 4 bande 48 kHz 43 % contro 77 %, 8 bande 112 % contro 149 %; a 32x e a 192 kHz con una
+banda v0.2 costa circa il 20 % in più (filtri dei moduli alla frequenza del gruppo). Microbenchmark
+oversampling 2x andata e ritorno: 13 ns per campione (v0.1: 52 ns); 4x: 16 ns (v0.1: 91 ns).
 
 ## Limiti
 

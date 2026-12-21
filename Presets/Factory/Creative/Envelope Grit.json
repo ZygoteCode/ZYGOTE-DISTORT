@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Envelope Grit",
+  "category": "Creative",
+  "description": "The envelope follower adds drive on loud passages.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Dynamic grit that follows the performance.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "envAttack": 5,
+    "envDrive": 12,
+    "envRelease": 150,
+    "excOn": false,
+    "outputGain": -3.05,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -4.68,
+    "generatedDb": -8.0,
+    "latencySamples48k": 67
+  }
+}

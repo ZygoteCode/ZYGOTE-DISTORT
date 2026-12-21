@@ -35,8 +35,8 @@
     "material": "synthetic bass reference (48 kHz, 6 s)",
     "inputLufs": -19.93,
     "outputLufs": -19.93,
-    "outputPeakDb": -8.73,
+    "outputPeakDb": -8.74,
     "generatedDb": -6.8,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

@@ -11,7 +11,7 @@
     "Driver",
     "Distortion"
   ],
-  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
   "author": "ZYGOTE",
   "version": "1.0.0",
   "routing": {
@@ -28,7 +28,7 @@
     "drvStages": 2,
     "excOn": false,
     "laneBalance": 0.5,
-    "outputGain": -7.83,
+    "outputGain": -7.84,
     "satOn": false,
     "topology": "Split"
   },
@@ -36,8 +36,8 @@
     "material": "synthetic guitar reference (48 kHz, 6 s)",
     "inputLufs": -18.23,
     "outputLufs": -18.23,
-    "outputPeakDb": -12.56,
+    "outputPeakDb": -12.6,
     "generatedDb": -9.4,
-    "latencySamples48k": 74
+    "latencySamples48k": 75
   }
 }

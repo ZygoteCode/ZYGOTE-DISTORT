@@ -11,7 +11,7 @@
     "Driver",
     "Saturator"
   ],
-  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
   "author": "ZYGOTE",
   "version": "1.0.0",
   "routing": {
@@ -25,7 +25,7 @@
     "drvOn": true,
     "drvStages": 2,
     "excOn": false,
-    "outputGain": -6.01,
+    "outputGain": -7.82,
     "satDrive": 3,
     "satOn": true,
     "satType": "Soft",
@@ -35,8 +35,8 @@
     "material": "synthetic guitar reference (48 kHz, 6 s)",
     "inputLufs": -18.23,
     "outputLufs": -18.23,
-    "outputPeakDb": -11.55,
-    "generatedDb": -7.3,
-    "latencySamples48k": 68
+    "outputPeakDb": -11.05,
+    "generatedDb": -8.6,
+    "latencySamples48k": 75
   }
 }

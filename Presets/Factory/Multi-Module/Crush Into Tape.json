@@ -25,7 +25,7 @@
     "distType": "Bit Reduction",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -3.8,
+    "outputGain": -3.78,
     "satDrive": 10,
     "satOn": true,
     "satType": "Tape"
@@ -34,8 +34,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -6.97,
+    "outputPeakDb": -6.95,
     "generatedDb": -16.0,
-    "latencySamples48k": 140
+    "latencySamples48k": 71
   }
 }

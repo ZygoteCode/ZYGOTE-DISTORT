@@ -113,3 +113,15 @@ reali, corretti prima della release:
   tutto il file e su tutti i canali (prima: ultimo blocco, tap mono che perdeva il Side).
 - **Soft ceiling**: overshoot fino a +1.6 dB con ADAA su fronti ripidi; ora clamp di sicurezza al
   valore del ceiling (test dedicato).
+
+## 2026-12-21 — v0.2.0
+
+Correzioni (stato preset/undo/A-B-C, misura del generato, spettro stereo), engine v2 (gruppi di
+oversampling condivisi, OS per banda e per algoritmo, salto di gruppi e bande inattivi, crossfade tra
+grafi), routing (Send/Return, feedback, stereo per banda, Harmonics e Low Preserve per modulo),
+oversampling SIMD (SSE2/AVX2, 4–6x più veloce) con qualità Minimum Phase e Ultra, crossover Butterworth e a
+fase lineare, EQ grafica e dinamica, FFT Spectral, Chebyshev Level Lock, Tape Hysteresis con wow/flutter,
+Triode WDF, cabinet, side-chain, modulazione, nuova interfaccia (spettro con strumenti e maniglie,
+drag & drop, mappa armonica, cronologia, suggerimenti, browser, scala, accessibilità), 18 preset nuovi.
+Preset Air verificati su registrazioni reali (VocalSet, copia locale): prima +0.1 dB sopra 9 kHz,
+ora circa +1.8 dB. Tutti i test passano; misure in MEASUREMENTS.md.

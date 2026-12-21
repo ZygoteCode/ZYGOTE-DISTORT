@@ -26,7 +26,7 @@
     "excMode": "Air",
     "excOn": true,
     "excShift": -0.14,
-    "outputGain": -1.2,
+    "outputGain": -1.21,
     "satDrive": 3,
     "satOn": true,
     "satType": "Soft"
@@ -34,9 +34,9 @@
   "calibration": {
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
-    "outputLufs": -17.24,
-    "outputPeakDb": -8.42,
+    "outputLufs": -17.25,
+    "outputPeakDb": -8.43,
     "generatedDb": -28.0,
-    "latencySamples48k": 132
+    "latencySamples48k": 68
   }
 }

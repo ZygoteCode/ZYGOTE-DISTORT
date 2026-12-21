@@ -30,9 +30,9 @@
   "calibration": {
     "material": "synthetic piano reference (48 kHz, 6 s)",
     "inputLufs": -17.95,
-    "outputLufs": -17.95,
+    "outputLufs": -17.94,
     "outputPeakDb": -6.24,
-    "generatedDb": -19.4,
+    "generatedDb": -19.3,
     "latencySamples48k": 67
   }
 }

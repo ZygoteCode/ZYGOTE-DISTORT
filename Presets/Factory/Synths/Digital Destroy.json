@@ -24,15 +24,15 @@
     "distType": "Quantization",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -11.55,
+    "outputGain": -11.53,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
     "outputLufs": -17.18,
-    "outputPeakDb": -1.0,
-    "generatedDb": 4.6,
-    "latencySamples48k": 74
+    "outputPeakDb": -1.06,
+    "generatedDb": 4.5,
+    "latencySamples48k": 67
   }
 }

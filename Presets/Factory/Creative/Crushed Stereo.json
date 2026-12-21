@@ -26,15 +26,15 @@
     "drvOn": false,
     "excOn": false,
     "harmonicSpread": 1,
-    "outputGain": -0.58,
+    "outputGain": -0.6,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -1.07,
-    "generatedDb": -22.0,
-    "latencySamples48k": 74
+    "outputPeakDb": -1.11,
+    "generatedDb": -20.7,
+    "latencySamples48k": 5
   }
 }

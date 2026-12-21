@@ -25,7 +25,7 @@
     "drvOn": false,
     "excOn": false,
     "intelligence": "Adaptive",
-    "outputGain": 0.85,
+    "outputGain": 0.93,
     "satDrive": 5,
     "satOn": true,
     "satType": "Console"
@@ -33,9 +33,9 @@
   "calibration": {
     "material": "synthetic synth reference (48 kHz, 6 s)",
     "inputLufs": -17.18,
-    "outputLufs": -17.18,
-    "outputPeakDb": -7.29,
-    "generatedDb": -32.1,
+    "outputLufs": -17.19,
+    "outputPeakDb": -7.03,
+    "generatedDb": -32.2,
     "latencySamples48k": 67
   }
 }

@@ -23,15 +23,15 @@
     "distType": "Spectral",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -6.18,
+    "outputGain": -6.22,
     "satOn": false
   },
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -9.57,
-    "generatedDb": -9.3,
-    "latencySamples48k": 74
+    "outputPeakDb": -9.38,
+    "generatedDb": -9.4,
+    "latencySamples48k": 67
   }
 }

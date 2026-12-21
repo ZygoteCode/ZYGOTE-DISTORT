@@ -37,8 +37,8 @@
     "material": "synthetic piano reference (48 kHz, 6 s)",
     "inputLufs": -17.95,
     "outputLufs": -17.95,
-    "outputPeakDb": -6.58,
-    "generatedDb": -19.4,
-    "latencySamples48k": 140
+    "outputPeakDb": -6.59,
+    "generatedDb": -19.3,
+    "latencySamples48k": 71
   }
 }

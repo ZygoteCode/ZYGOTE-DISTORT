@@ -25,7 +25,7 @@
     "distType": "Sample Rate Reduction",
     "drvOn": false,
     "excOn": false,
-    "outputGain": -1.69,
+    "outputGain": -1.71,
     "preEqOn": true,
     "preLpFreq": 7000,
     "preLpSlope": "24 dB/oct",
@@ -37,8 +37,8 @@
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
     "outputLufs": -18.44,
-    "outputPeakDb": -7.51,
-    "generatedDb": -7.6,
-    "latencySamples48k": 140
+    "outputPeakDb": -7.39,
+    "generatedDb": -8.1,
+    "latencySamples48k": 71
   }
 }

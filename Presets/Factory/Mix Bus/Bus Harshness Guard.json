@@ -28,7 +28,7 @@
     "drvOn": false,
     "excOn": false,
     "intelligence": "Adaptive",
-    "outputGain": 8.03,
+    "outputGain": 8.16,
     "satDrive": 5,
     "satOn": true,
     "satType": "Tube"
@@ -38,7 +38,7 @@
     "inputLufs": -16.26,
     "outputLufs": -16.27,
     "outputPeakDb": -0.3,
-    "generatedDb": -31.1,
+    "generatedDb": -31.3,
     "latencySamples48k": 67
   }
 }

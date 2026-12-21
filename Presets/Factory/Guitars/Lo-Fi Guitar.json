@@ -10,7 +10,7 @@
   "modules": [
     "Distortion"
   ],
-  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; no cabinet simulation is included.",
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
   "author": "ZYGOTE",
   "version": "1.0.0",
   "routing": {
@@ -34,8 +34,8 @@
     "material": "synthetic guitar reference (48 kHz, 6 s)",
     "inputLufs": -18.23,
     "outputLufs": -18.23,
-    "outputPeakDb": -6.87,
-    "generatedDb": -33.1,
-    "latencySamples48k": 74
+    "outputPeakDb": -6.85,
+    "generatedDb": -32.2,
+    "latencySamples48k": 5
   }
 }

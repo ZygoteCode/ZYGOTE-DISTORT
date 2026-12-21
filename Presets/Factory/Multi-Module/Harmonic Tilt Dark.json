@@ -27,7 +27,7 @@
     "excOn": false,
     "hEqHighCut": 8000,
     "hEqTilt": -6,
-    "outputGain": -9.36,
+    "outputGain": -9.29,
     "satDrive": 6,
     "satOn": true,
     "satType": "Tape"
@@ -35,9 +35,9 @@
   "calibration": {
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
-    "outputLufs": -16.25,
-    "outputPeakDb": -2.5,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.92,
     "generatedDb": -3.2,
-    "latencySamples48k": 134
+    "latencySamples48k": 75
   }
 }

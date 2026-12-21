@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "FFT Spectral Crush",
+  "category": "Creative",
+  "description": "FFT Spectral: spectral clipping with magnitude crush.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Flattened, granular spectrum.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDensity": 0.5,
+    "distDrive": 18,
+    "distOn": true,
+    "distShape": 0.2,
+    "distType": "FFT Spectral",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.49,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -1.74,
+    "generatedDb": -4.0,
+    "latencySamples48k": 1029
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Triode Lead 4x12",
+  "category": "Guitars",
+  "description": "Three WDF triode stages into the vintage 4x12 cabinet.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Saturated lead tone.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Vintage 4x12",
+    "distOn": false,
+    "drvDrive": 18,
+    "drvMode": "Triode (WDF)",
+    "drvOn": true,
+    "drvStages": 3,
+    "drvTone": 0.2,
+    "excOn": false,
+    "outputGain": -14.47,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -12.07,
+    "generatedDb": -4.3,
+    "latencySamples48k": 100
+  }
+}

@@ -27,7 +27,7 @@
     "dynamicsAmount": 0.8,
     "excOn": false,
     "lowLevel": 0,
-    "outputGain": -2.82,
+    "outputGain": -3.02,
     "peakGuard": 0,
     "satOn": false,
     "sustainDrive": 6
@@ -36,8 +36,8 @@
     "material": "synthetic mix reference (48 kHz, 6 s)",
     "inputLufs": -16.26,
     "outputLufs": -16.26,
-    "outputPeakDb": -7.97,
-    "generatedDb": -1.7,
-    "latencySamples48k": 74
+    "outputPeakDb": -8.14,
+    "generatedDb": -1.8,
+    "latencySamples48k": 67
   }
 }

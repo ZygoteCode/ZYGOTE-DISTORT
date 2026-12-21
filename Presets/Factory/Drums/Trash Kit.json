@@ -24,7 +24,7 @@
     "drvOn": true,
     "drvStages": 3,
     "excOn": false,
-    "outputGain": -8.91,
+    "outputGain": -8.81,
     "postEqOn": true,
     "postLpFreq": 8000,
     "postLpSlope": "24 dB/oct",
@@ -33,9 +33,9 @@
   "calibration": {
     "material": "synthetic drums reference (48 kHz, 6 s)",
     "inputLufs": -18.44,
-    "outputLufs": -18.44,
-    "outputPeakDb": -10.07,
+    "outputLufs": -18.43,
+    "outputPeakDb": -10.31,
     "generatedDb": -6.7,
-    "latencySamples48k": 68
+    "latencySamples48k": 75
   }
 }

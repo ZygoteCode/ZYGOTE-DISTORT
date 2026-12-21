@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -1.7,
+    "outputGain": -1.72,
     "satDrive": 7,
     "satOn": true,
     "satTarget": "Left / Mid",
@@ -32,7 +32,7 @@
     "material": "synthetic vocal reference (48 kHz, 6 s)",
     "inputLufs": -17.24,
     "outputLufs": -17.24,
-    "outputPeakDb": -8.29,
+    "outputPeakDb": -8.18,
     "generatedDb": -12.6,
     "latencySamples48k": 67
   }

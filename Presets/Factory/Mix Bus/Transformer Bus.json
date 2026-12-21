@@ -21,7 +21,7 @@
     "distOn": false,
     "drvOn": false,
     "excOn": false,
-    "outputGain": -2.3,
+    "outputGain": -2.32,
     "satDrive": 6,
     "satOn": true,
     "satType": "Transformer"
@@ -32,6 +32,6 @@
     "outputLufs": -16.26,
     "outputPeakDb": -1.87,
     "generatedDb": -16.4,
-    "latencySamples48k": 67
+    "latencySamples48k": 4
   }
 }
