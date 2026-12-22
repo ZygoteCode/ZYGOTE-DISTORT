@@ -367,6 +367,7 @@ private:
     ExciterParams lastExc {};
     SaturatorParams lastSat {};
     bool lastAntialias = true;
+    int lastAdaaOrder = 1;
     double lastComp = -1.0;
     bool forceModuleUpdate = true;
 

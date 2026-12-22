@@ -37,6 +37,7 @@ void ExciterModule::setParameters (const ExciterParams& p) noexcept
     sLow.type = ShapeType::AsymSoft;
     sLow.params.asym = 0.7;
     sLow.antialias = antialias;
+    sLow.adaaOrder = adaaOrder;
     sLow.compensation = 1.0;
     sLow.evenGain = evenGainFor (e);
     sLow.oddGain = oddGainFor (e);

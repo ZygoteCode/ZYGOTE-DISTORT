@@ -631,7 +631,7 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
 
 void ZhiaEngine::updateModuleParameters() noexcept
 {
-    const bool globalsChanged = params.antialias != lastAntialias || params.driveCompensation != lastComp;
+    const bool globalsChanged = params.antialias != lastAntialias || params.driveCompensation != lastComp || params.adaaOrder != lastAdaaOrder;
     const bool dChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.distortion, &lastDist, sizeof (DistortionParams)) != 0;
     const bool rChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.driver, &lastDrv, sizeof (DriverParams)) != 0;
     const bool eChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.exciter, &lastExc, sizeof (ExciterParams)) != 0;
@@ -641,7 +641,7 @@ void ZhiaEngine::updateModuleParameters() noexcept
             for (auto& b : s.band)
             {
                 for (auto* m : b.module)
-                    m->setShaping (params.antialias, params.driveCompensation);
+                    m->setShaping (params.antialias, params.driveCompensation, params.adaaOrder);
                 if (dChanged) b.distortion.setParameters (params.distortion);
                 if (rChanged) b.driver.setParameters (params.driver);
                 if (eChanged) b.exciter.setParameters (params.exciter);
@@ -652,6 +652,7 @@ void ZhiaEngine::updateModuleParameters() noexcept
     lastExc = params.exciter;
     lastSat = params.saturator;
     lastAntialias = params.antialias;
+    lastAdaaOrder = params.adaaOrder;
     lastComp = params.driveCompensation;
     forceModuleUpdate = false;
 }
@@ -1427,6 +1428,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     ceilingSettings.params.knee = 0.3;
     ceilingSettings.compensation = 1.0;
     ceilingSettings.antialias = params.antialias;
+    ceilingSettings.adaaOrder = params.adaaOrder;
     const double ceilLin = params.ceilingEnabled ? dbToAmplitude (std::clamp (params.ceilingDb, -24.0, 0.0)) : 1000.0;
     ceilingSettings.drive = 1.0 / ceilLin;
     ceilingLimit = ceilLin;

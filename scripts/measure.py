@@ -4,6 +4,7 @@
 Renders coherent test signals through the real engine with zdist_render and measures:
   1. aliasing (inharmonic energy) and THD against the oversampling factor, with and without ADAA;
   2. THD, H2..H5 and the inharmonic energy of a high tone for every algorithm of every engine;
+  2b. an aliasing table of every algorithm: Auto oversampling at 5 and 10 kHz, 1x with and without ADAA;
   3. SMPTE-style intermodulation (60 Hz + 7 kHz, 4:1) of every saturator family;
   4. latency against the oversampling factor and the filter quality;
   5. CPU cost (zdist_perf, thread CPU time).
@@ -12,7 +13,8 @@ Writes docs/MEASUREMENTS.md and docs/measurements/*.svg. Every number in those f
 this script; nothing is typed by hand.
 
 usage: python scripts/measure.py --render build/release/Tools/zdist_render.exe
-                                 [--perf build/release/Tools/zdist_perf.exe] [--jobs 6]
+                                 [--perf build/release/Tools/zdist_perf.exe] [--perf-note note.md] [--jobs 6]
+The algorithm lists come from the renderer itself (zdist_render --choices <parameter>).
 """
 from __future__ import annotations
 
@@ -39,17 +41,19 @@ N = 1 << 16          # analysis length (coherent sampling, rectangular window)
 WARMUP = 24000       # samples discarded before the analysis window (settling, latency)
 OS_FACTORS = ["1x", "2x", "4x", "8x", "16x", "32x"]
 
-DIST_TYPES = ["Soft Clip", "Hard Clip", "Symmetric Clip", "Asymmetric Clip", "Tube-Inspired", "Diode-Inspired",
-              "Transistor-Inspired", "Foldback", "Wavefold", "Rectifier", "Full-Wave Rectification",
-              "Half-Wave Rectification", "Polynomial", "Chebyshev", "Sine Shaper", "Quantization", "Bit Reduction",
-              "Sample Rate Reduction", "Ring Modulation", "Frequency Modulation", "Feedback", "Multi-Stage", "Dynamic",
-              "Spectral"]
-DRV_MODES = ["Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme"]
-EXC_MODES = ["Air", "Presence", "Body", "Detail", "Vocal Clarity", "Transient", "Low-End Harmonics", "Mastering"]
-SAT_TYPES = ["Tube", "Tape", "Transformer", "Console", "Diode", "Transistor", "Soft", "Asymmetric", "Dynamic",
-             "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel"]
+DIST_TYPES: list[str] = []   # filled from the renderer (zdist_render --choices)
+DRV_MODES: list[str] = []
+EXC_MODES: list[str] = []
+SAT_TYPES: list[str] = []
 ONLY = {"distortion": {"distOn": 1, "satOn": 0}, "driver": {"drvOn": 1, "satOn": 0},
         "exciter": {"excOn": 1, "satOn": 0}, "saturator": {"satOn": 1}}
+OS_PARAM = {"dist": "distOs", "drv": "drvOs", "exc": "excOs", "sat": "satOs"}
+MODULE_OF = {"dist": "distortion", "drv": "driver", "exc": "exciter", "sat": "saturator"}
+
+
+def choices(exe: Path, param: str) -> list[str]:
+    r = subprocess.run([str(exe), "--choices", param], capture_output=True, text=True, check=True)
+    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
 
 
 def coherent_bin(hz: float) -> int:
@@ -197,17 +201,23 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--render", type=Path, required=True)
     ap.add_argument("--perf", type=Path)
+    ap.add_argument("--perf-note", type=Path, help="text added after the CPU table (e.g. a comparison with an older version)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     args = ap.parse_args()
+    DIST_TYPES[:] = choices(args.render, "distType")
+    DRV_MODES[:] = choices(args.render, "drvMode")
+    EXC_MODES[:] = choices(args.render, "excMode")
+    SAT_TYPES[:] = choices(args.render, "satType")
 
     work = Path(tempfile.mkdtemp(prefix="zdist_measure_"))
     (DOCS / "measurements").mkdir(parents=True, exist_ok=True)
     r = Renderer(args.render, work)
-    k_low, k_high = coherent_bin(1000.0), coherent_bin(5000.0)
+    k_low, k_high, k_top = coherent_bin(1000.0), coherent_bin(5000.0), coherent_bin(10000.0)
     k_imd1, k_imd2 = coherent_bin(60.0), coherent_bin(7000.0)
     sig = {
         "low": tone([(k_low, 10 ** (-12 / 20))]),
         "high": tone([(k_high, 10 ** (-6 / 20))]),
+        "top": tone([(k_top, 10 ** (-6 / 20))]),
         "imd": tone([(k_imd1, 0.8 * 10 ** (-12 / 20)), (k_imd2, 0.2 * 10 ** (-12 / 20))]),
     }
     for name, x in sig.items():
@@ -226,18 +236,19 @@ def main() -> int:
                     submit(pool, ("alias", t, os_f, adaa), "high",
                            {**ONLY["distortion"], "distType": t, "distDrive": 18, "distOs": os_f, "adaa": adaa})
         # 2. Every algorithm of every engine (default oversampling "Auto", ADAA on).
-        for t in DIST_TYPES:
-            for s in ("low", "high"):
-                submit(pool, ("dist", t, s), s, {**ONLY["distortion"], "distType": t, "distDrive": 18})
-        for m in DRV_MODES:
-            for s in ("low", "high"):
-                submit(pool, ("drv", m, s), s, {**ONLY["driver"], "drvMode": m, "drvDrive": 12})
-        for m in EXC_MODES:
-            for s in ("low", "high"):
-                submit(pool, ("exc", m, s), s, {**ONLY["exciter"], "excMode": m, "excAmount": 0.5})
-        for t in SAT_TYPES:
-            for s in ("low", "high", "imd"):
-                submit(pool, ("sat", t, s), s, {**ONLY["saturator"], "satType": t, "satDrive": 12})
+        base = {"dist": lambda t: {**ONLY["distortion"], "distType": t, "distDrive": 18},
+                "drv": lambda m: {**ONLY["driver"], "drvMode": m, "drvDrive": 12},
+                "exc": lambda m: {**ONLY["exciter"], "excMode": m, "excAmount": 0.5},
+                "sat": lambda t: {**ONLY["saturator"], "satType": t, "satDrive": 12}}
+        for prefix, names in (("dist", DIST_TYPES), ("drv", DRV_MODES), ("exc", EXC_MODES), ("sat", SAT_TYPES)):
+            for nme in names:
+                for s in ("low", "high", "top") + (("imd",) if prefix == "sat" else ()):
+                    submit(pool, (prefix, nme, s), s, base[prefix](nme))
+                # 2b. Without oversampling, ADAA on and off; Auto with second-order ADAA.
+                for adaa in (0, 1):
+                    submit(pool, (prefix, nme, "1x", adaa), "high", {**base[prefix](nme), OS_PARAM[prefix]: "1x", "adaa": adaa})
+                submit(pool, (prefix, nme, "adaa2"), "high", {**base[prefix](nme), "adaaOrder": "Second"})
+                submit(pool, (prefix, nme, "1x", 2), "high", {**base[prefix](nme), OS_PARAM[prefix]: "1x", "adaaOrder": "Second"})
         # 4. Latency.
         for q in ("High", "Low Latency"):
             for os_f in OS_FACTORS:
@@ -270,6 +281,21 @@ def main() -> int:
                          lo["inharmonicDb"], hi["inharmonicDb"], results[(prefix, nme, "low")][1]["latency"]))
         return rows
 
+    def alias_table_rows(prefix, names):
+        rows = []
+        for nme in names:
+            auto5 = harmonic_analysis(spectrum(results[(prefix, nme, "high")][0]), k_high)["inharmonicDb"]
+            auto10 = harmonic_analysis(spectrum(results[(prefix, nme, "top")][0]), k_top)["inharmonicDb"]
+            off1 = harmonic_analysis(spectrum(results[(prefix, nme, "1x", 0)][0]), k_high)["inharmonicDb"]
+            on1 = harmonic_analysis(spectrum(results[(prefix, nme, "1x", 1)][0]), k_high)["inharmonicDb"]
+            on2 = harmonic_analysis(spectrum(results[(prefix, nme, "1x", 2)][0]), k_high)["inharmonicDb"]
+            auto2 = harmonic_analysis(spectrum(results[(prefix, nme, "adaa2")][0]), k_high)["inharmonicDb"]
+            factor = results[(prefix, nme, "high")][1].get("oversampling", {}).get(MODULE_OF[prefix], 0)
+            rows.append((nme, factor, auto5, auto10, off1, on1, on2, auto2))
+        return rows
+
+    alias_all = [("Distortion", alias_table_rows("dist", DIST_TYPES)), ("Driver", alias_table_rows("drv", DRV_MODES)),
+                 ("Exciter", alias_table_rows("exc", EXC_MODES)), ("Saturator", alias_table_rows("sat", SAT_TYPES))]
     dist_rows, drv_rows = module_rows("dist", DIST_TYPES), module_rows("drv", DRV_MODES)
     exc_rows, sat_rows = module_rows("exc", EXC_MODES), module_rows("sat", SAT_TYPES)
     imd_rows = [(t, imd_smpte(spectrum(results[("sat", t, "imd")][0]), k_imd1, k_imd2)) for t in SAT_TYPES]
@@ -322,15 +348,32 @@ def main() -> int:
             L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %d |" % (row[0], *[fmt(v) for v in row[1:8]], row[8]))
         L.append("")
 
-    table("## 2. Distortion: 24 algoritmi", dist_rows,
+    table("## 2. Distortion: %d algoritmi" % len(DIST_TYPES), dist_rows,
           "Drive +18 dB, oversampling Auto, ADAA attivo. Toni: %.1f Hz a -12 dBFS e %.1f Hz a -6 dBFS. Valori in dB rispetto alla fondamentale. "
           "Ring Modulation, Sample Rate Reduction e Bit Reduction producono componenti inarmoniche per natura (bande laterali, alias, rumore di quantizzazione)." % (f_low, f_high))
-    table("## 3. Driver: 9 modi", drv_rows, "Drive +12 dB, 2 stadi, oversampling Auto.")
-    table("## 4. Exciter: 8 modi", exc_rows, "Amount 50 %, oversampling Auto. Ogni modo genera nella propria banda (Air 6-20 kHz, Presence 1.5-6 kHz, Body 120-700 Hz, "
+    table("## 3. Driver: %d modi" % len(DRV_MODES), drv_rows, "Drive +12 dB, 2 stadi, oversampling Auto.")
+    table("## 4. Exciter: %d modi" % len(EXC_MODES), exc_rows, "Amount 50 %, oversampling Auto. Ogni modo genera nella propria banda (Air 6-20 kHz, Presence 1.5-6 kHz, Body 120-700 Hz, "
           "Detail 3-12 kHz, Vocal Clarity 1-5 kHz, Transient 2-12 kHz, Low-End Harmonics sotto 120 Hz, Mastering 2-16 kHz): un tono fuori banda "
           "non riceve componenti, per costruzione.")
-    table("## 5. Saturator: 13 famiglie", sat_rows, "Drive +12 dB, oversampling Auto.")
-    L.append("## 6. Intermodulazione SMPTE (saturator)")
+    table("## 5. Saturator: %d famiglie" % len(SAT_TYPES), sat_rows, "Drive +12 dB, oversampling Auto.")
+    total = sum(len(r) for _, r in alias_all)
+    L.append("## 6. Aliasing di tutti i %d algoritmi" % total)
+    L.append("")
+    L.append("Inarmonico sotto 20 kHz (dB rispetto alla fondamentale; dominato dall'aliasing) con le stesse impostazioni delle "
+             "tabelle 2-5: con l'oversampling Auto (fattore scelto dal motore a 48 kHz) a %.0f Hz e a %.0f Hz (-6 dBFS), e senza "
+             "oversampling (1x) a %.0f Hz con ADAA spento, di primo e di secondo ordine; l'ultima colonna e' l'Auto con ADAA di secondo "
+             "ordine (impostazione ADAA Order). Sotto -100 dB il residuo e' rumore numerico. Gli algoritmi che "
+             "generano componenti inarmoniche per natura (modulazioni, quantizzatori, riduzione di frequenza, spettrali) non sono "
+             "confrontabili con la colonna 1x." % (k_high * FS / N, k_top * FS / N, k_high * FS / N))
+    L.append("")
+    L.append("| Motore | Algoritmo | OS Auto | Auto @5 kHz | Auto @10 kHz | 1x ADAA off | 1x ADAA 1 | 1x ADAA 2 | Auto ADAA 2 @5 kHz |")
+    L.append("|---|---|---:|---:|---:|---:|---:|---:|---:|")
+    for engine, rows in alias_all:
+        for nme, factor, a5, a10, off1, on1, on2, auto2 in rows:
+            L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (engine, nme, ("%dx" % factor) if factor else "-", fmt(a5), fmt(a10),
+                                                                      fmt(off1), fmt(on1), fmt(on2), fmt(auto2)))
+    L.append("")
+    L.append("## 7. Intermodulazione SMPTE (saturator)")
     L.append("")
     L.append("60 Hz + 7 kHz in rapporto 4:1 a -12 dBFS; somma delle bande laterali 7 kHz +- 1..4 x 60 Hz rispetto al livello a 7 kHz.")
     L.append("")
@@ -339,7 +382,7 @@ def main() -> int:
     for t, v in imd_rows:
         L.append("| %s | %s |" % (t, fmt(v)))
     L.append("")
-    L.append("## 7. Latenza")
+    L.append("## 8. Latenza")
     L.append("")
     L.append("Latenza dichiarata all'host per un singolo modulo Distortion (Soft Clip); intera in campioni a 48 kHz.")
     L.append("")
@@ -349,18 +392,21 @@ def main() -> int:
         L.append("| %s | " % q + " | ".join(str(lat) for qq, _, lat in lat_rows if qq == q) + " |")
     L.append("")
     if perf_text:
-        L.append("## 8. CPU")
+        L.append("## 9. CPU")
         L.append("")
         L.append("`zdist_perf`: tempo CPU del thread di elaborazione / durata dell'audio (percentuale di un core in tempo reale). "
                  "Macchina di sviluppo; il carico di altri processi non entra nel tempo del thread, ma frequenza e cache sì.")
         L.append("")
         L.append(perf_text)
         L.append("")
+        if args.perf_note and args.perf_note.exists():
+            L.append(args.perf_note.read_text(encoding="utf-8").strip())
+            L.append("")
     L.append("## Limiti")
     L.append("")
     L.append("- Segnali sintetici stazionari: misurano il comportamento statico; le parti dinamiche (DHEE, TIE, budget) "
              "sono verificate dai test automatici (`Tests/Unit`).")
-    L.append("- La latenza dei filtri di oversampling e' compensata, non nulla: vedere la tabella 7.")
+    L.append("- La latenza dei filtri di oversampling e' compensata, non nulla: vedere la tabella 8.")
     L.append("- Le armoniche sopra Nyquist sono escluse dalla THD per definizione; quelle che ricadono sotto Nyquist "
              "per aliasing compaiono come inarmonico.")
     (DOCS / "MEASUREMENTS.md").write_text("\n".join(L) + "\n", encoding="utf-8")

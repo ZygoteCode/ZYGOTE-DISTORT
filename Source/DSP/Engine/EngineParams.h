@@ -374,6 +374,7 @@ struct EngineParams
 
     int oversamplingQuality = 0;   // OversamplingQuality
     bool antialias = true;         // ADAA on every curve that supports it
+    int adaaOrder = 1;             // 1 or 2 (second order where the curve has a closed-form F2)
     double driveCompensation = 0.5;// k, see HarmonicShaper
 
     double inputDb = 0.0;

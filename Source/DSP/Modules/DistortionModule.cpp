@@ -20,9 +20,10 @@ int DistortionModule::autoStagesAt48k (DistortionType t) noexcept
         case DistortionType::FftSpectral:
             return 0; // bins are processed directly: nothing to oversample
         case DistortionType::DiodeClipper:
+            return 2; // exponential junctions, gently filtered by the RC: 4x 48 kHz
         case DistortionType::OpAmpClipper:
         case DistortionType::TransistorFuzz:
-            return 2; // exponential junctions: about 4x 48 kHz
+            return 3; // hard junction clipping with gain and no antiderivative: 8x 48 kHz
         case DistortionType::HardClip:
         case DistortionType::Foldback:
         case DistortionType::Wavefold:
@@ -145,6 +146,7 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     sMain.type = curve;
     sMain.params = sp;
     sMain.antialias = antialias && t != DistortionType::BitReduction;
+    sMain.adaaOrder = adaaOrder;
     sMain.compensation = compensation;
     const double e = std::clamp (p.evenOdd, -1.0, 1.0);
     sMain.evenGain = evenGainFor (e);
@@ -164,6 +166,7 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     sCeil.params.knee = 0.3;
     sCeil.compensation = 1.0;
     sCeil.antialias = antialias;
+    sCeil.adaaOrder = adaaOrder;
     ceilingOn = p.ceilingDb < 5.99;
     ceilingLin = ceilingOn ? dbToAmplitude (std::clamp (p.ceilingDb, -24.0, 6.0)) : 1000.0;
 
@@ -172,6 +175,7 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     sPre = HarmonicShaper::Settings {};
     sPre.type = ShapeType::Tanh;
     sPre.antialias = antialias;
+    sPre.adaaOrder = adaaOrder;
     sPre.compensation = compensation;
     for (auto* st : { &sMain, &sDense, &sCeil, &sStage, &sPre })
         st->version = HarmonicShaper::nextVersion();

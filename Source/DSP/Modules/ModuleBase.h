@@ -69,9 +69,10 @@ public:
     void setCommon (const ModuleCommonParams& p, double globalDriveDb, bool soloBypass) noexcept;
     [[nodiscard]] const ModuleCommonParams& getCommon() const noexcept { return common; }
     /** Global shaping options: ADAA on/off and drive compensation k (HarmonicShaper). */
-    void setShaping (bool adaa, double driveCompensation) noexcept
+    void setShaping (bool adaa, double driveCompensation, int order = 1) noexcept
     {
         antialias = adaa;
+        adaaOrder = order;
         compensation = clamp01 (driveCompensation);
     }
 
@@ -138,6 +139,7 @@ protected:
     std::array<double, kMaxChannels> chDriveDb {}, chBias {};
     std::array<double, kSubBlock> inLane {};
     bool antialias = true;
+    int adaaOrder = 1;
     double compensation = 0.5;
 
 private:

@@ -168,6 +168,7 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
     sMain.type = curve;
     sMain.params = sp;
     sMain.antialias = antialias;
+    sMain.adaaOrder = adaaOrder;
     sMain.compensation = compensation;
     const double e = p.type == SaturatorType::Harmonic ? 0.0 : std::clamp (p.harmonicBalance, -1.0, 1.0);
     sMain.evenGain = evenGainFor (e) * residualScale;

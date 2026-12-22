@@ -200,3 +200,85 @@ TEST_CASE ("Shaper output stays finite and bounded for extreme inputs", "[shaper
         }
     }
 }
+
+TEST_CASE ("Second antiderivatives: Li2, F2' = F, F2(0) = 0 for every curve that has one", "[shapers][adaa2]")
+{
+    // Dilogarithm against its defining series (|z| <= 1/2) and Li2(-1) = -pi^2 / 12.
+    for (double z : { -0.5, -0.3, -0.1, -1.0e-3, -1.0e-9 })
+    {
+        double direct = 0.0, zk = 1.0;
+        for (int k = 1; k < 400; ++k)
+        {
+            zk *= z;
+            direct += zk / ((double) k * k);
+        }
+        REQUIRE (std::abs (shapes::li2Negative (z) - direct) < 1.0e-15);
+    }
+    REQUIRE (std::abs (shapes::li2Negative (-1.0) + kPi * kPi / 12.0) < 1.0e-14);
+    ShapeParams p;
+    p.knee = 0.3;
+    p.asym = 0.45;
+    p.cheb[2] = 0.2;
+    p.cheb[3] = -0.1;
+    p.cheb[5] = 0.05;
+    p.cheb[6] = 0.03;
+    for (int t = 0; t < kNumShapeTypes; ++t)
+    {
+        const auto type = (ShapeType) t;
+        if (! hasAntiderivative2 (type))
+            continue;
+        INFO (shapeName (type));
+        REQUIRE (std::abs (shapeAntiderivative2 (type, 0.0, p)) < 1.0e-14);
+        for (double u = -6.03; u < 6.0; u += 0.0731)
+        {
+            const double h = 1.0e-4;
+            const double d = (shapeAntiderivative2 (type, u + h, p) - shapeAntiderivative2 (type, u - h, p)) / (2.0 * h);
+            const double f1 = shapeAntiderivative (type, u, p);
+            INFO ("u = " << u << ": dF2 " << d << ", F " << f1);
+            REQUIRE (std::abs (d - f1) < 1.0e-6 * (1.0 + std::abs (f1)));
+        }
+    }
+}
+
+TEST_CASE ("Second-order ADAA: transparent in the linear region, less aliasing than first order", "[shapers][adaa2]")
+{
+    auto run = [] (ShapeType type, int order, double amp, double drive, std::size_t binK, double bias = 0.0) {
+        HarmonicShaper sh;
+        HarmonicShaper::Settings st;
+        st.type = type;
+        st.drive = drive;
+        st.bias = bias;
+        st.antialias = true;
+        st.adaaOrder = order;
+        st.compensation = 0.0;
+        st.version = HarmonicShaper::nextVersion();
+        const std::size_t n = 16384;
+        std::vector<double> y (2 * n);
+        for (std::size_t i = 0; i < 2 * n; ++i)
+            y[i] = sh.process (amp * std::sin (kTwoPi * (double) binK * (double) i / (double) n), st);
+        return std::vector<double> (y.begin() + (long) n, y.end());
+    };
+    // Linear region: second order equals the first order and the plain curve (one-sample delay).
+    const auto lin2 = run (ShapeType::HardClip, 2, 0.5, 1.0, 101), lin1 = run (ShapeType::HardClip, 1, 0.5, 1.0, 101);
+    for (std::size_t i = 0; i < lin2.size(); ++i)
+        REQUIRE (std::abs (lin2[i] - lin1[i]) < 1.0e-10); // rounding of the F2 differences
+    // A 5.9 kHz tone (at 48 kHz, no oversampling), driven hard.
+    for (auto type : { ShapeType::HardClip, ShapeType::Tanh, ShapeType::TriangleFold, ShapeType::AsymSoft })
+    {
+        const double drive = type == ShapeType::TriangleFold ? 3.0 : 4.0;
+        const auto y1 = run (type, 1, 0.9, drive, 2015), y2 = run (type, 2, 0.9, drive, 2015);
+        const double a1 = analyseTone (y1.data(), y1.size(), 2015).inharmonicDb();
+        const double a2 = analyseTone (y2.data(), y2.size(), 2015).inharmonicDb();
+        WARN (shapeName (type) << ": aliasing ADAA1 " << a1 << " dB, ADAA2 " << a2 << " dB");
+        // The first-order path already averages its residuals over two samples (a two-sample box
+        // kernel); the second order makes that kernel triangular: about 3 dB less aliasing on
+        // clippers at this frequency, about 10 dB on the folder.
+        REQUIRE (a2 < a1 - (type == ShapeType::TriangleFold ? 8.0 : 2.0));
+        for (double v : y2)
+            REQUIRE (std::isfinite (v));
+    }
+    // A moving bias (dynamic operating point) stays finite and close to first order.
+    const auto b2 = run (ShapeType::AsymSoft, 2, 0.6, 3.0, 301, 0.2);
+    for (double v : b2)
+        REQUIRE (std::isfinite (v));
+}

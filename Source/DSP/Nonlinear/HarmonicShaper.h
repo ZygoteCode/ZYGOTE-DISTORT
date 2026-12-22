@@ -51,6 +51,7 @@ public:
         double oddGain = 1.0;        // alpha_o
         double compensation = 0.5;   // k
         bool antialias = true;
+        int adaaOrder = 1;           // 2: second-order ADAA where the curve has a closed-form F2
         /** Identity of (type, params): the owner gives every rebuilt curve a new number (see
             nextVersion()), so the shaper detects a curve change without comparing parameters. */
         unsigned version = 0;
@@ -65,12 +66,13 @@ public:
 
     void reset() noexcept
     {
-        xPrev = vPrev = bPrev = 0.0;
+        xPrev = vPrev = vPrev2 = bPrev = 0.0;
         residual = 0.0;
         wpPrev = wmPrev = 0.0;
         FpPrev = FmPrev = 0.0;
         eAvgPrev = oAvgPrev = 0.0;
         primed = false;
+        primed2 = false;
         cacheValid = false;
     }
 
@@ -95,6 +97,7 @@ public:
             cachedBias = std::numeric_limits<double>::quiet_NaN();
             cacheValid = true;
             primed = false; // the stored antiderivatives belong to another curve
+            primed2 = false;
         }
         double fRef, sRef;
         if (b == bPrev)
@@ -118,8 +121,42 @@ public:
         const double v = g * x;
 
         double eRes, oRes;
-        if (s.antialias)
+        if (s.antialias && s.adaaOrder >= 2 && hasAntiderivative2 (s.type))
         {
+            // Second-order ADAA on both trajectories (output aligned with the previous sample, as
+            // the plain path): a triangular kernel two samples wide in the integrated domain.
+            const bool sym = symmetric && b == 0.0 && bPrev == 0.0;
+            if (! primed2)
+            {
+                prime2 (adP, bPrev + vPrev, s.type, p);
+                prime2 (adM, bPrev - vPrev, s.type, p);
+                vPrev2 = vPrev;
+                primed2 = true;
+            }
+            const double wp = b + v, wm = b - v;
+            const double fp2 = adaa2 (adP, wp, s.type, p);
+            double fm2;
+            if (sym)
+            {
+                // f odd, F2 odd: the minus trajectory mirrors the plus one.
+                fm2 = -fp2;
+                adM.w2 = -adP.w2;
+                adM.w1 = -adP.w1;
+                adM.f2 = -adP.f2;
+                adM.d1 = adP.d1;
+            }
+            else
+                fm2 = adaa2 (adM, wm, s.type, p);
+            // The kernel turns the linear part into (v0 + v1 + v2) / 3: the residuals subtract
+            // exactly that, so a linear curve leaves no residual (the output's linear part is
+            // added unfiltered below).
+            eRes = sym ? -fRef : 0.5 * (fp2 + fm2) - fRef;
+            oRes = 0.5 * (fp2 - fm2) - sRef * (v + vPrev + vPrev2) / 3.0;
+            primed = false;
+        }
+        else if (s.antialias)
+        {
+            primed2 = false;
             const bool sym = symmetric && b == 0.0 && bPrev == 0.0;
             if (! primed)
             {
@@ -154,6 +191,7 @@ public:
         }
         else
         {
+            primed2 = false;
             const bool sym = symmetric && bPrev == 0.0;
             const double fp = shapeValue (s.type, bPrev + vPrev, p);
             const double fm = sym ? -fp : shapeValue (s.type, bPrev - vPrev, p);
@@ -171,6 +209,7 @@ public:
         residual = compGain * (s.evenGain * eRes + s.oddGain * oRes) / nrm;
         const double y = compGain * sRef * vPrev / nrm + residual;
         xPrev = x;
+        vPrev2 = vPrev;
         vPrev = v;
         bPrev = b;
         return y;
@@ -222,7 +261,51 @@ public:
     }
 
 private:
-    double xPrev = 0.0, vPrev = 0.0, bPrev = 0.0;
+    /** Second-order ADAA state of one trajectory: the two previous arguments, F2 of the last one
+        and the last divided difference of F2. */
+    struct Adaa2
+    {
+        double w1 = 0.0, w2 = 0.0, f2 = 0.0, d1 = 0.0;
+    };
+    static void prime2 (Adaa2& st, double w, ShapeType t, const ShapeParams& p) noexcept
+    {
+        st.w1 = st.w2 = w;
+        st.f2 = shapeAntiderivative2 (t, w, p);
+        st.d1 = shapeAntiderivative (t, w, p);
+    }
+    /** y[n-1] = 2 / (w0 - w2) (D(w0, w1) - D(w1, w2)), D = divided difference of F2; the
+        ill-conditioned cases fall back as in Bilbao et al. (2017): F at the midpoint when w0 ~ w1,
+        the expansion around (w0 + w2) / 2 when w0 ~ w2, f at the kernel's centroid when both are
+        close. The
+        tolerances keep the rounding of F2 differences below about -140 dB. */
+    static double adaa2 (Adaa2& st, double w0, ShapeType t, const ShapeParams& p) noexcept
+    {
+        const double f20 = shapeAntiderivative2 (t, w0, p);
+        const double d01 = w0 - st.w1;
+        const double d1 = std::abs (d01) > 1.0e-5 * std::max (1.0, std::abs (w0)) ? (f20 - st.f2) / d01
+                                                                                  : shapeAntiderivative (t, 0.5 * (w0 + st.w1), p);
+        const double d02 = w0 - st.w2;
+        double y;
+        if (std::abs (d02) > 1.0e-3 * std::max (1.0, std::abs (w0)))
+            y = 2.0 * (d1 - st.d1) / d02;
+        else
+        {
+            const double xbar = 0.5 * (w0 + st.w2), delta = xbar - st.w1;
+            if (std::abs (delta) > 1.0e-3 * std::max (1.0, std::abs (xbar)))
+                y = (2.0 / delta) * (shapeAntiderivative (t, xbar, p) + (st.f2 - shapeAntiderivative2 (t, xbar, p)) / delta);
+            else
+                y = shapeValue (t, (2.0 * xbar + st.w1) / 3.0, p); // the kernel's centroid: exact for a line
+        }
+        st.w2 = st.w1;
+        st.w1 = w0;
+        st.f2 = f20;
+        st.d1 = d1;
+        return y;
+    }
+
+    Adaa2 adP, adM;
+    bool primed2 = false;
+    double xPrev = 0.0, vPrev = 0.0, vPrev2 = 0.0, bPrev = 0.0;
     double wpPrev = 0.0, wmPrev = 0.0, FpPrev = 0.0, FmPrev = 0.0, eAvgPrev = 0.0, oAvgPrev = 0.0;
     double residual = 0.0, cachedDrive = -1.0, cachedComp = -1.0, compGain = 1.0;
     double cachedBias = 0.0, fb = 0.0, slope = 1.0;

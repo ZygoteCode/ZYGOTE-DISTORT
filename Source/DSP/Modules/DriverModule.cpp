@@ -25,7 +25,8 @@ DriverModule::ModeSpec DriverModule::specFor (DriverMode m) noexcept
 
 int DriverModule::autoStagesFor (DriverMode m, double baseRate) noexcept
 {
-    const int at48 = (m == DriverMode::Crunch || m == DriverMode::Heavy || m == DriverMode::Extreme) ? 2 : 1; // Triode (WDF): 2x
+    // Triode (WDF): 2x (as in v0.2); Power Amp (Sag): 4x (a solved circuit has no antiderivative).
+    const int at48 = (m == DriverMode::Crunch || m == DriverMode::Heavy || m == DriverMode::Extreme || m == DriverMode::PowerAmp) ? 2 : 1;
     const int down = baseRate >= 150000.0 ? 2 : (baseRate >= 75000.0 ? 1 : 0);
     return std::max (0, at48 - down);
 }
@@ -46,6 +47,7 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
     sStage.params.asym = spec.asym;
     sStage.params.knee = spec.knee;
     sStage.antialias = antialias;
+    sStage.adaaOrder = adaaOrder;
     sStage.compensation = compensation;
     sFlux = sStage;
     sFlux.type = ShapeType::Tanh;

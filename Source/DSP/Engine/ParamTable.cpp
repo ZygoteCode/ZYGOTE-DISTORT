@@ -102,6 +102,8 @@ namespace
         B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency", "Minimum Phase", "Ultra" }, 0,
              [] (EngineParams& p, int, float v) { p.oversamplingQuality = idx (v); });
         B.b ("adaa", "Antiderivative Antialiasing", "Global", true, [] (EngineParams& p, int, float v) { p.antialias = on (v); });
+        B.c ("adaaOrder", "ADAA Order", "Global", { "First", "Second" }, 0,
+             [] (EngineParams& p, int, float v) { p.adaaOrder = idx (v) >= 1 ? 2 : 1; });
         B.f ("driveComp", "Drive Compensation", "Global", 0, 1, 0.5f, "%", [] (EngineParams& p, int, float v) { p.driveCompensation = v; });
         B.c ("stereoMode", "Stereo Mode", "Stereo", { "Stereo", "Dual Mono", "Mid/Side", "Mid Only", "Side Only" }, 0,
              [] (EngineParams& p, int, float v) { p.stereo = (StereoMode) idx (v); });
