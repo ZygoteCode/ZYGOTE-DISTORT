@@ -311,7 +311,7 @@ private:
     double lfoPhase = 0.0, lfoRandom = 0.0, lfoRandomTarget = 0.0, lfoRandomSmooth = 0.0, modEnv = 0.0;
     std::uint32_t lfoSeed = 0x1234567u;
 
-    // Modulation matrix, sequencer, MIDI, morph (docs/DSP_MATHEMATICS.md 8).
+    // Modulation matrix, sequencer, MIDI, morph (docs/DSP_MATHEMATICS.md 9).
     EngineParams hostParams {};
     std::vector<float> hostValues, effValues, morphValues;
     bool haveHostValues = false, modActive = false;

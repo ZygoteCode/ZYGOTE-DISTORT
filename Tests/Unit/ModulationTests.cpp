@@ -1,4 +1,4 @@
-// Modulation matrix, tempo sync, step sequencer, MIDI, A/B/C morph (docs/DSP_MATHEMATICS.md 8).
+// Modulation matrix, tempo sync, step sequencer, MIDI, A/B/C morph (docs/DSP_MATHEMATICS.md 9).
 #include "DSP/Engine/Modulation.h"
 #include "DSP/Engine/ParamTable.h"
 #include "DSP/Engine/ZhiaEngine.h"

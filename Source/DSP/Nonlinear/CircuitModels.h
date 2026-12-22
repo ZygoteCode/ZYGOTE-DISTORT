@@ -5,7 +5,7 @@
 
 namespace zygote::distort::dsp
 {
-/** Circuit models solved implicitly per sample (docs/DSP_MATHEMATICS.md 4.5). Every model works in
+/** Circuit models solved implicitly per sample (docs/DSP_MATHEMATICS.md 6.1). Every model works in
     volts inside; its process() takes the driven signal in normalised units and returns it
     normalised so that a small signal passes with unity gain at the reference frequency. Each
     model also provides its exact linear (small-signal) counterpart, used by the module's linear

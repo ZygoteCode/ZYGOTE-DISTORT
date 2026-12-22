@@ -23,6 +23,16 @@ target_link_libraries(zdist_perf PRIVATE zdist_dsp)
 zygote_apply_compiler_options(zdist_perf)
 set_target_properties(zdist_perf PROPERTIES FOLDER "ZYGOTE")
 
+# zdist_host_render: any VST3 plugin over a WAV file (comparison and blind-test kit).
+if (ZYGOTE_BUILD_PLUGIN)
+    add_executable(zdist_host_render HostRenderTool/Main.cpp RenderTool/WavFile.cpp)
+    target_include_directories(zdist_host_render PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(zdist_host_render PRIVATE
+        JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=0)
+    target_link_libraries(zdist_host_render PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    set_target_properties(zdist_host_render PROPERTIES FOLDER "ZYGOTE")
+endif()
+
 # zdist_ui_snapshot: renders the editor off-screen to a PNG (UI review without a host).
 if (ZYGOTE_BUILD_PLUGIN AND TARGET zdist_plugin_shared)
     add_executable(zdist_ui_snapshot UISnapshot/Main.cpp)

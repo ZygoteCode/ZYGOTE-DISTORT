@@ -84,11 +84,51 @@ processi; frequenza di clock e cache condivise possono comunque variare.
 l'analizzatore armonico in esecuzione) e salva un PNG per pagina: serve per la revisione visiva
 senza host. I dati mostrati vengono dai meter e dai tap del processore, non da simulazioni.
 
+### 6.1 Thread (v0.3.0)
+
+Con i worker delle bande il tempo del thread dell'host comprende l'attesa dei worker (attesa attiva): è il
+percorso critico, cioè quanto la chiamata impiega davvero. `zdist_perf` lo riporta insieme al tempo CPU di
+tutti i thread del processo (tra parentesi); `ZD_THREADS=0` misura con un solo thread. Le misure in tempo
+reale dipendono dal carico della macchina (altri programmi in esecuzione allungano il percorso critico):
+vanno ripetute a macchina scarica.
+
+## 7bis. Regressione (v0.3.0)
+
+`scripts/regression.py baseline` rende i 278 preset di fabbrica di una versione su un materiale
+deterministico di 12 s (batteria, basso e accordi, sweep, rumore rosa) e ne salva uscite e latenze;
+`compare` rende gli stessi preset con un nuovo renderer e riporta per ogni preset il null (differenza in dB)
+e le latenze cambiate. Prima di ogni commit di DSP: null peggiore sotto −100 dB e nessuna latenza cambiata
+(per la v0.3.0 il null peggiore è −338 dB: identico al bit).
+
+## 7ter. Test d'ascolto alla cieca (v0.3.0)
+
+`scripts/blind_test_kit.py kit --config <config.json> --out <cartella>`:
+
+1. Per ogni prova (un materiale e un carattere: valvola, nastro, fuzz, trasformatore, ampli) ogni
+   concorrente usa il proprio stile corrispondente.
+2. Il drive di ogni concorrente viene calibrato (bisezione) finché la parte non lineare della sua uscita sul
+   materiale della prova, cioè l'energia che nessun filtro lineare dell'ingresso spiega (coerenza di Welch,
+   20 Hz-20 kHz), arriva allo stesso livello (−22 dB di default).
+3. Le uscite vengono allineate all'ingresso (correlazione incrociata) e pareggiate in loudness integrata
+   (BS.1770, −23 LUFS); il riferimento asciutto è pareggiato allo stesso modo.
+4. I file sono anonimi e l'ordine è casuale per prova; `player.html` è un test in stile MUSHRA (0-100 per
+   campione, riferimento disponibile, posizione di riproduzione mantenuta tra i campioni, voti salvati nel
+   browser ed esportati in JSON); `key.json` contiene le corrispondenze e va aperto solo dopo il voto.
+5. `objective.md`: drive calibrato, livello non lineare raggiunto, THD di un tono a 1 kHz, inarmonico
+   (aliasing) di un tono a 5 kHz, latenza e tempo di render di ogni concorrente.
+
+`scripts/blind_test_kit.py analyse --key key.json --ratings ratings.json`: media e intervallo di confidenza
+al 95 % per concorrente, quante volte ogni concorrente ha superato ZYGOTE DISTORT nella stessa prova, test
+dei segni a due code. Il kit gira solo sulla macchina che possiede i plugin: le uscite dei prodotti di terzi
+non entrano nel repository.
+
 ## 8. Non ancora eseguito
 
 - pluginval: richiede il download dello strumento (da autorizzare); il test di hosting VST3 reale
   copre caricamento, elaborazione e stato, non l'intera batteria di pluginval.
-- Test in DAW (automazione, sessioni salvate, offline bounce) e test d'ascolto: manuali, da fare.
+- Test in DAW (automazione, sessioni salvate, offline bounce): manuali, da fare.
+- Il test d'ascolto alla cieca richiede ascoltatori: il kit prepara tutto (file, player, analisi), il voto è
+  umano.
 
 ## 9. Riproduzione
 

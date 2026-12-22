@@ -8,7 +8,7 @@
 
 namespace zygote::distort::dsp
 {
-/** Modulation sources of the matrix (docs/DSP_MATHEMATICS.md 8). Bipolar: LFOs, sequencer, note;
+/** Modulation sources of the matrix (docs/DSP_MATHEMATICS.md 9). Bipolar: LFOs, sequencer, note;
     unipolar: envelope, velocity, gate. */
 enum class ModSource : int
 {

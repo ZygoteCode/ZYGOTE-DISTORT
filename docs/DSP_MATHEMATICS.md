@@ -124,6 +124,37 @@ sola valutazione di F per campione.
 Misura (hard clip, drive ×8, ~5 kHz a 48 kHz): inarmonico −14.9 → −37.7 dB a 1x, −32.0 → −42.3 dB
 a 2x (ADAA off → on). Tabelle complete in `MEASUREMENTS.md`.
 
+### 4.3 ADAA del secondo ordine (v0.3.0)
+
+Con **ADAA Order = Second** le curve con antiderivata seconda in forma chiusa (16 su 17; il
+quantizzatore resta al primo ordine) usano il nucleo triangolare di Bilbao et al. (IEEE SPL 2017):
+
+```
+y[n−1] = 2/(w_n − w_{n−2}) · ( D(w_n, w_{n−1}) − D(w_{n−1}, w_{n−2}) ),   D(a, b) = (F₂(a) − F₂(b)) / (a − b)
+```
+
+su entrambe le traiettorie w± = b ± v. Casi mal condizionati: D = F(punto medio) se |a − b| ≤ 1e−5·max(1, |a|);
+se |w_n − w_{n−2}| ≤ 1e−3·max(1, |w|) si usa lo sviluppo attorno a x̄ = (w_n + w_{n−2})/2,
+y = (2/Δ)(F(x̄) + (F₂(w_{n−1}) − F₂(x̄))/Δ), Δ = x̄ − w_{n−1}; se anche Δ è piccolo, f nel baricentro
+(2x̄ + w_{n−1})/3. Le soglie tengono l'arrotondamento delle differenze di F₂ sotto circa −140 dB.
+
+Il nucleo trasforma la parte lineare in (v_n + v_{n−1} + v_{n−2})/3: il residuo dispari sottrae
+esattamente quella quantità (o = (f̄₊ − f̄₋)/2 − s·(v_n + v_{n−1} + v_{n−2})/3), quindi nella zona lineare il
+residuo è nullo (differenza dal primo ordine < 1e−10) e la parte lineare in uscita resta senza filtro.
+
+Antiderivate seconde (F₂(0) = 0; per le curve dispari F₂ è dispari):
+- tanh: L₂(x) = ∫₀ˣ log cosh = x²/2 − x ln 2 + (Li₂(−e^{−2x}) + π²/12)/2 per x ≥ 0, con il dilogaritmo
+  calcolato dalla serie di Bernoulli in y = −ln(1 − z), |y| ≤ ln 2, Li₂ = Σ B_n y^{n+1}/(n+1)! (10 termini
+  pari, errore ~1e−16); la stessa L₂ serve a ginocchio morbido e asimmetrica;
+- razionale: sgn(u)(a²/2 + a − (1 + a) ln(1 + a)); arcotangente: (2/π)[atan(ku)(k²u² − 1)/(2k²) +
+  (u/2k)(1 − ln(1 + k²u²))]; cubica, hard clip, raddrizzatori e Chebyshev a tratti polinomiali (Chebyshev
+  con J_m = ∫T_m = (T_{m+1}/(m+1) − T_{m−1}/(m−1))/2); esponenziali chiuse; sine fold
+  (4/π²)(u − (2/π) sin(πu/2)); triangle fold ½u + P(φ) + 1/3, P periodica (la F del triangolo ha media ½).
+
+Test: F₂′ = F su [−6, 6] per ogni curva (differenze centrate, 1e−6), Li₂ contro la serie diretta (1e−15).
+Misure (moduli con oversampling Auto, 5 kHz a −6 dBFS, drive forte): Hard Clip −75 → −101 dB, Soft Clip
+−64 → −82 dB, Tube-Inspired −55 → −71 dB, Foldback −49 → −66 dB, Chebyshev −54 → −74 dB.
+
 ## 5. Modulo e gemello lineare (`Modules/ModuleBase.*`)
 
 Per ogni modulo, con core di profondità K campioni (alla frequenza sovracampionata) e oversampler di
@@ -166,6 +197,42 @@ componenti generate (null del gemello < −60 dB per tutti i tipi lineari a picc
   intatto; eccitazione adattiva (meno su sibilanti, passaggi densi o forti, limite proprio
   sull'energia generata).
 - **Saturator Frequency-Dependent**: split a due vie, saturazione separata (Low/High Saturation).
+
+### 6.1 Modelli a circuito (v0.3.0, `Nonlinear/CircuitModels.h`)
+
+Ogni modello lavora in volt, prende l'ingresso normalizzato (1 = inizio della saturazione) e restituisce
+un'uscita normalizzata a guadagno unitario ai piccoli segnali; ha il proprio gemello lineare esatto
+(la stessa struttura senza gli elementi non lineari) per il riferimento r. Coppia di diodi:
+i(v) = Is(e^{v/Vf} − e^{−v/Vr}), Is = 2.52 nA, Vf = 1.752 Vt (Vr = 2 Vf con Symmetry > 0). Le equazioni
+implicite si risolvono con Newton protetto da un intervallo (la funzione è monotona: la soluzione esiste
+ed è unica).
+
+- **Diode Clipper (WDF)**: R = 2.2 kΩ in serie, C verso massa (Shape: taglio 1.5-15 kHz), diodi alla
+  radice di un adattatore parallelo: a = g_R·V_in + (1 − g_R)·z, v + r₀ i(v) = a, z ← 2v − z
+  (condensatore bilineare). Gemello: i diodi a riposo sono una resistenza r_d = 1/i′(0).
+- **Op-Amp Clipper (WDF)**: stadio non invertente, ramo di massa R_g = 4.7 kΩ + C_g = 47 nF
+  (i = V_in·Y_g(s), Y_g = sC_g/(1 + sR_gC_g)), retroazione R_f ∥ C_f (51 pF) ∥ diodi (WDF come sopra),
+  R_f = 51 k + 500 k·Shape²; uscita V_in + V_f limitata dalle tensioni di alimentazione (4.5 tanh(·/4.5)),
+  normalizzata dal guadagno a 1 kHz del prototipo analogico.
+- **Transistor Fuzz**: due stadi a emettitore comune (Ebers-Moll in zona attiva, Is = 1e−14, β = 100,
+  Vcc = 9 V, R_c 18 k / 4.7 k, punto di lavoro 0.25 / 0.9 mA da un Thevenin di 100 k, Bias ±0.15 V),
+  condensatori d'accoppiamento trapezoidali; il collettore del primo stadio è caricato dal condensatore
+  del secondo: V_c1 = A + B·V_b2 e l'equazione di base del secondo stadio resta in una sola incognita;
+  in saturazione V_c1 = V_sat. I condensatori si caricano attraverso le giunzioni sui picchi: il punto di
+  lavoro si sposta dopo un passaggio forte e torna in decine di ms. Uscita: passa-alto 10 nF / 500 k,
+  normalizzata dal guadagno ai piccoli segnali.
+- **Power Amp (Sag)**: push-pull in classe AB, I = softplus_w(b + u)^{3/2} per metà (w = 0.05),
+  uscita (I₁ − I₂)/pendenza limitata da head = 1.6·supply; reazione negativa globale risolta senza ritardo
+  (y = head·tanh(D(u)/head), u = 0.4x − fb·y, residuo crescente in y: Newton protetto), normalizzata a
+  guadagno unitario; l'alimentazione segue la corrente media sopra il riposo (30 ms in discesa, 150 ms in
+  risalita): supply = 1 − 1.5·Sag·(avg − idle)/I_pieno (≥ 0.4) e abbassa la tensione delle griglie schermo
+  (b − 0.8(1 − supply)). Gemello lineare: l'identità.
+- **Transformer Hysteresis**: il flusso del nucleo (integrale con perdita del segnale, unitario a 100 Hz)
+  magnetizza il modello di Jiles-Atherton della Tape Hysteresis; la deviazione dalla magnetizzazione
+  lineare torna attraverso l'inverso dell'integratore: le basse frequenze saturano per prime.
+
+Oversampling Auto: Diode Clipper 4x, Op-Amp Clipper e Transistor Fuzz 8x, Power Amp 4x a 48 kHz (un
+circuito risolto non ha antiderivata).
 
 ## 7. ZHIA
 
@@ -229,6 +296,41 @@ out = r + H·LP_preserve(EQ_armonico(SCM(d)))      H = Harmonics (0-200 %)
 Low Preserve: passa-alto Butterworth su d (le componenti generate sotto la frequenza vengono
 rimosse; il basso resta lineare come in ingresso).
 
+### 7.6 Mascheramento psicoacustico (PMM, v0.3.0, `ZHIA/Perception.*`)
+
+Ogni N/2 campioni (N = 1024 a 48 kHz) spettri con finestra di Hann di tre flussi, sommati in potenza sui
+canali: il riferimento lineare r (il mascheratore), le componenti generate prima del Conflict Guard e
+quelle misurate dal budget. Energie nelle 25 bande critiche (tabella di Zwicker, 0-24 Bark, l'ultima fino a
+20 kHz: sopra non si sente nulla), in unità di valore quadratico medio. Soglia per banda:
+
+```
+S_k = Σ_j SF(z_k − z_j)·E_r,j / Σ_j SF(z_k − z_j)            SF: Schroeder et al. (1979), in dB
+SF(Δz) = 15.81 + 7.5(Δz + 0.474) − 17.5 √(1 + (Δz + 0.474)²)
+O_k = α(14.5 + k) + (1 − α)·5.5 dB, α = min(SFM_dB / −60, 1)    tonalità di Johnston (1988), SFM del riferimento
+T_k = max(S_k·10^{−O_k/10}, ATH_k, T_k(t−1)·10^{−2.5·Δt/0.01})
+```
+
+ATH di Terhardt con un seno a fondo scala = 100 dB SPL; mascheramento in avanti: la soglia scende al
+massimo di 25 dB in 100 ms. La parte udibile del generato in una banda è max(0, E_d,k − T_k) (come il
+rapporto rumore/maschera di NMR e PEAQ). Totali mediati su 200 ms: il budget usa Σ w_k·max(0, E_d − T)/Σ E_r
+(w_k = |W(f_k)|² della pesatura scelta, calcolata dalla risposta all'impulso dei filtri del profilo), il
+Conflict Guard le stesse quantità per regione. Con Masking spento il motore è identico al bit alla v0.2.0.
+
+### 7.7 Riconoscimento della sorgente (SRC, v0.3.0)
+
+Frame di N = 2048 campioni (Hann, salto N/2, zero padding a 2N per un'autocorrelazione lineare) del mono
+d'ingresso, a circa 48 kHz (sopra 64 kHz filtro passa-basso Butterworth del 4° ordine a 20 kHz e
+decimazione). Per ogni frame sopra −60 dBFS: livello, centroide, roll-off 85 %, quote sotto 200 Hz e sopra
+4 kHz, flatness 100 Hz-8 kHz, flusso su 40 bande logaritmiche (40 Hz-16 kHz), quota di frame con attacco
+(flusso > 3 dB), forza e fondamentale dell'autocorrelazione normalizzata (divisa per quella della finestra,
+60 Hz-1 kHz), quota di frame intonati, profilo su 8 ottave, modulazione sillabica del livello (passa-banda
+2-8 Hz alla frequenza dei frame). Medie esponenziali con correzione della polarizzazione su circa 3 s: 21
+caratteristiche, standardizzate, regressione logistica multinomiale (5 classi). Addestramento:
+`scripts/train_source_classifier.py`, con le caratteristiche calcolate dallo stesso codice C++
+(`zdist_features`), sul train delle anteprime MUSDB18 e su voce asciutta (canto e parlato, un terzo dei
+cantanti e degli speaker esclusi). Accuratezza sul test MUSDB18: 90.8 % (bilanciata 90.8 %); voci mai
+sentite: 89.9 %. Isteresi: la classe cambia solo se la nuova supera la corrente di 0.15.
+
 ## 8. Multibanda e stereo
 
 - Crossover Linkwitz-Riley LR4/LR8 ad albero con compensazione all-pass (somma LR4 = all-pass del
@@ -236,6 +338,47 @@ rimosse; il basso resta lineare come in ingresso).
 - M/S: M = (L + R)/2, S = (L − R)/2, decodifica esatta (trasparenza < 1e−6).
 - Harmonic Spread: offset del punto di lavoro speculare tra i canali (+β, −β): le armoniche pari
   si decorrelano e allargano l'immagine senza decorrelazione casuale.
+
+## 9. Modulazione (v0.3.0, `Engine/Modulation.*`)
+
+Sorgenti: LFO 1 (anche le sue mandate dirette di drive, mix e bias), LFO 2, inviluppo, step sequencer,
+velocity, gate (5 ms), nota ((n − 60)/24). Orologio in battute: in riproduzione ppq dell'host ancorato
+all'indice assoluto del campione (ppq₀ = ppq − n·bpm/60/fs, ri-ancorato su salti e cambi di tempo), da
+fermo libero al tempo dell'host: il risultato non dipende dalla dimensione dei blocchi. LFO sincronizzati:
+fase = frac((battute − origine)/durata); sequencer: passo = ⌊pos⌋, con glide nella frazione finale g del
+passo (smoothstep). Retrigger MIDI: fasi a zero, origine = battuta della nota.
+
+Matrice: 8 slot, destinazioni = 211 parametri continui senza effetti strutturali (lista congelata,
+nuove destinazioni solo in coda). Ogni 32 campioni:
+
+```
+u = clamp(norm_p(v_host) + amount·s, 0, 1),   v = denorm_p(u)
+```
+
+con norm_p la mappatura della manopola (skew di JUCE: u = x^skew, skew = ln 0.5 / ln((c − min)/(max − min))).
+Morph A/B/C: per i parametri continui interpolazione nello spazio della manopola (A a 0, B a ½, C a 1),
+per scelte e interruttori il più vicino (soglie ¼ e ¾); gli snapshot arrivano al thread audio da una casella
+senza lock (stati 0 libero, 1 in scrittura, 2 pronto, 3 in lettura). I parametri effettivi passano per lo
+stesso percorso dell'host (cambi strutturali compresi). Senza slot attivi e senza morph il motore è quello
+della v0.2.0, bit per bit.
+
+## 10. Prestazioni, analisi e misure (v0.3.0)
+
+- **Bande in parallelo**: ogni sotto-blocco di 32 campioni le bande sono lavori indipendenti presi con un
+  compare-and-swap su una parola (generazione, numero, indice); ogni banda scrive solo i propri buffer e la
+  somma è in ordine fisso: uscita identica al bit con o senza thread (test con blocchi casuali e cambi di
+  struttura). Fino a 3 worker, alla priorità del thread dell'host, in attesa attiva solo dentro una chiamata.
+- **Crossover a fase lineare a bassa latenza**: stessa divisione sottrattiva con FIR di 511 coefficienti a
+  48 kHz (1023 a 96 kHz, 2047 a 192 kHz, Kaiser 70 dB): latenza 255 + 32 campioni contro 992 + 32, transizioni
+  circa 400 Hz; somma esatta (1e−12).
+- **Qualità offline**: con Max Quality Offline, nel prepare dopo il passaggio dell'host all'offline,
+  l'oversampling Auto sale di due stadi dove sovracampiona e il filtro High diventa Ultra.
+- **True peak** (BS.1770-4, Annex 2): interpolazione polifase 4x sotto 60 kHz (2x sotto 120 kHz), seno
+  finestrato Kaiser, 12 coefficienti per fase, guadagno unitario a DC per fase.
+- **Loudness integrata**: blocchi di 400 ms con sovrapposizione 75 %, gate assoluto −70 LUFS e relativo −10 LU,
+  istogramma di 0.05 LU (casi EBU Tech 3341 1 e 3: −23.0 LUFS).
+- **Vista di analisi**: banda, parte generata di una banda o armoniche di un modulo (percorso del monitor
+  in sola lettura: il percorso principale non viene riscritto se non cambiano Harmonics o Low Preserve).
 
 ## Aggiunte v0.2.0
 

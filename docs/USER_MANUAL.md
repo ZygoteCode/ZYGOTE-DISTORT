@@ -92,7 +92,7 @@ modulo); **Channels** (Both, Left/Mid, Right/Side: in Mid/Side permette di elabo
 solo i lati); Input, Drive, Output, Mix del modulo. I controlli non usati dal tipo scelto appaiono
 attenuati (restano automatizzabili).
 
-### 7.1 Distortion (24 algoritmi)
+### 7.1 Distortion (28 algoritmi)
 
 Clip (Soft, Hard, Symmetric, Asymmetric), ispirati a valvola/diodo/transistor, Foldback, Wavefold,
 raddrizzatori (**Rectifier**: quantità di raddrizzamento regolabile con Shape; **Half-Wave** e
@@ -111,7 +111,7 @@ Controlli: Threshold, Bias, Symmetry, Shape, Knee, Density (verso un ginocchio d
 nascono le armoniche senza cambiare la risposta pulita), Dynamics, Transient Preserve, Output
 Ceiling (+6 dB = spento).
 
-### 7.2 Driver (9 modi, 1-4 stadi)
+### 7.2 Driver (11 modi, 1-4 stadi)
 
 Clean, Warm, Tube, Solid State, Transformer, Push, Crunch, Heavy, Extreme: comportamenti
 algoritmici (curva, bias, banda interstadio, voicing), non emulazioni di amplificatori specifici.
@@ -140,7 +140,7 @@ Amount, Harmonic Order, Even/Odd, **Focus Shift** (sposta banda e fuoco del modo
 **Band Width** (stringe o allarga la banda, 0.5x-2x), Density, **Dynamic Sensitivity** (eccitazione
 adattiva: meno su sibilanti, passaggi densi o forti), Transient Sensitivity, Saturation, Softness.
 
-### 7.4 Saturator (13 famiglie)
+### 7.4 Saturator (15 famiglie)
 
 Tube, Tape, Transformer, Console, Diode, Transistor, Soft, Asymmetric, Dynamic,
 Frequency-Dependent (Low/High Saturation), Multi-Stage (2 stadi, 3 con Density oltre il 50 %),
@@ -190,8 +190,8 @@ vedere `MEASUREMENTS.md`.
 ## 12. Limiti noti
 
 - Solo Windows x64 in questa versione; formati VST3 e Standalone.
-- EQ grafico (10/15/31 bande), EQ dinamico, mappa armonica interattiva e confronto A/B/C sono
-  pianificati per versioni successive.
+- Il riconoscimento della sorgente distingue cinque categorie (Vocal, Drums, Bass, Instrument, Mix): su
+  materiale insolito può sbagliare; la scelta Auto della pesatura del budget lo segue.
 - I nomi dei modi indicano comportamenti ispirati a famiglie di circuiti, non emulazioni di prodotti.
 
 ## Novità della versione 0.2.0
@@ -217,3 +217,34 @@ vedere `MEASUREMENTS.md`.
   crossover e le maniglie 1/2 delle campane del Post EQ si trascinano (rotella sulla maniglia = Q).
 - **Altro**: mappa armonica (MAP), cronologia ZHIA (HISTORY), suggerimenti in modalità Assisted (APPLY),
   browser dei preset (BROWSE o Ctrl+B), scala dell'interfaccia 75–200 %, A/B/C, Ctrl+1…9 per le schede.
+
+## Novità della versione 0.3.0
+
+- **Modelli a circuito**: Distortion *Diode Clipper (WDF)* (Shape = taglio del filtro RC, Symmetry > 0 =
+  diodi asimmetrici), *Op-Amp Clipper (WDF)* (Shape = guadagno dello stadio), *Transistor Fuzz* (Bias = punto
+  di lavoro dei transistor: dopo un passaggio forte il fuzz "respira"); Driver *Power Amp (Sag)* (Sag =
+  cedimento dell'alimentazione, Feedback = reazione negativa: più stretto e più duro); Saturator
+  *Transformer Hysteresis* (le basse saturano per prime).
+- **ZHIA**: *Masking* (il budget e il Conflict Guard contano solo le armoniche non mascherate dal segnale)
+  e riconoscimento della sorgente (riga *Source* nello stato ZHIA); la pesatura *Auto (Source)* segue la
+  sorgente riconosciuta.
+- **Scheda MATRIX**: otto slot sorgente → destinazione → quantità (le destinazioni sono raggruppate per
+  sezione; la barra sotto ogni slot mostra la sorgente in movimento); LFO 2; sincronizzazione al tempo
+  dell'host (LFO 1 Sync, LFO 2 Sync, divisioni); step sequencer di 16 passi (si disegna trascinando, doppio
+  clic azzera un passo; Steps, Step, Glide); *Retrigger*: ogni nota MIDI fa ripartire LFO e sequencer (le
+  sorgenti Velocity, Gate e Note richiedono che la traccia invii MIDI al plugin); *Morph*: con Morph acceso
+  il controllo Morph A-B-C passa con continuità dagli slot A, B e C del confronto (gli interruttori cambiano
+  a metà strada); la matrice può muovere il morph.
+- **Qualità** (scheda OUTPUT / QUALITY): *ADAA Order Second* (antialiasing del secondo ordine: 15-25 dB di
+  aliasing in meno sui clipper con l'oversampling Auto), *Max Quality Offline* (durante il bounce
+  l'oversampling Auto sale e i filtri passano a Ultra), *Multithreading* (bande su più core, stesso risultato).
+- **Crossover** *Linear Phase (Low Latency)*: fase lineare con circa 6 ms di latenza (transizioni più larghe).
+- **Analisi**: *VIEW* sopra lo spettro mostra una banda, la sua parte generata o le armoniche di un modulo
+  senza cambiare l'ascolto; il riquadro a destra passa tra HARMONICS, SCOPE (oscilloscopio) e TRANSFER
+  (curva di trasferimento reale della catena); nelle letture *LUFS-I* d'ingresso e d'uscita (clic sulle
+  letture per ripartire) e *TP* (true peak in dBTP).
+- **SIMPLE / ADVANCED** (header): Simple mostra solo l'essenziale dei quattro motori in una pagina.
+  **GUIDE** (o F1) apre la guida integrata. Ctrl+0 apre la decima scheda.
+- **Kit di confronto** (`scripts/blind_test_kit.py`): prepara un test d'ascolto alla cieca contro altri
+  plugin installati sulla stessa macchina, con distorsione e loudness pareggiate (vedere
+  `MEASUREMENT_PROTOCOL.md`).

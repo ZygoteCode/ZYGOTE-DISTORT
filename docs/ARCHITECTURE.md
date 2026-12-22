@@ -213,3 +213,37 @@ sottrazione: somma = ritardo puro, circa 21 ms). Con la fase lineare i controlli
 **Stadi di uscita.** EQ grafica (pre o post), EQ dinamica (post), cabinet (convoluzione sul percorso
 elaborato e sul riferimento, quindi le componenti generate restano coerenti), modulazione LFO/inviluppo
 su drive, mix e bias, side-chain esterno per la rilevazione.
+
+## Engine v3 (v0.3.0)
+
+**Parametri effettivi.** L'host fornisce i valori dei parametri nell'ordine della tabella
+(`setParameterValues`) e i parametri del motore (`setParameters`). Se matrice o morph sono attivi, a ogni
+confine di 32 campioni `applyModulation()` costruisce i valori effettivi (morph, poi matrice) e li fa
+passare per lo stesso percorso dei parametri dell'host (`applyParameters`): smoothing, richieste
+strutturali e aggiornamento dei moduli restano quelli di sempre. Senza modulazione il percorso è quello
+della v0.2.0, bit per bit (verificato sui 278 preset).
+
+**Trasporto e MIDI.** Il processore passa tempo, posizione e stato di riproduzione all'inizio di ogni
+chiamata del motore e le note MIDI con il loro offset; il motore le applica al campione esatto. L'orologio
+in battute deriva dall'indice assoluto del campione (render identici con qualunque partizione).
+
+**Snapshot A/B/C.** Gli slot di confronto sono anche gli snapshot del morph (lo slot attivo sono i
+parametri dal vivo) e vengono salvati nello stato della sessione (figlio `ABSLOTS`, tolto prima di
+`replaceState`). Morph e posizione non cambiano passando da uno slot all'altro.
+
+**Percezione.** Il classificatore della sorgente gira sempre (circa 0.3 % di CPU a 48 kHz, decimato sopra
+64 kHz); il modello di mascheramento solo con Masking attivo. Il budget e il Conflict Guard leggono le
+quantità udibili a ogni fine segmento.
+
+**Thread.** `BandWorkers` divide le bande di ogni sotto-blocco tra il thread dell'host e fino a tre worker
+(la metà dei processori logici meno uno). I worker si svegliano all'inizio di ogni chiamata del motore,
+attendono in modo attivo solo durante la chiamata, prendono i lavori con un compare-and-swap su una parola
+che contiene la generazione e girano con FTZ/DAZ e alla priorità del chiamante. Si attivano da due bande in
+su; il parametro Multithreading (di sessione) li esclude.
+
+**Tap di analisi.** Oltre a ingresso, uscita e componenti generate, un quarto tap stereo trasporta la vista
+scelta nell'editor (uscita, una banda, la parte generata di una banda, le armoniche di un modulo). La vista
+di un modulo usa il percorso del monitor del gruppo in sola lettura.
+
+**Strumenti.** `zdist_features` (caratteristiche del classificatore su file), `zdist_host_render` (qualunque
+VST3 su un file, per il kit di confronto), `zdist_render` con `--bpm`, `--snapshot`, `--offline`, `--choices`.
