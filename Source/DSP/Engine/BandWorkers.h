@@ -5,6 +5,11 @@
 #include <thread>
 #include <vector>
 
+#if defined(_MSC_VER)
+ #pragma warning(push)
+ #pragma warning(disable : 4324) // the cache-line alignment of the shared words pads the class: intended
+#endif
+
 namespace zygote::distort::dsp
 {
 /** Worker threads that share out the bands of a sub-block (docs/ARCHITECTURE.md, "Threads").
@@ -66,3 +71,7 @@ private:
 };
 
 } // namespace zygote::distort::dsp
+
+#if defined(_MSC_VER)
+ #pragma warning(pop)
+#endif

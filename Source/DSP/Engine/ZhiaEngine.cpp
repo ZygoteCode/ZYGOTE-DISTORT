@@ -383,6 +383,7 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     loudIn.prepare (fs);
     loudOut.prepare (fs);
     loudFinal.prepare (fs);
+    truePeak.prepare (fs);
     budget.prepare (fs);
     conflict.prepare (fs);
     masking.prepare (fs);
@@ -485,6 +486,7 @@ void ZhiaEngine::reset() noexcept
     loudIn.reset();
     loudOut.reset();
     loudFinal.reset();
+    truePeak.reset();
     budget.reset();
     conflict.reset();
     masking.reset();
@@ -682,13 +684,15 @@ void ZhiaEngine::startTransitionIfNeeded() noexcept
 
 //==================================================================================================
 void ZhiaEngine::runLane (BandGraph& bg, int lane, double* const* w, double* const* t, double* const* mon, int C, int n,
-                          const ModuleControl& ctl) noexcept
+                          const ModuleControl& ctl, int monModule) noexcept
 {
     // The monitored member's generated part leaves its group aligned with the group output; the
     // following groups of the lane then delay it by their latency (a group's latency delay line
     // is its own alignment of the processed path, so the part is delayed by running it through
     // a pure delay equal to that latency).
-    const bool monitorOn = params.monitor == MonitorMode::ModuleHarmonics && mon != nullptr;
+    // monModule: the module whose own harmonics are taken (the plugin's monitor or the analysis
+    // view), -1 for none.
+    const bool monitorOn = monModule >= 0 && mon != nullptr;
     bool haveMon = false;
     if (mon != nullptr)
         for (int c = 0; c < C; ++c)
@@ -698,7 +702,7 @@ void ZhiaEngine::runLane (BandGraph& bg, int lane, double* const* w, double* con
         if (bg.groupLane[(std::size_t) g] != lane)
             continue;
         auto& grp = bg.groups[(std::size_t) g];
-        const bool here = monitorOn && grp.contains (params.monitorModule);
+        const bool here = monitorOn && grp.contains ((ModuleId) monModule);
         if (here)
         {
             grp.process (w, t, C, n, ctl, mon);
@@ -767,6 +771,8 @@ void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, d
         bg.module[(std::size_t) m]->setCommon (cp, params.globalDriveDb, anyModuleSolo && ! cp.solo);
     }
     const bool monitorOn = params.monitor == MonitorMode::ModuleHarmonics;
+    const int monModule = monitorOn ? (int) params.monitorModule
+                                    : ((analysisKind == AnalysisKind::ModuleGenerated && (analysisBand < 0 || analysisBand == bi)) ? analysisModule : -1);
     for (int g = 0; g < bg.groupCount; ++g)
     {
         auto& grp = bg.groups[(std::size_t) g];
@@ -777,7 +783,9 @@ void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, d
             ModuleGroup::MemberControl mc;
             mc.harmonics = cp.harmonics;
             mc.lowPreserveHz = cp.lowPreserveHz;
-            mc.monitor = monitorOn && id == params.monitorModule;
+            // The analysis view of one module's harmonics uses the same monitor path; while the
+            // plugin's own monitor plays a module, the view follows that one.
+            mc.monitor = (int) id == monModule;
             grp.setMemberControl (k, mc);
         }
     }
@@ -894,13 +902,13 @@ void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, d
                         for (int g = 0; g < bg.groupCount; ++g)
                             if (bg.groupLane[(std::size_t) g] == l)
                             {
-                                const bool here = monitorOn && bg.groups[(std::size_t) g].contains (params.monitorModule);
+                                const bool here = monModule >= 0 && bg.groups[(std::size_t) g].contains ((ModuleId) monModule);
                                 bg.groups[(std::size_t) g].process (pw, pt, C, n, ctl, here ? pm : nullptr);
                             }
                     }
                     else
                     {
-                        runLane (bg, l, pw, pt, pm, C, n, ctl);
+                        runLane (bg, l, pw, pt, pm, C, n, ctl, monModule);
                     }
                 }
                 const double bal = clamp01 (params.laneBalance);
@@ -937,7 +945,7 @@ void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, d
                 break;
             }
             default:
-                runLane (bg, 0, w, t, mon, C, n, ctl);
+                runLane (bg, 0, w, t, mon, C, n, ctl, monModule);
                 break;
         }
     }
@@ -1033,6 +1041,21 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
                 io.r[c][i] += bio.t[c][i];
                 io.mon[c][i] += bio.m[c][i];
             }
+    }
+    // Analysis tap (read only: what is heard does not depend on it).
+    if (analysisKind == AnalysisKind::BandOutput || analysisKind == AnalysisKind::BandGenerated)
+    {
+        const int b = std::clamp (analysisBand, 0, s.cfg.bands - 1);
+        const auto& bio = s.bandIo[(std::size_t) b];
+        for (int c = 0; c < C; ++c)
+            for (int i = 0; i < n; ++i)
+                io.an[c][i] = analysisKind == AnalysisKind::BandOutput ? bio.w[c][i] : bio.w[c][i] - bio.t[c][i];
+    }
+    else if (analysisKind == AnalysisKind::ModuleGenerated)
+    {
+        for (int c = 0; c < C; ++c)
+            for (int i = 0; i < n; ++i)
+                io.an[c][i] = io.mon[c][i];
     }
     if (s.cfg.cabinet != 0)
     {
@@ -1229,18 +1252,18 @@ void ZhiaEngine::applyModulation() noexcept
     }
     const auto& md = hostParams.modulation;
     const auto& dest = modDestinationTableIndex();
-    bool slots = false;
+    bool slotsOn = false;
     matrixUsesLfo1 = matrixUsesLfo2 = matrixUsesEnv = false;
     for (const auto& s : md.slot)
         if (s.source > 0 && s.source < (int) ModSource::Count && s.destination > 0 && s.destination <= (int) dest.size() && s.amount != 0.0)
         {
-            slots = true;
+            slotsOn = true;
             matrixUsesLfo1 = matrixUsesLfo1 || s.source == (int) ModSource::Lfo1;
             matrixUsesLfo2 = matrixUsesLfo2 || s.source == (int) ModSource::Lfo2;
             matrixUsesEnv = matrixUsesEnv || s.source == (int) ModSource::Envelope;
         }
     const bool morph = md.morphOn && (snapValid[0] || snapValid[1] || snapValid[2]);
-    if (! haveHostValues || (! slots && ! morph))
+    if (! haveHostValues || (! slotsOn && ! morph))
     {
         if (modActive)
         {
@@ -1639,6 +1662,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                     A.mon[c][i] += cf * (B.mon[c][i] - A.mon[c][i]);
                     A.dm[c][i] += cf * (B.dm[c][i] - A.dm[c][i]);
                     A.db[c][i] += cf * (B.db[c][i] - A.db[c][i]);
+                    A.an[c][i] += cf * (B.an[c][i] - A.an[c][i]);
                     A.tau[c][i] += cf * (B.tau[c][i] - A.tau[c][i]);
                 }
             }
@@ -1803,11 +1827,14 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                     tap->output[(std::size_t) c][off + i] = (float) lr[cc];
                 if (tap->generated[(std::size_t) c] != nullptr)
                     tap->generated[(std::size_t) c][off + i] = (float) gen[cc][i];
+                if (tap->analysis[(std::size_t) c] != nullptr)
+                    tap->analysis[(std::size_t) c][off + i] = (float) (analysisKind == AnalysisKind::Output ? lr[cc] : A.an[cc][i]);
             }
     }
     {
         const double* fp[kMaxChannels] = { fin[0], fin[1] };
         loudFinal.process (fp, C, n);
+        truePeak.process (fp, C, n);
     }
     if (segmentEnd)
     {
@@ -1893,6 +1920,17 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     blockInPeak = blockOutPeak = blockGenSq = blockRefSq = blockTransient = 0.0;
     blockSamples = 0;
     callStartSample = sampleCounter;
+    {
+        const int req = analysisRequest.load (std::memory_order_relaxed);
+        analysisKind = (AnalysisKind) std::clamp (req & 0xFF, 0, (int) AnalysisKind::ModuleGenerated);
+        analysisBand = ((req >> 8) & 0xFF) - 1;
+        analysisModule = std::clamp ((req >> 16) & 0xFF, 0, kNumModules - 1);
+        if (integratedReset.exchange (false, std::memory_order_relaxed))
+        {
+            loudIn.resetIntegrated();
+            loudFinal.resetIntegrated();
+        }
+    }
     const bool threaded = params.multithreading && workers.size() > 0
                           && (slots[(std::size_t) active].cfg.bands >= 2 || (phase != Phase::Steady && slots[(std::size_t) (1 - active)].cfg.bands >= 2));
     if (threaded)
@@ -1996,6 +2034,9 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     meters.centroidHz = (float) descriptors.centroid;
     meters.flatness = (float) descriptors.flatness;
     meters.flux = (float) descriptors.flux;
+    meters.outTruePeakDb = (float) amplitudeToDb (truePeak.take());
+    meters.inLufsI = (float) loudIn.integratedLufs();
+    meters.outLufsI = (float) loudFinal.integratedLufs();
     meters.maskingOn = params.zhia.masking;
     meters.audibleDb = (float) masking.audibleRatioDb();
     meters.maskedShare = (float) masking.maskedFraction();

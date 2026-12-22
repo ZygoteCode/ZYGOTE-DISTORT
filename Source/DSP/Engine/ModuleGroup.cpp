@@ -141,6 +141,9 @@ void ModuleGroup::runMember (int k, double* const* upW, double* const* upT, int 
             lowKeep[(std::size_t) k][(std::size_t) c].setup (true, 4, std::clamp (mc.lowPreserveHz, 20.0, 0.45 * rate), rate);
     }
     const double h = std::clamp (mc.harmonics, 0.0, 2.0);
+    // Monitoring alone (harmonics 1, no low preserve) only reads the main path: it stays
+    // untouched to the bit, so an analysis view never changes what is heard.
+    const bool modify = mc.harmonics != 1.0 || keep;
     for (int c = 0; c < C; ++c)
     {
         auto& hp = lowKeep[(std::size_t) k][(std::size_t) c];
@@ -151,7 +154,8 @@ void ModuleGroup::runMember (int k, double* const* upW, double* const* upT, int 
             if (keep)
                 g = hp.process (g);
             g *= h;
-            upW[c][j] = own[c][j] + g;
+            if (modify)
+                upW[c][j] = own[c][j] + g;
             if (mc.monitor && monAcc != nullptr)
                 monAcc[c][j] += g;
         }

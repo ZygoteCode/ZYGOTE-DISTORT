@@ -4,6 +4,7 @@
 
 #include "UI/Controls.h"
 #include "UI/Meters.h"
+#include "UI/ModViews.h"
 #include "UI/Panels.h"
 #include "UI/PresetBar.h"
 #include "UI/Views.h"
@@ -47,9 +48,16 @@ public:
         Bands,
         Eq,
         ModCab,
+        Matrix,
         Output,
         Count
     };
+    /** Simple shows the essential controls of every engine on one page; Advanced every page. */
+    void setSimpleMode (bool simple);
+    /** Opens the integrated guide (public for the snapshot tool). */
+    void openGuide();
+    /** Right-hand display: 0 measured harmonics, 1 oscilloscope, 2 transfer curve. */
+    void setPanelMode (int mode);
     void showPage (Page page);
     /** Shows one sub-page: EQ 0 pre / 1 post / 2 harmonic / 3 graphic / 4 dynamic; Bands 0..7 (public for the snapshot tool). */
     void showSubPage (int index);
@@ -74,6 +82,8 @@ private:
     std::array<juce::TextButton, 3> abButtons;
     juce::TextButton abCopy { "COPY" }, undoButton { "UNDO" }, redoButton { "REDO" };
     juce::TextButton browseButton { "BROWSE" }, scaleButton { "100%" };
+    juce::TextButton modeButton { "ADVANCED" }, guideButton { "GUIDE" };
+    bool simpleMode = false;
     ui::Toggle bypass, autoGain;
 
     // Toolbar.
@@ -86,6 +96,12 @@ private:
     ui::Knob inputGain, outputGain;
     ui::SpectrumView spectrum;
     ui::HarmonicPanel harmonicPanel;
+    ui::ScopeView scopeView;
+    std::array<juce::TextButton, 3> panelModes;
+    int panelMode = 0;
+    float tpHold = 0.0f;
+    juce::ComboBox viewBox; // analysis view of the spectrum
+    void applyAnalysisView();
     ui::RoutingGraph routingGraph;
     juce::TextButton moveLeft { "<" }, moveRight { ">" }, laneButton { "LANE A/B" };
     ui::ZhiaStatusView zhiaStatus;
@@ -102,7 +118,10 @@ private:
     // Pages.
     std::array<juce::TextButton, (int) Page::Count> tabs;
     std::array<std::unique_ptr<ui::ParamPage>, 4> modulePages;
-    std::unique_ptr<ui::ParamPage> zhiaPage, outputPage, bandsCommon, modCabPage, geqControls;
+    std::unique_ptr<ui::ParamPage> zhiaPage, outputPage, bandsCommon, modCabPage, geqControls, matrixControls, simplePage;
+    std::unique_ptr<ui::ModMatrixView> matrixView;
+    std::unique_ptr<ui::StepSequencerView> seqView;
+    std::unique_ptr<ui::GuidePanel> guide;
     std::array<std::unique_ptr<ui::ParamPage>, 5> eqPages; // pre, post, harmonic, (graphic: geqControls + geqView), dynamic
     std::unique_ptr<ui::GraphicEqView> geqView;
     juce::TextButton loadIrButton { "LOAD IR..." };
@@ -114,7 +133,7 @@ private:
     int eqSub = 0, bandSub = 0;
     int selectedModule = 3;
 
-    std::array<std::vector<float>, 6> specBuf; // input L/R, output L/R, generated L/R
+    std::array<std::vector<float>, 8> specBuf; // input L/R, output L/R, generated L/R, analysis view L/R
     std::vector<float> lastAnalysedValues;
     std::uint32_t lastAnalysedRouting = 0;
     int analysisTicks = 0;

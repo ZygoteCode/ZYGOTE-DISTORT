@@ -26,6 +26,8 @@ struct MeterState
     std::array<std::atomic<float>, 4> moduleActivityDb {};
     std::atomic<float> transient {}, autoGainDb {}, exciterAdaptive { 1.0f };
     std::atomic<float> centroidHz {}, flatness {}, flux {};
+    std::atomic<float> outTruePeak {};              // linear, raised per block, read-and-cleared by the GUI
+    std::atomic<float> inLufsI { -120.0f }, outLufsI { -120.0f };
     // ZHIA perception: masking model and recognised source.
     std::atomic<bool> maskingOn { false };
     std::atomic<float> audibleDb { -120.0f }, maskedShare { -1.0f };
@@ -50,13 +52,14 @@ struct MeterState
 };
 
 /** Single-producer (audio thread) / single-consumer (GUI) ring of the stereo analysis taps:
-    streams 0/1 input L/R, 2/3 output L/R, 4/5 generated L/R. The writer never blocks: when the
+    streams 0/1 input L/R, 2/3 output L/R, 4/5 generated L/R, 6/7 the analysis view (a band, a
+    module's harmonics, or the output: see setAnalysisView). The writer never blocks: when the
     reader is behind, the oldest samples are overwritten. */
 class TapRing
 {
 public:
     static constexpr int kSize = 1 << 15;
-    static constexpr int kStreams = 6;
+    static constexpr int kStreams = 8;
 
     // On the heap (about 0.8 MB): processors may be created on the stack (tests, some hosts).
     TapRing() : ring ((std::size_t) kStreams, std::vector<float> ((std::size_t) kSize, 0.0f)) {}
@@ -148,6 +151,15 @@ public:
     void copyABTo (int slot);
     int getActiveAB() const noexcept { return abActive; }
     bool hasABSlot (int slot) const noexcept;
+
+    /** Analysis view of the spectrum (streams 6/7 of the taps): the output, a band's signal or
+        generated part, or one module's own harmonics; never changes what is heard. */
+    void setAnalysisView (dsp::ZhiaEngine::AnalysisKind kind, int band, int module) noexcept
+    {
+        engine->setAnalysisTarget (kind, band, module);
+    }
+    /** Starts new integrated loudness measurements. */
+    void resetIntegratedLoudness() noexcept { engine->resetIntegratedLoudness(); }
 
     /** Current engine parameters as the audio thread sees them (message thread snapshot). */
     dsp::EngineParams snapshotParameters() const;

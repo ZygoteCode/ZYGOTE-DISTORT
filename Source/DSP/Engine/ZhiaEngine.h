@@ -43,6 +43,8 @@ struct EngineMeters
     float autoGainDb = 0.0f;
     float exciterAdaptive = 1.0f;
     float centroidHz = 0.0f, flatness = 0.0f, flux = 0.0f;
+    float outTruePeakDb = -120.0f;     // highest output true peak of the last process() call (dBTP)
+    float inLufsI = -120.0f, outLufsI = -120.0f; // integrated loudness since the last reset (BS.1770-4)
     // PMM (masking model): audible generated energy / reference (weighted as the budget), share of
     // the generated energy below the masking threshold (-1: none generated), valid while on.
     bool maskingOn = false;
@@ -95,6 +97,16 @@ public:
     struct Tap
     {
         std::array<float*, 2> input {}, output {}, generated {};
+        std::array<float*, 2> analysis {}; // the signal chosen with setAnalysisTarget()
+    };
+
+    /** Signal of the analysis tap (spectrum per band and per module, never what is heard). */
+    enum class AnalysisKind : int
+    {
+        Output = 0,        // the plugin output
+        BandOutput,        // one band's processed signal
+        BandGenerated,     // one band's generated components
+        ModuleGenerated,   // one module's own generated components (in one band, or all: band -1)
     };
 
     ZhiaEngine();
@@ -124,6 +136,15 @@ public:
     /** MIDI note for the next process() call (sample offset from its start; any order; at most
         256 per call, the rest is ignored). */
     void addMidiNote (int sampleOffset, bool noteOn, int note, int velocity) noexcept;
+    /** Chooses the analysis tap's signal; any thread (taken at the next 32-sample boundary). While
+        the plugin's own monitor plays one module's harmonics, the module view follows it. */
+    void setAnalysisTarget (AnalysisKind kind, int band, int module) noexcept
+    {
+        analysisRequest.store (((int) kind & 0xFF) | ((band + 1) & 0xFF) << 8 | (module & 0xFF) << 16, std::memory_order_relaxed);
+    }
+    /** Starts new integrated loudness measurements (input and output); any thread. */
+    void resetIntegratedLoudness() noexcept { integratedReset.store (true, std::memory_order_relaxed); }
+
     /** Offline (non-real-time) rendering, as the host says; read at the next prepare(), where
         the Max Quality Offline setting then raises the Auto oversampling and the filter quality
         (the latency is reported again by prepare()). */
@@ -243,6 +264,7 @@ private:
     {
         double y[kMaxChannels][kSubBlock] {}, r[kMaxChannels][kSubBlock] {}, mon[kMaxChannels][kSubBlock] {};
         double dm[kMaxChannels][kSubBlock] {}, db[kMaxChannels][kSubBlock] {}, tau[kMaxChannels][kSubBlock] {};
+        double an[kMaxChannels][kSubBlock] {}; // analysis tap (band or module view)
     };
     using Block = double[kMaxChannels][kSubBlock];
 
@@ -256,7 +278,7 @@ private:
                       int n, SlotIO& io) noexcept;
     void runBand (Slot& s, int b, double* const* w, double* const* t, double* const* mon, int C, int n, const ModuleControl& ctl) noexcept;
     void runLane (BandGraph& bg, int lane, double* const* w, double* const* t, double* const* mon, int C, int n,
-                  const ModuleControl& ctl) noexcept;
+                  const ModuleControl& ctl, int monModule) noexcept;
     void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap,
                           const float* const* sidechain, int sidechainChannels) noexcept;
     double lfoValue (double phase) noexcept;
@@ -349,6 +371,11 @@ private:
     SourceClassifier classifier;
     BandWorkers workers;
     bool pendingOffline = false, offlineBoost = false;
+    TruePeakMeter truePeak;
+    std::atomic<int> analysisRequest { 0 };
+    std::atomic<bool> integratedReset { false };
+    AnalysisKind analysisKind = AnalysisKind::Output;
+    int analysisBand = -1, analysisModule = 0;
     BudgetProfile effectiveProfile (const ZhiaParams& z) const noexcept;
     std::array<HarmonicShaper, kMaxChannels> ceiling {};
     double ceilingLimit = 1000.0;

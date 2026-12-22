@@ -10,7 +10,7 @@ namespace
     namespace c = ui::colours;
     using dsp::DistortionType;
 
-    const char* const kTabNames[] = { "DISTORTION", "DRIVER", "EXCITER", "SATURATOR", "ZHIA", "BANDS", "EQ", "MOD / CAB", "OUTPUT / ROUTING" };
+    const char* const kTabNames[] = { "DISTORTION", "DRIVER", "EXCITER", "SATURATOR", "ZHIA", "BANDS", "EQ", "MOD / CAB", "MATRIX", "OUTPUT / QUALITY" };
     constexpr int kEqSubs = 5;
     constexpr int kTabGroup = 0x7ab5, kEqGroup = 0x7ab6, kBandGroup = 0x7ab7;
 
@@ -104,9 +104,27 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
                                          "dynamicsAmount", "attackDrive", "sustainDrive", "lowLevel", "peakGuard", "transientAmount" },
         c::zhia);
     outputPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "ceilingOn", "sendPoint", "monitorModule", "ceiling", "stereoLink", "harmonicSpread", "channelOffset",
-                                         "laneBalance", "sendAmount", "returnAmount", "feedback", "feedbackDelay", "feedbackTone" },
+        vts, std::vector<juce::String> { "ceilingOn", "multithreading", "offlineQuality", "sendPoint", "monitorModule", "adaaOrder", "ceiling",
+                                         "stereoLink", "harmonicSpread", "channelOffset", "laneBalance", "sendAmount", "returnAmount", "feedback",
+                                         "feedbackDelay", "feedbackTone" },
         c::metalLight);
+    matrixControls = std::make_unique<ui::ParamPage> (
+        vts, std::vector<juce::String> { "lfoSync", "lfo2Sync", "modRetrigger", "morphOn", "lfoDivision", "lfo2Shape", "lfo2Division", "seqDivision",
+                                         "lfo2Rate", "seqSteps", "seqGlide", "morph" },
+        c::accent, std::vector<juce::String> { "LFO 1 Sync", "LFO 2 Sync", "Retrigger", "Morph", "LFO 1 Div", "LFO 2 Shape", "LFO 2 Div", "Step",
+                                               "LFO 2 Rate", "Steps", "Glide", "Morph A-B-C" });
+    matrixView = std::make_unique<ui::ModMatrixView> (vts);
+    seqView = std::make_unique<ui::StepSequencerView> (vts);
+    simplePage = std::make_unique<ui::ParamPage> (
+        vts, std::vector<juce::String> { "distOn", "drvOn", "excOn", "satOn", "distType", "drvMode", "excMode", "satType",
+                                         "distDrive", "distMix", "drvDrive", "drvMix", "excAmount", "excMix", "satDrive", "satMix" },
+        c::highlight, std::vector<juce::String> { "Distortion", "Driver", "Exciter", "Saturator", "Distortion", "Driver", "Exciter", "Saturator",
+                                                  "Dist Drive", "Dist Mix", "Drv Drive", "Drv Mix", "Exc Amount", "Exc Mix", "Sat Drive", "Sat Mix" });
+    guide = std::make_unique<ui::GuidePanel>();
+    guide->onClose = [this] {
+        guide->setVisible (false);
+        grabKeyboardFocus();
+    };
     modCabPage = std::make_unique<ui::ParamPage> (
         vts, std::vector<juce::String> { "sidechain", "lfoShape", "envSource", "cabModel", "lfoRate", "lfoDrive", "lfoMix", "lfoBias",
                                          "envAttack", "envRelease", "envDrive", "envMix", "envBias", "cabMix" },
@@ -227,6 +245,55 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     addChildComponent (*zhiaPage);
     addChildComponent (*outputPage);
     addChildComponent (*bandsCommon);
+    addChildComponent (*matrixControls);
+    addChildComponent (*matrixView);
+    addChildComponent (*seqView);
+    addChildComponent (*simplePage);
+    addChildComponent (scopeView);
+
+    // Right-hand display: measured harmonics, oscilloscope or transfer curve.
+    static const char* const panelNames[3] = { "HARMONICS", "SCOPE", "TRANSFER" };
+    static const char* const panelTips[3] = { "Harmonics of the current settings, measured with test tones.",
+                                              "Oscilloscope: input (aligned with the latency) and output waveforms.",
+                                              "Transfer curve: the output against the aligned input (the whole chain, dynamics included)." };
+    for (int k = 0; k < 3; ++k)
+    {
+        auto& b = panelModes[(std::size_t) k];
+        b.setButtonText (panelNames[k]);
+        b.setClickingTogglesState (true);
+        b.setRadioGroupId (0x7ab9);
+        b.setColour (juce::TextButton::buttonOnColourId, c::panelRaised.brighter (0.25f));
+        b.setTooltip (panelTips[k]);
+        b.onClick = [this, k] {
+            if (panelModes[(std::size_t) k].getToggleState())
+                setPanelMode (k);
+        };
+        addAndMakeVisible (b);
+    }
+    panelModes[0].setToggleState (true, juce::dontSendNotification);
+
+    // Analysis view of the spectrum (never changes what is heard).
+    viewBox.addItem ("VIEW: Output", 1);
+    for (int b = 0; b < 8; ++b)
+        viewBox.addItem ("VIEW: Band " + juce::String (b + 1), 10 + b);
+    for (int b = 0; b < 8; ++b)
+        viewBox.addItem ("VIEW: Band " + juce::String (b + 1) + " generated", 20 + b);
+    static const char* const engines[4] = { "Distortion", "Driver", "Exciter", "Saturator" };
+    for (int m = 0; m < 4; ++m)
+        viewBox.addItem (juce::String ("VIEW: ") + engines[m] + " harmonics", 30 + m);
+    viewBox.setSelectedId (1, juce::dontSendNotification);
+    viewBox.setTooltip ("What the spectrum's output curve shows: the output, one band, one band's generated part, or one engine's own "
+                        "harmonics (all bands). The sound never changes.");
+    viewBox.onChange = [this] { applyAnalysisView(); };
+    addAndMakeVisible (viewBox);
+    readouts.onResetIntegrated = [this] { processor.resetIntegratedLoudness(); };
+    readouts.setTooltip ("Click to restart the integrated loudness (LUFS-I) measurements.");
+
+    modeButton.setTooltip ("Simple: the essential controls of every engine on one page. Advanced: every page and setting.");
+    modeButton.onClick = [this] { setSimpleMode (! simpleMode); };
+    guideButton.setTooltip ("Open the integrated guide (F1).");
+    guideButton.onClick = [this] { openGuide(); };
+    addChildComponent (*guide);
 
     // Header buttons.
     for (int s = 0; s < 3; ++s)
@@ -281,7 +348,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
              &presetBar, &abButtons[0], &abButtons[1], &abButtons[2], &abCopy, &undoButton, &redoButton, &bypass, &autoGain, &intelligence, &monitor, &topology,
              &osQuality, &stereoMode, &adaa, &inputMeter, &outputMeter, &inputGain, &outputGain, &spectrum, &harmonicPanel,
              &routingGraph, &moveLeft, &moveRight, &laneButton, &zhiaStatus, &readouts, &globalDrive, &harmonics, &driveComp,
-             &lowPreserve, &mix, &browseButton, &scaleButton, &historyButton })
+             &lowPreserve, &mix, &browseButton, &scaleButton, &historyButton, &modeButton, &guideButton })
         addAndMakeVisible (comp);
     addChildComponent (*suggestions);
     addChildComponent (*browser);
@@ -300,7 +367,49 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     setResizable (true, true);
     setResizeLimits (900, 615, 2400, 1640);
     setUiScale (juce::jlimit (0.75f, 2.0f, (float) (double) processor.getValueTreeState().state.getProperty ("uiScale", 1.0)));
+    setSimpleMode (processor.getValueTreeState().state.getProperty ("uiMode", "advanced").toString() == "simple");
     startTimerHz (30);
+}
+
+void ZygoteDistortEditor::setSimpleMode (bool simple)
+{
+    simpleMode = simple;
+    processor.getValueTreeState().state.setProperty ("uiMode", simple ? "simple" : "advanced", nullptr);
+    modeButton.setButtonText (simple ? "SIMPLE" : "ADVANCED");
+    updatePageVisibility();
+    resized();
+}
+
+void ZygoteDistortEditor::openGuide()
+{
+    guide->setBounds (getLocalBounds().reduced (getWidth() / 8, getHeight() / 10));
+    guide->setVisible (true);
+    guide->toFront (true);
+    guide->grabKeyboardFocus();
+}
+
+void ZygoteDistortEditor::setPanelMode (int mode)
+{
+    panelMode = juce::jlimit (0, 2, mode);
+    for (int k = 0; k < 3; ++k)
+        panelModes[(std::size_t) k].setToggleState (k == panelMode, juce::dontSendNotification);
+    harmonicPanel.setVisible (panelMode == 0);
+    scopeView.setVisible (panelMode != 0);
+    scopeView.setMode (panelMode == 2 ? ui::ScopeView::Mode::Transfer : ui::ScopeView::Mode::Scope);
+}
+
+void ZygoteDistortEditor::applyAnalysisView()
+{
+    using Kind = dsp::ZhiaEngine::AnalysisKind;
+    const int id = viewBox.getSelectedId();
+    if (id >= 30)
+        processor.setAnalysisView (Kind::ModuleGenerated, -1, id - 30);
+    else if (id >= 20)
+        processor.setAnalysisView (Kind::BandGenerated, id - 20, 0);
+    else if (id >= 10)
+        processor.setAnalysisView (Kind::BandOutput, id - 10, 0);
+    else
+        processor.setAnalysisView (Kind::Output, -1, 0);
 }
 
 ZygoteDistortEditor::~ZygoteDistortEditor()
@@ -375,23 +484,31 @@ void ZygoteDistortEditor::showSubPage (int index)
 
 void ZygoteDistortEditor::updatePageVisibility()
 {
+    // Simple mode: one page with the essentials, no tabs.
+    const bool adv = ! simpleMode;
+    for (auto& t : tabs)
+        t.setVisible (adv);
+    simplePage->setVisible (simpleMode);
     for (int m = 0; m < 4; ++m)
-        modulePages[(std::size_t) m]->setVisible ((int) page == m);
-    zhiaPage->setVisible (page == Page::Zhia);
-    outputPage->setVisible (page == Page::Output);
-    bandsCommon->setVisible (page == Page::Bands);
+        modulePages[(std::size_t) m]->setVisible (adv && (int) page == m);
+    zhiaPage->setVisible (adv && page == Page::Zhia);
+    outputPage->setVisible (adv && page == Page::Output);
+    bandsCommon->setVisible (adv && page == Page::Bands);
     for (int k = 0; k < 8; ++k)
-        bandPages[(std::size_t) k]->setVisible (page == Page::Bands && k == bandSub);
+        bandPages[(std::size_t) k]->setVisible (adv && page == Page::Bands && k == bandSub);
     for (int k = 0; k < kEqSubs; ++k)
         if (eqPages[(std::size_t) k] != nullptr)
-            eqPages[(std::size_t) k]->setVisible (page == Page::Eq && k == eqSub);
-    geqControls->setVisible (page == Page::Eq && eqSub == 3);
-    geqView->setVisible (page == Page::Eq && eqSub == 3);
-    modCabPage->setVisible (page == Page::ModCab);
-    loadIrButton.setVisible (page == Page::ModCab);
-    irName.setVisible (page == Page::ModCab);
+            eqPages[(std::size_t) k]->setVisible (adv && page == Page::Eq && k == eqSub);
+    geqControls->setVisible (adv && page == Page::Eq && eqSub == 3);
+    geqView->setVisible (adv && page == Page::Eq && eqSub == 3);
+    modCabPage->setVisible (adv && page == Page::ModCab);
+    loadIrButton.setVisible (adv && page == Page::ModCab);
+    irName.setVisible (adv && page == Page::ModCab);
+    matrixControls->setVisible (adv && page == Page::Matrix);
+    matrixView->setVisible (adv && page == Page::Matrix);
+    seqView->setVisible (adv && page == Page::Matrix);
     for (int s = 0; s < kEqSubs + 8; ++s)
-        subButtons[(std::size_t) s]->setVisible (s < kEqSubs ? page == Page::Eq : page == Page::Bands);
+        subButtons[(std::size_t) s]->setVisible (adv && (s < kEqSubs ? page == Page::Eq : page == Page::Bands));
 }
 
 void ZygoteDistortEditor::moveSelected (int direction)
@@ -440,6 +557,16 @@ bool ZygoteDistortEditor::keyPressed (const juce::KeyPress& key)
     if (mods.isCommandDown() && key.getKeyCode() >= '1' && key.getKeyCode() <= '9') // Ctrl+1..9: pages
     {
         showPage ((Page) juce::jlimit (0, (int) Page::Count - 1, key.getKeyCode() - '1'));
+        return true;
+    }
+    if (mods.isCommandDown() && key.getKeyCode() == '0') // Ctrl+0: the tenth page
+    {
+        showPage ((Page) juce::jlimit (0, (int) Page::Count - 1, 9));
+        return true;
+    }
+    if (key == juce::KeyPress::F1Key)
+    {
+        openGuide();
         return true;
     }
     return false;
@@ -498,11 +625,17 @@ void ZygoteDistortEditor::resized()
         h.removeFromRight (px (12.0f));
         scaleButton.setBounds (h.removeFromRight (px (52.0f)));
         h.removeFromRight (px (6.0f));
+        guideButton.setBounds (h.removeFromRight (px (56.0f)));
+        h.removeFromRight (px (4.0f));
+        modeButton.setBounds (h.removeFromRight (px (82.0f)));
+        h.removeFromRight (px (6.0f));
         browseButton.setBounds (h.removeFromRight (px (70.0f)));
         h.removeFromRight (px (6.0f));
-        presetBar.setBounds (h.removeFromRight (juce::jmin (px (400.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
+        presetBar.setBounds (h.removeFromRight (juce::jmin (px (360.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
         if (browser->isVisible())
             browser->setBounds (getLocalBounds().reduced (getWidth() / 10, getHeight() / 10));
+        if (guide->isVisible())
+            guide->setBounds (getLocalBounds().reduced (getWidth() / 8, getHeight() / 10));
     }
 
     r.reduce (px (14.0f), px (8.0f));
@@ -530,6 +663,8 @@ void ZygoteDistortEditor::resized()
             tabs[(std::size_t) t].setBounds (tabRow.removeFromLeft (w).reduced (px (2.0f), 0));
     }
     r.removeFromBottom (px (6.0f));
+    if (simpleMode)
+        simplePage->setBounds (pageArea.reduced (px (4.0f), px (4.0f)));
     {
         auto area = pageArea.reduced (px (4.0f), px (4.0f));
         if (page == Page::Eq || page == Page::Bands)
@@ -566,6 +701,15 @@ void ZygoteDistortEditor::resized()
                 side.removeFromTop (px (6.0f));
                 irName.setBounds (side.removeFromTop (px (22.0f)));
                 modCabPage->setBounds (area);
+                break;
+            }
+            case Page::Matrix:
+            {
+                matrixView->setBounds (area.removeFromLeft (juce::roundToInt ((float) area.getWidth() * 0.46f)));
+                area.removeFromLeft (px (8.0f));
+                seqView->setBounds (area.removeFromLeft (juce::roundToInt ((float) area.getWidth() * 0.40f)));
+                area.removeFromLeft (px (8.0f));
+                matrixControls->setBounds (area);
                 break;
             }
             case Page::Bands:
@@ -629,8 +773,22 @@ void ZygoteDistortEditor::resized()
         routingGraph.setBounds (row);
     }
     r.removeFromBottom (px (6.0f));
-    harmonicPanel.setBounds (r.removeFromRight (juce::jmin (px (340.0f), juce::roundToInt ((float) r.getWidth() * 0.36f))));
+    {
+        auto side = r.removeFromRight (juce::jmin (px (340.0f), juce::roundToInt ((float) r.getWidth() * 0.36f)));
+        auto modes = side.removeFromTop (px (22.0f));
+        const int w = modes.getWidth() / 3;
+        for (int k = 0; k < 3; ++k)
+            panelModes[(std::size_t) k].setBounds (modes.removeFromLeft (w).reduced (px (1.0f), 0));
+        side.removeFromTop (px (4.0f));
+        harmonicPanel.setBounds (side);
+        scopeView.setBounds (side);
+    }
     r.removeFromRight (px (6.0f));
+    {
+        auto top = r.removeFromTop (px (22.0f));
+        viewBox.setBounds (top.removeFromLeft (juce::jmin (px (260.0f), top.getWidth())));
+        r.removeFromTop (px (4.0f));
+    }
     spectrum.setBounds (r);
 }
 
@@ -665,12 +823,17 @@ void ZygoteDistortEditor::refreshFromProcessor()
 
     const double fs = processor.getCurrentSampleRate();
     {
-        std::array<float*, 6> dst {};
-        for (int s = 0; s < 6; ++s)
+        std::array<float*, TapRing::kStreams> dst {};
+        for (int s = 0; s < TapRing::kStreams; ++s)
             dst[(std::size_t) s] = specBuf[(std::size_t) s].data();
         processor.getTaps().readLatest (dst, ui::SpectrumView::kFftSize);
-        spectrum.push ({ specBuf[0].data(), specBuf[1].data() }, { specBuf[2].data(), specBuf[3].data() },
+        // The output curve shows the analysis view when one is chosen.
+        const bool view = viewBox.getSelectedId() != 1;
+        spectrum.push ({ specBuf[0].data(), specBuf[1].data() }, { specBuf[view ? 6 : 2].data(), specBuf[view ? 7 : 3].data() },
                        { specBuf[4].data(), specBuf[5].data() }, fs);
+        if (scopeView.isVisible())
+            scopeView.push (specBuf[0].data(), specBuf[1].data(), specBuf[2].data(), specBuf[3].data(), ui::SpectrumView::kFftSize,
+                            m.latency.load (relaxed), fs);
     }
 
     ui::ReadoutStrip::State rs;
@@ -686,6 +849,13 @@ void ZygoteDistortEditor::refreshFromProcessor()
     rs.latency = m.latency.load (relaxed);
     rs.sampleRate = fs;
     rs.centroidHz = m.centroidHz.load (relaxed);
+    {
+        const float tp = MeterState::take (m.outTruePeak);
+        tpHold = juce::jmax (tp, tpHold * 0.97f); // a short hold so the readout can be read
+        rs.outTruePeakDb = juce::Decibels::gainToDecibels (tpHold, -120.0f);
+    }
+    rs.inLufsI = m.inLufsI.load (relaxed);
+    rs.outLufsI = m.outLufsI.load (relaxed);
     readouts.setState (rs);
 
     ui::ZhiaStatusView::State zs;
@@ -707,7 +877,20 @@ void ZygoteDistortEditor::refreshFromProcessor()
     zs.exciterOn = rawValue ("excOn") > 0.5f;
     zs.harmonicRatioDb = m.generatedDb.load (relaxed);
     zs.budgetProfile = (dsp::BudgetProfile) juce::roundToInt (rawValue ("budgetProfile"));
+    zs.source = m.source.load (relaxed);
+    zs.sourceConfidence = m.sourceConfidence.load (relaxed);
+    zs.maskingOn = m.maskingOn.load (relaxed);
+    zs.maskedShare = m.maskedShare.load (relaxed);
+    zs.audibleDb = m.audibleDb.load (relaxed);
     zhiaStatus.setState (zs);
+    if (matrixView->isVisible())
+    {
+        std::array<float, 8> sv {};
+        for (int k = 0; k < 8; ++k)
+            sv[(std::size_t) k] = m.modValue[(std::size_t) k].load (relaxed);
+        matrixView->refresh (sv, m.modActive.load (relaxed));
+        seqView->setCurrentStep (m.seqStep.load (relaxed));
+    }
     {
         float worstConflict = 0.0f;
         for (int k = 0; k < 4; ++k)
@@ -738,7 +921,8 @@ void ZygoteDistortEditor::refreshFromProcessor()
         spectrum.setMonitorLabel (mon == (int) dsp::MonitorMode::ModuleHarmonics
                                       ? juce::String ("OUTPUT = generated components of the ")
                                             + dsp::moduleName ((dsp::ModuleId) juce::roundToInt (rawValue ("monitorModule")))
-                                      : juce::String());
+                                      : (viewBox.getSelectedId() != 1 ? "OUTPUT CURVE = " + viewBox.getText().fromFirstOccurrenceOf ("VIEW: ", false, false)
+                                                                     : juce::String()));
         if (geqView->isVisible())
             geqView->refresh();
         irName.setText (processor.getCabinetIrName().isEmpty() ? juce::String ("No IR loaded") : processor.getCabinetIrName(),

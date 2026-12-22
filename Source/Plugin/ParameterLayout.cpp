@@ -35,7 +35,10 @@ juce::String formatValue (int tableIndex, float v)
     {
         if ((p.id == "lowPreserve" || p.id.size() > 7 && p.id.substr (p.id.size() - 7) == "LowKeep") && v < 20.0f)
             return "Off";
-        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
+        if (v >= 1000.0f)
+            return juce::String (v / 1000.0f, 2) + " kHz";
+        // Rates below 10 Hz (LFOs) need their decimals.
+        return v < 10.0f ? juce::String (v, 2) + " Hz" : (v < 100.0f ? juce::String (v, 1) + " Hz" : juce::String (juce::roundToInt (v)) + " Hz");
     }
     if (p.unit == "%")
         return juce::String (juce::roundToInt (v * 100.0f)) + " %";

@@ -969,10 +969,21 @@ void ZhiaStatusView::paint (juce::Graphics& g)
     }
     if (state.exciterOn)
         lines.add ("Exciter adaptive excitation: " + juce::String (juce::roundToInt (100.0f * state.exciterAdaptive)) + " %");
+    {
+        static const char* const sources[] = { "Vocal", "Drums", "Bass", "Instrument", "Mix" };
+        juce::String line = state.source >= 0 && state.source < 5
+                                ? juce::String ("Source: ") + sources[state.source] + " (" + juce::String (juce::roundToInt (100.0f * state.sourceConfidence)) + " %)"
+                                : juce::String ("Source: listening...");
+        if (state.maskingOn && state.maskedShare >= 0.0f)
+            line << "   Masked: " << juce::roundToInt (100.0f * state.maskedShare) << " % of the generated energy";
+        lines.add (line);
+    }
     g.setColour (c::textPrimary);
-    g.setFont (font (11.5f));
+    // As many lines as there are: they share the height (at most 15 px each).
+    const float lineH = juce::jmin (15.0f, r.getHeight() / (float) juce::jmax (1, lines.size()));
+    g.setFont (font (juce::jmin (11.5f, lineH * 0.8f)));
     for (const auto& l : lines)
-        g.drawText (l, r.removeFromTop (15.0f), juce::Justification::centredLeft);
+        g.drawText (l, r.removeFromTop (lineH), juce::Justification::centredLeft);
 }
 
 //==================================================================================================
@@ -990,6 +1001,8 @@ void ReadoutStrip::paint (juce::Graphics& g)
     juce::StringArray items;
     items.add ("IN " + fmtDb (state.inLufs) + " LUFS");
     items.add ("OUT " + fmtDb (state.outLufs) + " LUFS");
+    items.add ("LUFS-I " + fmtDb (state.inLufsI) + " > " + fmtDb (state.outLufsI));
+    items.add ("TP " + fmtDb (state.outTruePeakDb) + " dBTP");
     items.add ("CREST " + juce::String (state.crestIn, 1) + " > " + juce::String (state.crestOut, 1) + " dB");
     items.add ("CORR " + juce::String (state.correlation, 2));
     items.add ("GENERATED " + fmtDb (state.harmonicRatioDb) + " dB");
@@ -999,11 +1012,12 @@ void ReadoutStrip::paint (juce::Graphics& g)
         items.add ("AUTO GAIN " + juce::String (state.autoGainDb, 1) + " dB");
     items.add ("CENTROID " + juce::String (juce::roundToInt (state.centroidHz)) + " Hz");
     items.add ("LATENCY " + juce::String (state.latency) + " smp (" + juce::String (1000.0 * state.latency / std::max (1.0, state.sampleRate), 1) + " ms)");
-    g.setFont (font (11.5f, true));
+    g.setFont (font (items.size() > 9 ? 10.5f : 11.5f, true));
     const float w = r.getWidth() / (float) items.size();
     for (int i = 0; i < items.size(); ++i)
     {
-        g.setColour (i == 4 ? c::generated : c::textSecondary);
+        g.setColour (items[i].startsWith ("GENERATED") ? c::generated
+                                                       : (items[i].startsWith ("TP") && state.outTruePeakDb > -0.1f ? c::meterHigh : c::textSecondary));
         g.drawFittedText (items[i], r.removeFromLeft (w).toNearestInt(), juce::Justification::centred, 1);
     }
 }

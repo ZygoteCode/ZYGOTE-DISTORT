@@ -147,6 +147,10 @@ public:
         dsp::BudgetProfile budgetProfile = dsp::BudgetProfile::Flat;
         bool exciterOn = false;
         float harmonicRatioDb = -120.0f;
+        int source = -1;                       // recognised source (SourceClassifier), -1 none yet
+        float sourceConfidence = 0.0f;
+        bool maskingOn = false;
+        float maskedShare = -1.0f, audibleDb = -120.0f;
     };
     void setState (const State& s);
     void paint (juce::Graphics&) override;
@@ -157,7 +161,7 @@ private:
 
 /** One line of measured values: loudness in/out, crest factor, correlation, generated-energy
     ratio, budget reduction, auto gain, latency. */
-class ReadoutStrip final : public juce::Component
+class ReadoutStrip final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     struct State
@@ -168,9 +172,17 @@ public:
         int latency = 0;
         double sampleRate = 48000.0;
         float centroidHz = 0.0f;
+        float outTruePeakDb = -120.0f, inLufsI = -120.0f, outLufsI = -120.0f;
     };
     void setState (const State& s);
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        if (onResetIntegrated)
+            onResetIntegrated();
+    }
+    /** Click on the readouts: restart the integrated loudness measurements. */
+    std::function<void()> onResetIntegrated;
 
 private:
     State state;

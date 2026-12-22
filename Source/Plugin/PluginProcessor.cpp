@@ -170,6 +170,7 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const 
     tap.input = { tapBuf[0].data(), tapBuf[1].data() };
     tap.output = { tapBuf[2].data(), tapBuf[3].data() };
     tap.generated = { tapBuf[4].data(), tapBuf[5].data() };
+    tap.analysis = { tapBuf[6].data(), tapBuf[7].data() };
     std::array<const float*, TapRing::kStreams> src {};
     for (int s = 0; s < TapRing::kStreams; ++s)
         src[(std::size_t) s] = tapBuf[(std::size_t) s].data();
@@ -248,6 +249,9 @@ void ZygoteDistortProcessor::publishMeters() noexcept
     meters.centroidHz.store (m.centroidHz, relaxed);
     meters.flatness.store (m.flatness, relaxed);
     meters.flux.store (m.flux, relaxed);
+    MeterState::raise (meters.outTruePeak, juce::Decibels::decibelsToGain (m.outTruePeakDb, -120.0f));
+    meters.inLufsI.store (m.inLufsI, relaxed);
+    meters.outLufsI.store (m.outLufsI, relaxed);
     meters.maskingOn.store (m.maskingOn, relaxed);
     meters.audibleDb.store (m.audibleDb, relaxed);
     meters.maskedShare.store (m.maskedShare, relaxed);

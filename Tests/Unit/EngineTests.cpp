@@ -928,3 +928,102 @@ TEST_CASE ("Max Quality Offline: identical unless asked; when asked, more oversa
     WARN ("hard clip of a 6.8 kHz tone, aliasing: real time " << aRt << " dB, offline max quality " << aOff << " dB");
     REQUIRE (aOff < aRt - 10.0);
 }
+
+TEST_CASE ("True peak: inter-sample peaks of a sine at fs/4 sampled 45 degrees off its crests", "[engine][meters]")
+{
+    TruePeakMeter tp;
+    tp.prepare (kFs);
+    std::vector<double> x (48000), y (48000);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = y[i] = std::sin (kTwoPi * 0.25 * (double) i + 0.25 * kPi); // samples at +-0.707
+    const double* p[2] = { x.data(), y.data() };
+    tp.process (p, 2, (int) x.size());
+    const double tpDb = amplitudeToDb (tp.take());
+    WARN ("fs/4 sine, sample peak -3.01 dBFS: true peak " << tpDb << " dBTP");
+    REQUIRE (std::abs (tpDb) < 0.3);
+    tp.reset();
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = y[i] = 0.5 * std::sin (kTwoPi * 997.0 * (double) i / kFs);
+    tp.process (p, 2, (int) x.size());
+    REQUIRE (std::abs (amplitudeToDb (tp.take()) + 6.02) < 0.05);
+}
+
+TEST_CASE ("Integrated loudness follows BS.1770-4 gating (EBU Tech 3341 cases)", "[engine][meters]")
+{
+    // Case 1: stereo 1 kHz at -23 dBFS for 20 s: -23.0 LUFS.
+    // Case 3: -36 / -23 / -36 dBFS, 10 / 60 / 10 s: the quiet parts fall below the relative
+    // gate: -23.0 LUFS.
+    auto run = [] (const std::vector<std::pair<double, double>>& parts) {
+        EngineParams p;
+        auto e = makeEngine (p);
+        for (const auto& [dbfs, seconds] : parts)
+        {
+            const auto n = (std::size_t) (seconds * kFs);
+            Stereo x (2, std::vector<float> (n));
+            const double a = std::pow (10.0, dbfs / 20.0);
+            for (std::size_t i = 0; i < n; ++i)
+                x[0][i] = x[1][i] = (float) (a * std::sin (kTwoPi * 1000.0 * (double) i / kFs));
+            render (*e, x, 1024);
+        }
+        return e->getMeters().outLufsI;
+    };
+    const float c1 = run ({ { -23.0, 20.0 } });
+    const float c3 = run ({ { -36.0, 10.0 }, { -23.0, 60.0 }, { -36.0, 10.0 } });
+    WARN ("integrated loudness: case 1 " << c1 << " LUFS, case 3 " << c3 << " LUFS");
+    REQUIRE (std::abs (c1 + 23.0f) < 0.1f);
+    REQUIRE (std::abs (c3 + 23.0f) < 0.1f);
+}
+
+TEST_CASE ("Analysis tap: band and module views never change the output", "[engine][analysis]")
+{
+    EngineParams p;
+    p.saturator.common.enabled = true;
+    p.saturator.common.driveDb = 9.0;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 6.0;
+    p.bands = 3;
+    const auto x = noiseSignal (24000, 8, 0.2);
+    auto runWith = [&] (ZhiaEngine::AnalysisKind kind, int band, int module, Stereo& analysis) {
+        auto e = makeEngine (p);
+        e->setAnalysisTarget (kind, band, module);
+        auto y = x;
+        analysis.assign (2, std::vector<float> (x[0].size(), 0.0f));
+        std::vector<float> in (512), out (512), gen (512), in2 (512), out2 (512), gen2 (512);
+        for (std::size_t off = 0; off < x[0].size(); off += 512)
+        {
+            const int n = (int) std::min<std::size_t> (512, x[0].size() - off);
+            ZhiaEngine::Tap tap;
+            tap.input = { in.data(), in2.data() };
+            tap.output = { out.data(), out2.data() };
+            tap.generated = { gen.data(), gen2.data() };
+            tap.analysis = { analysis[0].data() + off, analysis[1].data() + off };
+            float* ptr[2] = { y[0].data() + off, y[1].data() + off };
+            e->process (ptr, 2, n, &tap);
+        }
+        return y;
+    };
+    Stereo a0, a1, a2, a3;
+    const auto y0 = runWith (ZhiaEngine::AnalysisKind::Output, -1, 0, a0);
+    const auto y1 = runWith (ZhiaEngine::AnalysisKind::BandOutput, 1, 0, a1);
+    const auto y2 = runWith (ZhiaEngine::AnalysisKind::BandGenerated, 2, 0, a2);
+    const auto y3 = runWith (ZhiaEngine::AnalysisKind::ModuleGenerated, 1, (int) ModuleId::Saturator, a3);
+    for (int c = 0; c < 2; ++c)
+    {
+        REQUIRE (y1[(std::size_t) c] == y0[(std::size_t) c]);
+        REQUIRE (y2[(std::size_t) c] == y0[(std::size_t) c]);
+        REQUIRE (y3[(std::size_t) c] == y0[(std::size_t) c]);
+    }
+    auto energy = [] (const std::vector<float>& v) {
+        double e = 0.0;
+        for (float s : v)
+            e += (double) s * s;
+        return e;
+    };
+    // The output view is the output; the band and module views carry their own, smaller signals.
+    REQUIRE (a0[0] == y0[0]);
+    REQUIRE (energy (a1[0]) > 0.0);
+    REQUIRE (energy (a1[0]) < energy (y0[0]));
+    REQUIRE (energy (a2[0]) > 0.0);
+    REQUIRE (energy (a3[0]) > 0.0);
+    REQUIRE (energy (a3[0]) < energy (y0[0]));
+}

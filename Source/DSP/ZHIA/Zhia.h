@@ -75,6 +75,7 @@ public:
             k.prepare (fs);
         aM = onePoleCoefficient (0.4, fs);
         aS = onePoleCoefficient (3.0, fs);
+        hop = std::max (1, (int) std::lround (0.1 * fs)); // integrated: 400 ms blocks, 75 % overlap
         reset();
     }
     void reset() noexcept
@@ -82,6 +83,17 @@ public:
         for (auto& k : kw)
             k.reset();
         zM = zS = zGated = 0.0;
+        resetIntegrated();
+    }
+    /** Starts a new integrated measurement (the momentary and short-term values go on). */
+    void resetIntegrated() noexcept
+    {
+        hopSum = 0.0;
+        hopCount = 0;
+        subCount = 0;
+        sub.fill (0.0);
+        histCount.fill (0);
+        histSum.fill (0.0);
     }
     void process (const double* const* x, int numChannels, int n) noexcept
     {
@@ -97,7 +109,51 @@ public:
             zS = z + aS * (zS - z);
             if (zM > kGateMs) // -70 LUFS absolute gate, compared in the mean-square domain
                 zGated = z + aS * (zGated - z);
+            hopSum += z;
+            if (++hopCount == hop)
+            {
+                // 100 ms sub-block; every block of four (400 ms) goes into the histogram.
+                sub[(std::size_t) (subCount & 3)] = hopSum / (double) hop;
+                hopSum = 0.0;
+                hopCount = 0;
+                if (++subCount >= 4)
+                {
+                    const double zb = 0.25 * (sub[0] + sub[1] + sub[2] + sub[3]);
+                    const double l = -0.691 + powerToDb (zb);
+                    if (l > -70.0)
+                    {
+                        const auto bin = (std::size_t) std::clamp ((int) ((l + 70.0) / kBinLu), 0, kBins - 1);
+                        ++histCount[bin];
+                        histSum[bin] += zb;
+                    }
+                }
+            }
         }
+    }
+    /** Integrated loudness (ITU-R BS.1770-4): blocks of 400 ms with 75 % overlap, absolute gate
+        -70 LUFS, relative gate 10 LU below the absolutely gated loudness (histogram of 0.05 LU
+        bins). -120 until a block passes the gates. */
+    [[nodiscard]] double integratedLufs() const noexcept
+    {
+        double z = 0.0;
+        long long n = 0;
+        for (int b = 0; b < kBins; ++b)
+        {
+            z += histSum[(std::size_t) b];
+            n += histCount[(std::size_t) b];
+        }
+        if (n == 0)
+            return -120.0;
+        const double gate = -0.691 + powerToDb (z / (double) n) - 10.0;
+        double zr = 0.0;
+        long long nr = 0;
+        for (int b = 0; b < kBins; ++b)
+            if (-70.0 + ((double) b + 0.5) * kBinLu > gate)
+            {
+                zr += histSum[(std::size_t) b];
+                nr += histCount[(std::size_t) b];
+            }
+        return nr == 0 ? -120.0 : -0.691 + powerToDb (zr / (double) nr);
     }
     [[nodiscard]] double momentaryLufs() const noexcept { return -0.691 + powerToDb (zM); }
     [[nodiscard]] double shortTermLufs() const noexcept { return -0.691 + powerToDb (zS); }
@@ -105,8 +161,104 @@ public:
 
 private:
     static constexpr double kGateMs = 1.1803206356517297e-7; // 10^((-70 + 0.691) / 10)
+    static constexpr int kBins = 1600;                      // -70 .. +10 LUFS
+    static constexpr double kBinLu = 0.05;
     std::array<KWeighting, 2> kw {};
     double aM = 0.0, aS = 0.0, zM = 0.0, zS = 0.0, zGated = 0.0;
+    int hop = 4800, hopCount = 0;
+    long long subCount = 0;
+    double hopSum = 0.0;
+    std::array<double, 4> sub {};
+    std::array<long long, kBins> histCount {};
+    std::array<double, kBins> histSum {};
+};
+
+//==================================================================================================
+/** True peak (ITU-R BS.1770-4, Annex 2): the signal interpolated 4x below 60 kHz, 2x below
+    120 kHz, as is above (windowed-sinc polyphase interpolator, 12 taps per phase, Kaiser
+    window), maximum absolute value. */
+class TruePeakMeter
+{
+public:
+    static constexpr int kTaps = 12;
+    void prepare (double fs) noexcept
+    {
+        factor = fs < 60000.0 ? 4 : (fs < 120000.0 ? 2 : 1);
+        const int len = kTaps * factor;
+        const double c = 0.5 * (double) (len - 1), beta = 6.0;
+        auto i0 = [] (double x) {
+            double sum = 1.0, term = 1.0;
+            for (int k = 1; k < 40; ++k)
+            {
+                term *= (0.25 * x * x) / ((double) k * (double) k);
+                sum += term;
+            }
+            return sum;
+        };
+        for (int p = 0; p < factor; ++p)
+            for (int k = 0; k < kTaps; ++k)
+            {
+                const int i = k * factor + p;
+                const double m = ((double) i - c) / (double) factor;
+                const double sinc = std::abs (m) < 1.0e-12 ? 1.0 : std::sin (kPi * m) / (kPi * m);
+                const double r = ((double) i - c) / c;
+                coeff[(std::size_t) p][(std::size_t) k] = sinc * i0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0 (beta);
+            }
+        // Each phase passes DC with unity gain.
+        for (int p = 0; p < factor; ++p)
+        {
+            double s = 0.0;
+            for (double v : coeff[(std::size_t) p])
+                s += v;
+            for (auto& v : coeff[(std::size_t) p])
+                v /= s;
+        }
+        reset();
+    }
+    void reset() noexcept
+    {
+        for (auto& h : hist)
+            h.fill (0.0);
+        pos = 0;
+        peak = 0.0;
+    }
+    void process (const double* const* x, int numChannels, int n) noexcept
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            pos = (pos + 1) % kTaps;
+            for (int c = 0; c < std::min (numChannels, 2); ++c)
+            {
+                auto& h = hist[(std::size_t) c];
+                h[(std::size_t) pos] = x[c][i];
+                if (factor == 1)
+                {
+                    peak = std::max (peak, std::abs (x[c][i]));
+                    continue;
+                }
+                for (int p = 0; p < factor; ++p)
+                {
+                    double acc = 0.0;
+                    for (int k = 0; k < kTaps; ++k)
+                        acc += coeff[(std::size_t) p][(std::size_t) k] * h[(std::size_t) ((pos - k + kTaps) % kTaps)];
+                    peak = std::max (peak, std::abs (acc));
+                }
+            }
+        }
+    }
+    /** Highest true peak since the last call (linear), then starts over. */
+    double take() noexcept
+    {
+        const double p = peak;
+        peak = 0.0;
+        return p;
+    }
+
+private:
+    int factor = 4, pos = 0;
+    std::array<std::array<double, kTaps>, 4> coeff {};
+    std::array<std::array<double, kTaps>, 2> hist {};
+    double peak = 0.0;
 };
 
 //==================================================================================================

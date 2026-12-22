@@ -3,13 +3,15 @@
 // a host.
 //
 //   zdist_ui_snapshot <out.png> [width height [page [subpage [preset name]]]]
-//   page: distortion | driver | exciter | saturator | zhia | bands | eq | output
+//   page: distortion | driver | exciter | saturator | zhia | bands | eq | modcab | matrix | output | simple | guide
 
+#include "DSP/Engine/ParamTable.h"
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
 
 #include <cmath>
 #include <cstdio>
+#include <string>
 
 int main (int argc, char** argv)
 {
@@ -69,12 +71,36 @@ int main (int argc, char** argv)
     if (editor == nullptr)
         return 1;
     editor->setSize (width, height);
-    static const char* const names[] = { "distortion", "driver", "exciter", "saturator", "zhia", "bands", "eq", "modcab", "output" };
+    static const char* const names[] = { "distortion", "driver", "exciter", "saturator", "zhia", "bands", "eq", "modcab", "matrix", "output" };
     static_assert (sizeof (names) / sizeof (names[0]) == (std::size_t) ZygoteDistortEditor::Page::Count);
     for (int k = 0; k < (int) ZygoteDistortEditor::Page::Count; ++k)
         if (pageName == names[k])
             editor->showPage ((ZygoteDistortEditor::Page) k);
     editor->showSubPage (subPage);
+    if (pageName == "simple")
+        editor->setSimpleMode (true);
+    if (pageName == "scope" || pageName == "transfer")
+        editor->setPanelMode (pageName == "scope" ? 1 : 2);
+    if (pageName == "matrix")
+    {
+        // Something moving: LFO 1 on the saturator drive, the sequencer on the exciter amount.
+        auto choice = [&set] (const char* pid, const char* name) {
+            const auto& spec = zygote::distort::dsp::paramTable()[(std::size_t) zygote::distort::dsp::findParam (pid)];
+            for (std::size_t k = 0; k < spec.choices.size(); ++k)
+                if (spec.choices[k] == name)
+                    set (pid, (float) k);
+        };
+        choice ("mod1Source", "LFO 1");
+        choice ("mod1Dest", "satDrive");
+        set ("mod1Amount", 0.3f);
+        choice ("mod2Source", "Sequencer");
+        choice ("mod2Dest", "excAmount");
+        set ("mod2Amount", 0.4f);
+        set ("lfoRate", 2.0f);
+        for (int k = 1; k <= 16; ++k)
+            set (("seq" + std::to_string (k)).c_str(), (float) std::sin (k * 0.9));
+        set ("seqSteps", 12.0f);
+    }
 
     juce::AudioBuffer<float> buffer (2, block);
     juce::MidiBuffer midi;
@@ -112,6 +138,8 @@ int main (int argc, char** argv)
         juce::Thread::sleep (50);
     editor->refreshFromProcessor();
 
+    if (pageName == "guide")
+        editor->openGuide();
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
     out.deleteFile();
     juce::FileOutputStream stream (out);
