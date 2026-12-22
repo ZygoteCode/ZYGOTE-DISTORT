@@ -2,7 +2,10 @@
 
 #include "DSP/Core/Denormals.h"
 
+#include <algorithm>
 #include <cstring>
+#include <limits>
+#include <thread>
 
 namespace zygote::distort::dsp
 {
@@ -228,6 +231,23 @@ ZhiaEngine::ZhiaEngine()
             b.module[(std::size_t) ModuleId::Exciter] = &b.exciter;
             b.module[(std::size_t) ModuleId::Saturator] = &b.saturator;
         }
+    // Modulation and morph buffers: one value per parameter, allocated once.
+    const auto count = paramTable().size();
+    hostValues.assign (count, 0.0f);
+    effValues.assign (count, 0.0f);
+    morphValues.assign (count, 0.0f);
+    for (int k = 0; k < kSnapshots; ++k)
+    {
+        snapshot[(std::size_t) k].assign (count, 0.0f);
+        snapshotNorm[(std::size_t) k].assign (count, 0.0f);
+        snapStaging[(std::size_t) k].assign (count, 0.0f);
+        snapState[(std::size_t) k].store (0);
+    }
+    morphExcluded.assign (count, 0);
+    for (std::size_t k = 0; k < count; ++k)
+        morphExcluded[k] = isMorphExcluded (paramTable()[k]) ? 1 : 0;
+    morphTableIndex = findParam ("morph");
+    (void) modDestinationTableIndex(); // resolved here, not on the audio thread
 }
 
 int ZhiaEngine::stagesFor (const EngineParams& p, ModuleId m, int band) const noexcept
@@ -361,6 +381,7 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     conflict.prepare (fs);
     masking.prepare (fs);
     classifier.prepare (fs);
+    gateCoeff = std::exp (-1.0 / (0.005 * fs));
     inGain.setTimeConstant (kGainTauS, fs);
     outGain.setTimeConstant (kGainTauS, fs);
     mixSm.setTimeConstant (kGainTauS, fs);
@@ -374,7 +395,7 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     appliedHarmEq.tiltDb = 1.0e9; // force the first configuration
     prepared = true;
     forceModuleUpdate = true;
-    setParameters (params);
+    applyParameters (params);
     updateModuleParameters();
     active = 0;
     applyConfig (slots[0], configFor (params));
@@ -439,6 +460,13 @@ void ZhiaEngine::reset() noexcept
     dynamicEq.reset();
     lfoPhase = lfoRandom = lfoRandomSmooth = modEnv = 0.0;
     lfoSeed = 0x1234567u;
+    lfo2Phase = lfo2Random = lfo2Smooth = lastLfo1 = lastLfo2 = lastEnv = 0.0;
+    lfo2Seed = 0x7654321u;
+    beatClock = beatOrigin = 0.0;
+    anchorValid = false;
+    gate = gateTarget = velocityValue = noteValue = 0.0;
+    held.fill (false);
+    heldCount = 0;
     descriptors.reset();
     loudIn.reset();
     loudOut.reset();
@@ -463,6 +491,18 @@ void ZhiaEngine::reset() noexcept
 }
 
 void ZhiaEngine::setParameters (const EngineParams& p) noexcept
+{
+    hostParams = p;
+    bool wants = p.modulation.morphOn;
+    for (const auto& s : p.modulation.slot)
+        wants = wants || (s.source > 0 && s.destination > 0 && s.amount != 0.0);
+    if (haveHostValues && wants && prepared)
+        return; // the effective parameters are built at the next 32-sample boundary
+    modActive = false;
+    applyParameters (p);
+}
+
+void ZhiaEngine::applyParameters (const EngineParams& p) noexcept
 {
     params = p;
     inGain.target = dbToAmplitude (std::clamp (p.inputDb, -36.0, 36.0));
@@ -1010,6 +1050,240 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
 }
 
 //==================================================================================================
+double ZhiaEngine::shapeValue (int shape, double ph, double random) noexcept
+{
+    switch (shape)
+    {
+        case 1: return 1.0 - 4.0 * std::abs (ph - 0.5);
+        case 2: return std::tanh (6.0 * std::sin (kTwoPi * ph)) / std::tanh (6.0);
+        case 3: return 2.0 * ph - 1.0;
+        case 4: return random;
+        default: return std::sin (kTwoPi * ph);
+    }
+}
+
+void ZhiaEngine::setParameterValues (const float* values, int count) noexcept
+{
+    if (values == nullptr || count != (int) hostValues.size())
+        return;
+    if (! haveHostValues || std::memcmp (values, hostValues.data(), sizeof (float) * (std::size_t) count) != 0)
+    {
+        std::memcpy (hostValues.data(), values, sizeof (float) * (std::size_t) count);
+        ++hostValuesVersion;
+    }
+    haveHostValues = true;
+}
+
+void ZhiaEngine::setSnapshot (int slot, const float* values, int count) noexcept
+{
+    if (slot < 0 || slot >= kSnapshots)
+        return;
+    const auto k = (std::size_t) slot;
+    // Take the staging buffer unless the audio thread is copying it (a few microseconds).
+    for (;;)
+    {
+        int expected = snapState[k].load (std::memory_order_acquire);
+        if (expected == 1 || expected == 3)
+        {
+            std::this_thread::yield();
+            continue;
+        }
+        if (snapState[k].compare_exchange_weak (expected, 1, std::memory_order_acq_rel))
+            break;
+    }
+    const bool valid = values != nullptr && count == (int) snapStaging[k].size();
+    if (valid)
+        std::memcpy (snapStaging[k].data(), values, sizeof (float) * (std::size_t) count);
+    snapStagingValid[k] = valid;
+    snapState[k].store (2, std::memory_order_release);
+}
+
+void ZhiaEngine::setTransport (bool playing, double bpm, double ppqPosition) noexcept
+{
+    transport.playing = playing;
+    transport.bpm = std::clamp (std::isfinite (bpm) ? bpm : 120.0, 20.0, 999.0);
+    transport.ppq = std::isfinite (ppqPosition) ? ppqPosition : 0.0;
+}
+
+void ZhiaEngine::addMidiNote (int sampleOffset, bool noteOn, int note, int velocity) noexcept
+{
+    if (midiCount >= kMaxMidi)
+        return;
+    midi[(std::size_t) midiCount++] = { std::max (0, sampleOffset), noteOn, std::clamp (note, 0, 127), std::clamp (velocity, 0, 127) };
+}
+
+void ZhiaEngine::handleMidi (int offsetInCall) noexcept
+{
+    while (midiNext < midiCount && midi[(std::size_t) midiNext].offset <= offsetInCall)
+    {
+        const auto& e = midi[(std::size_t) midiNext++];
+        const auto note = (std::size_t) e.note;
+        if (e.on && e.velocity > 0)
+        {
+            velocityValue = (double) e.velocity / 127.0;
+            noteValue = std::clamp (((double) e.note - 60.0) / 24.0, -1.0, 1.0);
+            if (! held[note])
+            {
+                held[note] = true;
+                ++heldCount;
+            }
+            gateTarget = 1.0;
+            if (hostParams.modulation.retrigger)
+            {
+                lfoPhase = 0.0;
+                lfo2Phase = 0.0;
+                beatOrigin = beatClock; // the synchronised LFOs and the sequencer restart here
+            }
+        }
+        else
+        {
+            if (held[note])
+            {
+                held[note] = false;
+                --heldCount;
+            }
+            if (heldCount <= 0)
+            {
+                heldCount = 0;
+                gateTarget = 0.0;
+            }
+        }
+    }
+}
+
+double ZhiaEngine::sequencerValue (int* step) const noexcept
+{
+    const auto& md = hostParams.modulation;
+    const int steps = std::clamp (md.seqSteps, 1, ModulationParams::kSteps);
+    const double stepBeats = syncDivisionBeats (md.seqDivision);
+    double pos = (beatClock - beatOrigin) / stepBeats;
+    pos -= std::floor (pos / (double) steps) * (double) steps;
+    const int k = std::clamp ((int) std::floor (pos), 0, steps - 1);
+    const double frac = pos - (double) k;
+    double v = md.seqValue[(std::size_t) k];
+    const double g = clamp01 (md.seqGlide);
+    if (g > 0.0 && frac > 1.0 - g)
+    {
+        const double next = md.seqValue[(std::size_t) ((k + 1) % steps)];
+        double t = (frac - (1.0 - g)) / g;
+        t = t * t * (3.0 - 2.0 * t);
+        v += (next - v) * t;
+    }
+    if (step != nullptr)
+        *step = k;
+    return std::clamp (v, -1.0, 1.0);
+}
+
+void ZhiaEngine::applyModulation() noexcept
+{
+    const auto& table = paramTable();
+    const std::size_t count = table.size();
+    // Snapshots handed over by another thread.
+    for (int k = 0; k < kSnapshots; ++k)
+    {
+        const auto kk = (std::size_t) k;
+        int expected = 2;
+        if (snapState[kk].compare_exchange_strong (expected, 3, std::memory_order_acq_rel))
+        {
+            std::memcpy (snapshot[kk].data(), snapStaging[kk].data(), sizeof (float) * count);
+            snapValid[kk] = snapStagingValid[kk];
+            snapState[kk].store (0, std::memory_order_release);
+            for (std::size_t p = 0; p < count; ++p)
+                snapshotNorm[kk][p] = table[p].kind == ParamKind::Float ? (float) toNormalised (table[p], snapshot[kk][p]) : 0.0f;
+            snapChanged = true;
+        }
+    }
+    const auto& md = hostParams.modulation;
+    const auto& dest = modDestinationTableIndex();
+    bool slots = false;
+    matrixUsesLfo1 = matrixUsesLfo2 = matrixUsesEnv = false;
+    for (const auto& s : md.slot)
+        if (s.source > 0 && s.source < (int) ModSource::Count && s.destination > 0 && s.destination <= (int) dest.size() && s.amount != 0.0)
+        {
+            slots = true;
+            matrixUsesLfo1 = matrixUsesLfo1 || s.source == (int) ModSource::Lfo1;
+            matrixUsesLfo2 = matrixUsesLfo2 || s.source == (int) ModSource::Lfo2;
+            matrixUsesEnv = matrixUsesEnv || s.source == (int) ModSource::Envelope;
+        }
+    const bool morph = md.morphOn && (snapValid[0] || snapValid[1] || snapValid[2]);
+    if (! haveHostValues || (! slots && ! morph))
+    {
+        if (modActive)
+        {
+            modActive = false;
+            applyParameters (hostParams);
+        }
+        return;
+    }
+    modActive = true;
+    int step = -1;
+    srcValue[(std::size_t) ModSource::Lfo1] = lastLfo1;
+    srcValue[(std::size_t) ModSource::Lfo2] = lastLfo2;
+    srcValue[(std::size_t) ModSource::Envelope] = lastEnv;
+    srcValue[(std::size_t) ModSource::Sequencer] = sequencerValue (&step);
+    srcValue[(std::size_t) ModSource::Velocity] = velocityValue;
+    srcValue[(std::size_t) ModSource::Gate] = gate;
+    srcValue[(std::size_t) ModSource::Note] = noteValue;
+    seqStepNow = step;
+
+    std::memcpy (effValues.data(), hostValues.data(), sizeof (float) * count);
+    if (morph)
+    {
+        double m = md.morph;
+        const auto mi = (std::size_t) morphTableIndex;
+        for (const auto& s : md.slot)
+            if (s.source > 0 && s.source < (int) ModSource::Count && s.destination > 0 && s.destination <= (int) dest.size() && s.amount != 0.0
+                && dest[(std::size_t) s.destination - 1] == morphTableIndex)
+                m = fromNormalised (table[mi], toNormalised (table[mi], m) + s.amount * srcValue[(std::size_t) s.source]);
+        m = clamp01 (m);
+        if (m != morphCachePosition || snapChanged || hostValuesVersion != morphCacheVersion)
+        {
+            const bool v0 = snapValid[0], v1 = snapValid[1], v2 = snapValid[2];
+            for (std::size_t p = 0; p < count; ++p)
+            {
+                const float h = hostValues[p];
+                if (morphExcluded[p] != 0)
+                {
+                    morphValues[p] = h;
+                    continue;
+                }
+                const auto& spec = table[p];
+                if (spec.kind == ParamKind::Float)
+                {
+                    const double hn = (v0 && v1 && v2) ? 0.0 : toNormalised (spec, h);
+                    const double ua = v0 ? snapshotNorm[0][p] : hn, ub = v1 ? snapshotNorm[1][p] : hn, uc = v2 ? snapshotNorm[2][p] : hn;
+                    const double u = m <= 0.5 ? ua + (ub - ua) * (2.0 * m) : ub + (uc - ub) * (2.0 * m - 1.0);
+                    morphValues[p] = (float) fromNormalised (spec, u);
+                }
+                else
+                {
+                    const float a = v0 ? snapshot[0][p] : h, b = v1 ? snapshot[1][p] : h, c = v2 ? snapshot[2][p] : h;
+                    morphValues[p] = m < 0.25 ? a : (m < 0.75 ? b : c);
+                }
+            }
+            morphCachePosition = m;
+            morphCacheVersion = hostValuesVersion;
+            snapChanged = false;
+        }
+        std::memcpy (effValues.data(), morphValues.data(), sizeof (float) * count);
+        morphNow = m;
+    }
+    for (const auto& s : md.slot)
+    {
+        if (! (s.source > 0 && s.source < (int) ModSource::Count && s.destination > 0 && s.destination <= (int) dest.size() && s.amount != 0.0))
+            continue;
+        const int k = dest[(std::size_t) s.destination - 1];
+        if (k < 0 || k == morphTableIndex)
+            continue;
+        const auto& spec = table[(std::size_t) k];
+        const double u = toNormalised (spec, effValues[(std::size_t) k]) + s.amount * srcValue[(std::size_t) s.source];
+        effValues[(std::size_t) k] = (float) fromNormalised (spec, u);
+    }
+    EngineParams eff = hostParams;
+    paramsFromValues (effValues.data(), count, eff);
+    applyParameters (eff);
+}
+
 double ZhiaEngine::lfoValue (double ph) noexcept
 {
     switch (params.modulation.lfoShape)
@@ -1134,6 +1408,11 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     const auto& md = params.modulation;
     const bool modOn = md.lfoDriveDb != 0.0 || md.lfoMix != 0.0 || md.lfoBias != 0.0 || md.envDriveDb != 0.0 || md.envMix != 0.0
                        || md.envBias != 0.0;
+    // The matrix reads LFO 1 and the envelope too (their direct routings above may be off).
+    const bool runLfoEnv = modOn || (modActive && (matrixUsesLfo1 || matrixUsesEnv));
+    const double beatsPerSample = transport.bpm / 60.0 / fs;
+    const double lfo1Beats = syncDivisionBeats (md.lfoDivision), lfo2Beats = syncDivisionBeats (md.lfo2Division);
+    const double lfo2Step = std::clamp (md.lfo2RateHz, 0.001, 50.0) / fs;
     const double envAtt = std::exp (-1.0 / (std::max (0.1, md.envAttackMs) * 0.001 * fs));
     const double envRel = std::exp (-1.0 / (std::max (1.0, md.envReleaseMs) * 0.001 * fs));
     const double lfoStep = std::clamp (md.lfoRateHz, 0.001, 50.0) / fs;
@@ -1170,14 +1449,37 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             }
             peakAbs = scPeak;
         }
+        // Beat clock: the host position while playing, free at the host tempo when stopped.
+        if (transport.playing)
+            beatClock = ppqAnchor + (double) (sampleCounter + (std::uint64_t) i) * anchorBps;
+        else
+            beatClock += beatsPerSample;
+        if (midiNext < midiCount)
+            handleMidi (off + i);
+        gate = gateTarget + gateCoeff * (gate - gateTarget);
         // Modulation sources: LFO (smoothed for the shapes with steps) and envelope follower.
         double lfo = 0.0, env = 0.0;
-        if (modOn)
+        if (runLfoEnv)
         {
-            lfoPhase += lfoStep;
-            if (lfoPhase >= 1.0)
+            bool wrapped = false;
+            if (md.lfoSync)
             {
-                lfoPhase -= 1.0;
+                double ph = (beatClock - beatOrigin) / lfo1Beats;
+                ph -= std::floor (ph);
+                wrapped = ph < lfoPhase;
+                lfoPhase = ph;
+            }
+            else
+            {
+                lfoPhase += lfoStep;
+                if (lfoPhase >= 1.0)
+                {
+                    lfoPhase -= 1.0;
+                    wrapped = true;
+                }
+            }
+            if (wrapped)
+            {
                 lfoSeed ^= lfoSeed << 13;
                 lfoSeed ^= lfoSeed >> 17;
                 lfoSeed ^= lfoSeed << 5;
@@ -1189,12 +1491,47 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             const double envDet = (md.envSource == 1 && useSc) ? 0.5 * (detIn[0] + detIn[C - 1]) : 0.5 * (std::abs (x[0][i]) + std::abs (x[C - 1][i]));
             modEnv = envDet + (envDet > modEnv ? envAtt : envRel) * (modEnv - envDet);
             env = std::clamp ((amplitudeToDb (modEnv) + 48.0) / 48.0, 0.0, 1.0);
-            modMix[i] = lfo * md.lfoMix + env * md.envMix;
-            if (i == 0)
+            if (modOn)
             {
-                lfoAtStart = lfo;
-                envAtStart = env;
+                modMix[i] = lfo * md.lfoMix + env * md.envMix;
+                if (i == 0)
+                {
+                    lfoAtStart = lfo;
+                    envAtStart = env;
+                }
             }
+            lastLfo1 = lfo;
+            lastEnv = env;
+        }
+        if (modActive && matrixUsesLfo2)
+        {
+            bool wrapped = false;
+            if (md.lfo2Sync)
+            {
+                double ph = (beatClock - beatOrigin) / lfo2Beats;
+                ph -= std::floor (ph);
+                wrapped = ph < lfo2Phase;
+                lfo2Phase = ph;
+            }
+            else
+            {
+                lfo2Phase += lfo2Step;
+                if (lfo2Phase >= 1.0)
+                {
+                    lfo2Phase -= 1.0;
+                    wrapped = true;
+                }
+            }
+            if (wrapped)
+            {
+                lfo2Seed ^= lfo2Seed << 13;
+                lfo2Seed ^= lfo2Seed >> 17;
+                lfo2Seed ^= lfo2Seed << 5;
+                lfo2Random = ((double) lfo2Seed / 4294967296.0) * 2.0 - 1.0;
+            }
+            const double raw = shapeValue (md.lfo2Shape, lfo2Phase, lfo2Random);
+            lfo2Smooth = raw + smooth * (lfo2Smooth - raw);
+            lastLfo2 = md.lfo2Shape >= 2 ? lfo2Smooth : raw;
         }
         const double modDrive = modOn ? lfo * md.lfoDriveDb + env * md.envDriveDb : 0.0;
         for (int c = 0; c < C; ++c)
@@ -1520,12 +1857,32 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     blockInSq = blockOutSq = blockLR = blockLL = blockRR = blockDc = 0.0;
     blockInPeak = blockOutPeak = blockGenSq = blockRefSq = blockTransient = 0.0;
     blockSamples = 0;
+    callStartSample = sampleCounter;
+    if (transport.playing)
+    {
+        const double bps = transport.bpm / 60.0 / fs;
+        const double anchor = transport.ppq - (double) callStartSample * bps;
+        if (! anchorValid || bps != anchorBps || std::abs (anchor - ppqAnchor) > 1.0e-6)
+        {
+            ppqAnchor = anchor;
+            anchorBps = bps;
+            anchorValid = true;
+        }
+    }
+    else
+        anchorValid = false;
+    // MIDI notes in time order (stable: same-offset events keep their order).
+    for (int a = 1; a < midiCount; ++a)
+        for (int b = a; b > 0 && midi[(std::size_t) b].offset < midi[(std::size_t) b - 1].offset; --b)
+            std::swap (midi[(std::size_t) b], midi[(std::size_t) b - 1]);
+    midiNext = 0;
 
     int offset = 0;
     while (offset < numSamples)
     {
         if ((sampleCounter % (std::uint64_t) kSubBlock) == 0)
         {
+            applyModulation();
             updateModuleParameters();
             // Stereo-mode change: fade out, apply between sub-blocks, fade in.
             if (structState < 0 && structFade <= 0.0)
@@ -1560,6 +1917,8 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
         offset += n;
     }
 
+    handleMidi (std::numeric_limits<int>::max()); // notes past the end of the call
+    midiCount = midiNext = 0;
     const double denom = (double) std::max (1, blockSamples * C);
     meters.inPeak[0] = meters.inPeak[1] = (float) blockInPeak;
     meters.outPeak[0] = meters.outPeak[1] = (float) blockOutPeak;
@@ -1606,6 +1965,11 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
         meters.maskReferenceDb[k] = (float) masking.referenceDb[(std::size_t) k];
         meters.maskGeneratedDb[k] = (float) masking.generatedDb[(std::size_t) k];
     }
+    meters.modActive = modActive;
+    for (int k = 0; k < (int) ModSource::Count; ++k)
+        meters.modValue[k] = (float) srcValue[(std::size_t) k];
+    meters.morphPosition = (float) morphNow;
+    meters.seqStep = modActive ? seqStepNow : -1;
     meters.source = classifier.source();
     meters.sourceConfidence = (float) classifier.confidence();
     for (int k = 0; k < SourceClassifier::kClasses; ++k)

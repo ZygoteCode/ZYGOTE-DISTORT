@@ -40,6 +40,9 @@ int findParam (const std::string& id);
 
 /** Builds engine parameters from one value per table entry (natural units). */
 EngineParams paramsFromValues (const std::vector<float>& values);
+/** The same into an existing object, without allocating (audio thread). Fields outside the table
+    (routing order and lanes) are left as they are. */
+void paramsFromValues (const float* values, std::size_t count, EngineParams& out) noexcept;
 
 /** Applies one value (natural units) by ID; returns false for an unknown ID. */
 bool applyParamById (EngineParams& p, const std::string& id, float value);

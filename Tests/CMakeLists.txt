@@ -13,6 +13,7 @@ add_executable(zdist_tests
     Unit/ParamTableTests.cpp
     Unit/FilterTests.cpp
     Unit/PerceptionTests.cpp
+    Unit/ModulationTests.cpp
 )
 target_include_directories(zdist_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zdist_tests PRIVATE zdist_dsp Catch2::Catch2WithMain)

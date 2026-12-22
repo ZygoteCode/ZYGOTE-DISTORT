@@ -3,6 +3,7 @@
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/Smoothing.h"
 #include "DSP/Engine/EngineParams.h"
+#include "DSP/Engine/Modulation.h"
 #include "DSP/Engine/ModuleGroup.h"
 #include "DSP/Filters/Cabinet.h"
 #include "DSP/Filters/Crossover.h"
@@ -50,6 +51,11 @@ struct EngineMeters
     int source = -1;
     float sourceConfidence = 0.0f;
     float sourceProbability[SourceClassifier::kClasses] {};
+    // Modulation: current value of every source (index ModSource), morph position, sequencer step.
+    bool modActive = false;
+    float modValue[(int) ModSource::Count] {};
+    float morphPosition = 0.0f;
+    int seqStep = -1;
     int latency = 0;
     bool fading = false;               // a structural transition (crossfade or fade) is running
 };
@@ -102,6 +108,21 @@ public:
         caller passes it at the engine rate) to the audio thread. Any thread; never blocks: the
         newest response is picked up at the next 32-sample boundary. */
     void submitUserCabinet (const float* taps, int numTaps) noexcept;
+
+    /** Parameter values in paramTable() order (natural units) as the host has them now: the base of
+        the modulation matrix and of the A/B/C morph. Call with setParameters (no allocation); the
+        matrix and the morph act only once values have been given. */
+    void setParameterValues (const float* values, int count) noexcept;
+    /** A/B/C morph snapshot (natural units, table order). Any thread but the audio thread; never
+        blocks the audio thread. values == nullptr clears the slot (it then follows the current
+        parameters). */
+    void setSnapshot (int slot, const float* values, int count) noexcept;
+    /** Host transport at the first sample of the next process() call (stopped: the synchronised
+        sources run freely at this tempo). */
+    void setTransport (bool playing, double bpm, double ppqPosition) noexcept;
+    /** MIDI note for the next process() call (sample offset from its start; any order; at most
+        256 per call, the rest is ignored). */
+    void addMidiNote (int sampleOffset, bool noteOn, int note, int velocity) noexcept;
     [[nodiscard]] double getSampleRate() const noexcept { return fs; }
 
     [[nodiscard]] int getLatencySamples() const noexcept { return latency; }
@@ -205,6 +226,11 @@ private:
     void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap,
                           const float* const* sidechain, int sidechainChannels) noexcept;
     double lfoValue (double phase) noexcept;
+    static double shapeValue (int shape, double phase, double random) noexcept;
+    void applyParameters (const EngineParams& p) noexcept;
+    void applyModulation() noexcept;
+    double sequencerValue (int* step) const noexcept;
+    void handleMidi (int offsetInCall) noexcept;
     void updateModuleParameters() noexcept;
     void startTransitionIfNeeded() noexcept;
 
@@ -228,6 +254,49 @@ private:
     // Modulation
     double lfoPhase = 0.0, lfoRandom = 0.0, lfoRandomTarget = 0.0, lfoRandomSmooth = 0.0, modEnv = 0.0;
     std::uint32_t lfoSeed = 0x1234567u;
+
+    // Modulation matrix, sequencer, MIDI, morph (docs/DSP_MATHEMATICS.md 8).
+    EngineParams hostParams {};
+    std::vector<float> hostValues, effValues, morphValues;
+    bool haveHostValues = false, modActive = false;
+    std::uint64_t hostValuesVersion = 0, morphCacheVersion = ~0ull;
+    double morphCachePosition = -1.0;
+    static constexpr int kSnapshots = 3;
+    std::array<std::vector<float>, kSnapshots> snapshot, snapshotNorm, snapStaging;
+    std::array<bool, kSnapshots> snapValid {}, snapStagingValid {};
+    std::array<std::atomic<int>, kSnapshots> snapState {}; // 0 idle, 1 writing, 2 ready, 3 reading
+    bool snapChanged = false;
+    int morphTableIndex = -1;
+    struct Transport
+    {
+        bool playing = false;
+        double bpm = 120.0, ppq = 0.0;
+    } transport;
+    struct MidiNote
+    {
+        int offset = 0;
+        bool on = false;
+        int note = 60, velocity = 0;
+    };
+    static constexpr int kMaxMidi = 256;
+    std::array<MidiNote, kMaxMidi> midi {};
+    int midiCount = 0, midiNext = 0;
+    std::array<bool, 128> held {};
+    int heldCount = 0;
+    std::uint64_t callStartSample = 0;
+    double beatClock = 0.0, beatOrigin = 0.0;
+    // ppq of absolute sample 0 at the current tempo: positions derive from the sample index, so a
+    // render is identical whatever the host's block size (re-anchored on jumps and tempo changes).
+    double ppqAnchor = 0.0, anchorBps = 0.0;
+    bool anchorValid = false;
+    double lfo2Phase = 0.0, lfo2Random = 0.0, lfo2Smooth = 0.0, lastLfo1 = 0.0, lastLfo2 = 0.0, lastEnv = 0.0;
+    std::uint32_t lfo2Seed = 0x7654321u;
+    double gate = 0.0, gateTarget = 0.0, gateCoeff = 0.0, velocityValue = 0.0, noteValue = 0.0;
+    bool matrixUsesLfo1 = false, matrixUsesLfo2 = false, matrixUsesEnv = false;
+    std::vector<char> morphExcluded;
+    std::array<double, (std::size_t) ModSource::Count> srcValue {};
+    int seqStepNow = -1;
+    double morphNow = 0.0;
     // User cabinet mailbox (0 free, 1 writing, 2 ready, 3 reading)
     std::vector<double> cabStaging;
     std::atomic<int> cabStagingState { 0 };

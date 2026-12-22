@@ -1,5 +1,7 @@
 #include "DSP/Engine/ParamTable.h"
 
+#include "DSP/Engine/Modulation.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -224,6 +226,44 @@ namespace
         B.f ("envDrive", "Envelope to Drive", "Modulation", -24, 24, 0, "dB", [] (EngineParams& p, int, float v) { p.modulation.envDriveDb = v; });
         B.f ("envMix", "Envelope to Mix", "Modulation", -1, 1, 0, "%", [] (EngineParams& p, int, float v) { p.modulation.envMix = v; });
         B.f ("envBias", "Envelope to Bias", "Modulation", -1, 1, 0, "", [] (EngineParams& p, int, float v) { p.modulation.envBias = v; });
+        {
+            std::vector<std::string> div;
+            for (int d = 0; d < kSyncDivisions; ++d)
+                div.push_back (syncDivisionName (d));
+            const std::vector<std::string> shapes { "Sine", "Triangle", "Square", "Saw", "Random" };
+            B.b ("lfoSync", "LFO Sync", "Modulation", false, [] (EngineParams& p, int, float v) { p.modulation.lfoSync = on (v); });
+            B.c ("lfoDivision", "LFO Division", "Modulation", div, 6, [] (EngineParams& p, int, float v) { p.modulation.lfoDivision = idx (v); });
+            B.f ("lfo2Rate", "LFO 2 Rate", "Modulation", 0.01f, 20, 0.5f, "Hz", [] (EngineParams& p, int, float v) { p.modulation.lfo2RateHz = v; }, 1.0f);
+            B.c ("lfo2Shape", "LFO 2 Shape", "Modulation", shapes, 0, [] (EngineParams& p, int, float v) { p.modulation.lfo2Shape = idx (v); });
+            B.b ("lfo2Sync", "LFO 2 Sync", "Modulation", false, [] (EngineParams& p, int, float v) { p.modulation.lfo2Sync = on (v); });
+            B.c ("lfo2Division", "LFO 2 Division", "Modulation", div, 2, [] (EngineParams& p, int, float v) { p.modulation.lfo2Division = idx (v); });
+            B.i ("seqSteps", "Sequencer Steps", "Modulation", 1, ModulationParams::kSteps, ModulationParams::kSteps,
+                 [] (EngineParams& p, int, float v) { p.modulation.seqSteps = idx (v); });
+            B.c ("seqDivision", "Sequencer Step", "Modulation", div, 12, [] (EngineParams& p, int, float v) { p.modulation.seqDivision = idx (v); });
+            B.f ("seqGlide", "Sequencer Glide", "Modulation", 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.modulation.seqGlide = v; });
+            for (int k = 0; k < ModulationParams::kSteps; ++k)
+                B.f ("seq" + std::to_string (k + 1), "Step " + std::to_string (k + 1), "Modulation", -1, 1, 0, "",
+                     [] (EngineParams& p, int i, float v) { p.modulation.seqValue[(std::size_t) i] = v; }, 0.0f, k);
+            B.b ("modRetrigger", "MIDI Retrigger", "Modulation", false, [] (EngineParams& p, int, float v) { p.modulation.retrigger = on (v); });
+            std::vector<std::string> sources;
+            for (int k = 0; k < (int) ModSource::Count; ++k)
+                sources.push_back (modSourceName ((ModSource) k));
+            std::vector<std::string> dests { "None" };
+            for (const auto& id : modDestinationIds())
+                dests.push_back (id);
+            for (int k = 0; k < ModulationParams::kSlots; ++k)
+            {
+                const std::string n = std::to_string (k + 1);
+                B.c ("mod" + n + "Source", "Mod " + n + " Source", "Modulation", sources, 0,
+                     [] (EngineParams& p, int i, float v) { p.modulation.slot[(std::size_t) i].source = idx (v); }, k);
+                B.c ("mod" + n + "Dest", "Mod " + n + " Destination", "Modulation", dests, 0,
+                     [] (EngineParams& p, int i, float v) { p.modulation.slot[(std::size_t) i].destination = idx (v); }, k);
+                B.f ("mod" + n + "Amount", "Mod " + n + " Amount", "Modulation", -1, 1, 0, "%",
+                     [] (EngineParams& p, int i, float v) { p.modulation.slot[(std::size_t) i].amount = v; }, 0.0f, k);
+            }
+            B.b ("morphOn", "Morph", "Morph", false, [] (EngineParams& p, int, float v) { p.modulation.morphOn = on (v); });
+            B.f ("morph", "Morph A-B-C", "Morph", 0, 1, 0, "", [] (EngineParams& p, int, float v) { p.modulation.morph = v; });
+        }
         B.c ("envSource", "Envelope Source", "Modulation", { "Input", "Side-chain" }, 0,
              [] (EngineParams& p, int, float v) { p.modulation.envSource = std::clamp (idx (v), 0, 1); });
         B.b ("sidechain", "Side-chain Detection", "Modulation", false, [] (EngineParams& p, int, float v) { p.sidechain = on (v); });
@@ -386,6 +426,18 @@ EngineParams paramsFromValues (const std::vector<float>& values)
     for (std::size_t k = 0; k < t.size() && k < values.size(); ++k)
         t[k].apply (p, t[k].index, std::clamp (values[k], t[k].min, t[k].max));
     return p;
+}
+
+void paramsFromValues (const float* values, std::size_t count, EngineParams& out) noexcept
+{
+    const auto order = out.order;
+    const auto lane = out.lane;
+    out = EngineParams {};
+    out.order = order;
+    out.lane = lane;
+    const auto& t = paramTable();
+    for (std::size_t k = 0; k < t.size() && k < count; ++k)
+        t[k].apply (out, t[k].index, std::clamp (values[k], t[k].min, t[k].max));
 }
 
 bool applyParamById (EngineParams& p, const std::string& id, float value)

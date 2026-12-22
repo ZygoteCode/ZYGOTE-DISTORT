@@ -272,6 +272,34 @@ struct ModulationParams
     double envAttackMs = 10.0, envReleaseMs = 200.0;
     double envDriveDb = 0.0, envMix = 0.0, envBias = 0.0;
     int envSource = 0;             // 0 input, 1 external side-chain
+    // Tempo sync (host tempo and position; free-running at the host tempo when stopped).
+    bool lfoSync = false;
+    int lfoDivision = 6;           // see syncDivisionName(): 6 = 1/4
+    // LFO 2 (matrix only).
+    double lfo2RateHz = 0.5;
+    int lfo2Shape = 0;
+    bool lfo2Sync = false;
+    int lfo2Division = 2;          // 1 bar
+    // Step sequencer (matrix source, always on the host tempo).
+    static constexpr int kSteps = 16;
+    int seqSteps = 16;
+    int seqDivision = 12;          // 1/16
+    double seqGlide = 0.0;         // 0..1 share of each step spent gliding to the next
+    std::array<double, kSteps> seqValue {};
+    bool retrigger = false;        // MIDI note-on restarts the LFOs and the sequencer
+    // Matrix: source, destination (index into modDestinationIds() + 1; 0 = none), amount (-1..1 of
+    // the destination's knob travel).
+    struct Slot
+    {
+        int source = 0;
+        int destination = 0;
+        double amount = 0.0;
+    };
+    static constexpr int kSlots = 8;
+    std::array<Slot, kSlots> slot {};
+    // A/B/C morph: 0 = A, 0.5 = B, 1 = C (snapshots are set with ZhiaEngine::setSnapshot).
+    bool morphOn = false;
+    double morph = 0.0;
 };
 
 struct HarmonicEqParams
