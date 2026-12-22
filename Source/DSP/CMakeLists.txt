@@ -17,6 +17,7 @@ add_library(zdist_dsp STATIC
     Engine/EngineParams.cpp
     Engine/ParamTable.cpp
     Engine/Modulation.cpp
+    Engine/BandWorkers.cpp
     Engine/ModuleGroup.cpp
     Engine/ZhiaEngine.cpp
     ZHIA/Perception.cpp

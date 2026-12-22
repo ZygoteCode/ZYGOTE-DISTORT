@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "DSP/Nonlinear/Shapers.h"
 
 #include <cstring>
@@ -56,8 +58,9 @@ public:
 
     static unsigned nextVersion() noexcept
     {
-        static unsigned counter = 0;
-        return ++counter;
+        // Atomic: several plugin instances (host threads) take versions at the same time.
+        static std::atomic<unsigned> counter { 0 };
+        return counter.fetch_add (1, std::memory_order_relaxed) + 1;
     }
 
     void reset() noexcept

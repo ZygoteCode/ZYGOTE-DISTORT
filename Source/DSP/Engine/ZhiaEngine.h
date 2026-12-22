@@ -2,6 +2,7 @@
 
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/Smoothing.h"
+#include "DSP/Engine/BandWorkers.h"
 #include "DSP/Engine/EngineParams.h"
 #include "DSP/Engine/Modulation.h"
 #include "DSP/Engine/ModuleGroup.h"
@@ -123,6 +124,10 @@ public:
     /** MIDI note for the next process() call (sample offset from its start; any order; at most
         256 per call, the rest is ignored). */
     void addMidiNote (int sampleOffset, bool noteOn, int note, int velocity) noexcept;
+    /** Band worker statistics: worker threads, jobs they ran, jobs the calling thread ran. */
+    [[nodiscard]] int workerThreads() const noexcept { return workers.size(); }
+    [[nodiscard]] long long jobsOnWorkers() const noexcept { return workers.jobsOnWorkers(); }
+    [[nodiscard]] long long jobsOnCaller() const noexcept { return workers.jobsOnCaller(); }
     [[nodiscard]] double getSampleRate() const noexcept { return fs; }
 
     [[nodiscard]] int getLatencySamples() const noexcept { return latency; }
@@ -195,7 +200,22 @@ private:
         std::array<DelayLine, kMaxChannels> ctlTransient {}, ctlDrive {}; // controls aligned with linear-phase bands
         Cabinet cabinet;
         std::array<DelayLine, kMaxChannels> cabDryY {}, cabDryR {};       // uncabinet paths for the Cabinet Mix
+        // Per-band input and outputs of the current sub-block (each band job owns its entry).
+        struct BandIO
+        {
+            double in[kMaxChannels][kSubBlock] {}, w[kMaxChannels][kSubBlock] {}, t[kMaxChannels][kSubBlock] {}, m[kMaxChannels][kSubBlock] {};
+        };
+        std::array<BandIO, kMaxBands> bandIo {};
     };
+    /** Context of the band jobs of one sub-block. */
+    struct BandJobs
+    {
+        ZhiaEngine* engine = nullptr;
+        Slot* slot = nullptr;
+        const ModuleControl* ctl = nullptr;
+        int channels = 2, n = 0;
+    };
+    static void bandJob (void* context, int band) noexcept;
 
     enum class Phase
     {
@@ -313,6 +333,7 @@ private:
     ConflictManager conflict;
     MaskingModel masking;
     SourceClassifier classifier;
+    BandWorkers workers;
     BudgetProfile effectiveProfile (const ZhiaParams& z) const noexcept;
     std::array<HarmonicShaper, kMaxChannels> ceiling {};
     double ceilingLimit = 1000.0;

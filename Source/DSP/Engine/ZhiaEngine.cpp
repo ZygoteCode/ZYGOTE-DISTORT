@@ -382,6 +382,13 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     masking.prepare (fs);
     classifier.prepare (fs);
     gateCoeff = std::exp (-1.0 / (0.005 * fs));
+    {
+        // Band workers: up to three, leaving half of the logical processors to the host.
+        const int hw = (int) std::thread::hardware_concurrency();
+        const int want = std::clamp (hw / 2 - 1, 0, 3);
+        if (workers.size() != want)
+            workers.start (want);
+    }
     inGain.setTimeConstant (kGainTauS, fs);
     outGain.setTimeConstant (kGainTauS, fs);
     mixSm.setTimeConstant (kGainTauS, fs);
@@ -977,14 +984,13 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
             sp.setup (s.cfg.bands, f.data(), (CrossoverType) s.cfg.crossoverType, fs);
         s.appliedCrossover = f;
     }
-    double bandSig[kMaxBands][kMaxChannels][kSubBlock];
     for (int c = 0; c < C; ++c)
         for (int i = 0; i < n; ++i)
         {
             double tmp[kMaxBands];
             s.splitter[(std::size_t) c].process (in[c][i], tmp);
             for (int b = 0; b < s.cfg.bands; ++b)
-                bandSig[b][c][i] = tmp[b];
+                s.bandIo[(std::size_t) b].in[c][i] = tmp[b];
         }
     // A linear-phase split delays the bands: the per-sample controls follow them.
     ModuleControl dctl = ctl;
@@ -1001,28 +1007,23 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
         std::fill (io.r[c], io.r[c] + n, 0.0);
         std::fill (io.mon[c], io.mon[c] + n, 0.0);
     }
+    // The bands are independent: shared out over the workers, summed here in band order.
+    BandJobs jobs;
+    jobs.engine = this;
+    jobs.slot = &s;
+    jobs.ctl = &dctl;
+    jobs.channels = C;
+    jobs.n = n;
+    workers.run (s.cfg.bands, &ZhiaEngine::bandJob, &jobs);
     for (int b = 0; b < s.cfg.bands; ++b)
     {
-        double tw[kMaxChannels][kSubBlock] {}, tt[kMaxChannels][kSubBlock] {}, tm[kMaxChannels][kSubBlock] {};
-        for (int c = 0; c < C; ++c)
-            for (int i = 0; i < n; ++i)
-                tw[c][i] = bandSig[b][c][i];
-        ModuleControl bc = dctl;
-        const double bandDrive = std::clamp (params.band[(std::size_t) b].driveDb, -24.0, 24.0);
-        if (bandDrive != 0.0)
-            for (auto& lane : bc.driveOffsetDb)
-                for (auto& v : lane)
-                    v += bandDrive;
-        double* pw[kMaxChannels] = { tw[0], tw[1] };
-        double* pt[kMaxChannels] = { tt[0], tt[1] };
-        double* pm[kMaxChannels] = { tm[0], tm[1] };
-        runBand (s, b, pw, pt, pm, C, n, bc);
+        const auto& bio = s.bandIo[(std::size_t) b];
         for (int c = 0; c < C; ++c)
             for (int i = 0; i < n; ++i)
             {
-                io.y[c][i] += tw[c][i];
-                io.r[c][i] += tt[c][i];
-                io.mon[c][i] += tm[c][i];
+                io.y[c][i] += bio.w[c][i];
+                io.r[c][i] += bio.t[c][i];
+                io.mon[c][i] += bio.m[c][i];
             }
     }
     if (s.cfg.cabinet != 0)
@@ -1047,6 +1048,31 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
             io.db[c][i] = s.dryBypass[(std::size_t) c].process (u[c][i]);
             io.tau[c][i] = s.transientDelay[(std::size_t) c].process (tauIn[c][i]);
         }
+}
+
+void ZhiaEngine::bandJob (void* context, int b) noexcept
+{
+    auto& jobs = *static_cast<BandJobs*> (context);
+    auto& e = *jobs.engine;
+    auto& bio = jobs.slot->bandIo[(std::size_t) b];
+    const int C = jobs.channels, n = jobs.n;
+    for (int c = 0; c < C; ++c)
+        for (int i = 0; i < n; ++i)
+        {
+            bio.w[c][i] = bio.in[c][i];
+            bio.t[c][i] = 0.0;
+            bio.m[c][i] = 0.0;
+        }
+    ModuleControl bc = *jobs.ctl;
+    const double bandDrive = std::clamp (e.params.band[(std::size_t) b].driveDb, -24.0, 24.0);
+    if (bandDrive != 0.0)
+        for (auto& lane : bc.driveOffsetDb)
+            for (auto& v : lane)
+                v += bandDrive;
+    double* pw[kMaxChannels] = { bio.w[0], bio.w[1] };
+    double* pt[kMaxChannels] = { bio.t[0], bio.t[1] };
+    double* pm[kMaxChannels] = { bio.m[0], bio.m[1] };
+    e.runBand (*jobs.slot, b, pw, pt, pm, C, n, bc);
 }
 
 //==================================================================================================
@@ -1858,6 +1884,10 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     blockInPeak = blockOutPeak = blockGenSq = blockRefSq = blockTransient = 0.0;
     blockSamples = 0;
     callStartSample = sampleCounter;
+    const bool threaded = params.multithreading && workers.size() > 0
+                          && (slots[(std::size_t) active].cfg.bands >= 2 || (phase != Phase::Steady && slots[(std::size_t) (1 - active)].cfg.bands >= 2));
+    if (threaded)
+        workers.beginCall();
     if (transport.playing)
     {
         const double bps = transport.bpm / 60.0 / fs;
@@ -1917,6 +1947,7 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
         offset += n;
     }
 
+    workers.endCall();
     handleMidi (std::numeric_limits<int>::max()); // notes past the end of the call
     midiCount = midiNext = 0;
     const double denom = (double) std::max (1, blockSamples * C);

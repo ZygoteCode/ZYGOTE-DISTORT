@@ -386,6 +386,7 @@ struct EngineParams
     double ceilingDb = 0.0;
     bool ceilingEnabled = false;
     bool bypass = false;
+    bool multithreading = true;    // bands shared out over worker threads (identical output)
 };
 
 const char* moduleName (ModuleId) noexcept;

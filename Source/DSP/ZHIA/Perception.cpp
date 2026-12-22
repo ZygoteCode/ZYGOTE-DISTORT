@@ -195,8 +195,25 @@ void MaskingModel::analyse() noexcept
 //==================================================================================================
 void SourceClassifier::prepare (double sampleRate)
 {
-    fs = sampleRate;
-    n = fs <= 50000.0 ? 2048 : (fs <= 100000.0 ? 4096 : 8192);
+    // Above 64 kHz the input is low-passed and decimated to about 48 kHz: the features are then
+    // those the model was trained on, at a quarter (or half) of the cost.
+    decimation = std::max (1, (int) std::lround (sampleRate / 48000.0));
+    {
+        const double w = std::tan (kPi * 20000.0 / sampleRate);
+        const double q[2] = { 0.5411961001461970, 1.3065629648763766 }; // fourth-order Butterworth
+        for (int k = 0; k < 2; ++k)
+        {
+            auto& st = aa[(std::size_t) k];
+            const double norm = 1.0 / (1.0 + w / q[k] + w * w);
+            st.b0 = w * w * norm;
+            st.b1 = 2.0 * st.b0;
+            st.b2 = st.b0;
+            st.a1 = 2.0 * (w * w - 1.0) * norm;
+            st.a2 = (1.0 - w / q[k] + w * w) * norm;
+        }
+    }
+    fs = sampleRate / (double) decimation;
+    n = 2048;
     nfft = 2 * n;
     hop = n / 2;
     mask = n - 1;
@@ -256,6 +273,9 @@ void SourceClassifier::prepare (double sampleRate)
 
 void SourceClassifier::reset() noexcept
 {
+    for (auto& st : aa)
+        st.z1 = st.z2 = 0.0;
+    decCount = 0;
     std::fill (ring.begin(), ring.end(), 0.0);
     std::fill (prevBand.begin(), prevBand.end(), 0.0);
     pos = sinceFrame = 0;

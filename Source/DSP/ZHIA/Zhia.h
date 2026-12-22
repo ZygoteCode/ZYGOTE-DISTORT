@@ -160,11 +160,14 @@ public:
     static constexpr int kBands = 8;
     void prepare (double fs) noexcept
     {
+        // Display only: above 64 kHz the mono sum is averaged down to about 48 kHz first.
+        decimation = std::max (1, (int) std::lround (fs / 48000.0));
+        const double rate = fs / (double) decimation;
         for (int k = 0; k < kBands; ++k)
         {
             freq[(std::size_t) k] = 62.5 * std::pow (2.0, k);
-            filters[(std::size_t) k].setup (FilterType::BandPass, std::min (freq[(std::size_t) k], 0.45 * fs), 1.414, 0.0, fs);
-            env[(std::size_t) k].setTimeConstant (0.050, fs);
+            filters[(std::size_t) k].setup (FilterType::BandPass, std::min (freq[(std::size_t) k], 0.45 * rate), 1.414, 0.0, rate);
+            env[(std::size_t) k].setTimeConstant (0.050, rate);
         }
         reset();
     }
@@ -176,15 +179,29 @@ public:
             e.reset();
         prev.fill (0.0);
         centroid = flatness = flux = 0.0;
+        decSum = 0.0;
+        decCount = 0;
     }
     void process (const double* mono, int n) noexcept
     {
         for (int i = 0; i < n; ++i)
+        {
+            double v = mono[i];
+            if (decimation > 1)
+            {
+                decSum += v;
+                if (++decCount < decimation)
+                    continue;
+                v = decSum / (double) decimation;
+                decSum = 0.0;
+                decCount = 0;
+            }
             for (int k = 0; k < kBands; ++k)
             {
-                const double y = filters[(std::size_t) k].process (mono[i]);
+                const double y = filters[(std::size_t) k].process (v);
                 env[(std::size_t) k].process (y * y);
             }
+        }
         double sum = 0.0, wsum = 0.0, logSum = 0.0, fl = 0.0;
         for (int k = 0; k < kBands; ++k)
         {
@@ -205,6 +222,8 @@ private:
     std::array<Svf, kBands> filters {};
     std::array<OnePole, kBands> env {};
     std::array<double, kBands> freq {}, prev {};
+    int decimation = 1, decCount = 0;
+    double decSum = 0.0;
 };
 
 //==================================================================================================

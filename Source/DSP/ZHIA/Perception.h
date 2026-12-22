@@ -147,6 +147,20 @@ public:
 
     void push (double mono) noexcept
     {
+        if (decimation > 1)
+        {
+            // Fourth-order Butterworth low-pass at 20 kHz, then every decimation-th sample.
+            for (auto& st : aa)
+            {
+                const double y = st.b0 * mono + st.z1;
+                st.z1 = st.b1 * mono - st.a1 * y + st.z2;
+                st.z2 = st.b2 * mono - st.a2 * y;
+                mono = y;
+            }
+            if (++decCount < decimation)
+                return;
+            decCount = 0;
+        }
         ring[(std::size_t) pos] = mono;
         pos = (pos + 1) & mask;
         if (++sinceFrame >= hop)
@@ -173,6 +187,12 @@ public:
 private:
     void analyse() noexcept;
 
+    struct Biquad
+    {
+        double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+    };
+    std::array<Biquad, 2> aa {};
+    int decimation = 1, decCount = 0;
     double fs = 48000.0;
     int n = 2048, nfft = 4096, hop = 1024, mask = 2047, pos = 0, sinceFrame = 0;
     int tauMin = 48, tauMax = 800;

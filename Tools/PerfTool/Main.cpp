@@ -27,6 +27,20 @@ using namespace zygote::distort::dsp;
 
 namespace
 {
+double processCpuSeconds()
+{
+#if defined(_WIN32)
+    FILETIME created, exited, kernel, user;
+    GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
+    const auto toSeconds = [] (const FILETIME& f) {
+        return (double) (((unsigned long long) f.dwHighDateTime << 32) | f.dwLowDateTime) * 1.0e-7;
+    };
+    return toSeconds (kernel) + toSeconds (user);
+#else
+    return std::chrono::duration<double> (std::chrono::steady_clock::now().time_since_epoch()).count();
+#endif
+}
+
 double threadCpuSeconds()
 {
 #if defined(_WIN32)
@@ -47,6 +61,8 @@ struct Case
     std::function<void (EngineParams&)> setup;
 };
 
+double lastTotal = 0.0; // CPU of every thread of the process (workers included), last measure()
+
 double measure (const EngineParams& p, double fs, double seconds)
 {
     auto e = std::make_unique<ZhiaEngine>();
@@ -66,13 +82,16 @@ double measure (const EngineParams& p, double fs, double seconds)
     // Pre-generate the input so that only process() is timed.
     std::vector<float> nl ((std::size_t) total + 512), nr ((std::size_t) total + 512);
     for (std::size_t i = 0; i < nl.size(); ++i) { nl[i] = d (rng); nr[i] = d (rng); }
-    const double t0 = threadCpuSeconds();
+    const double t0 = threadCpuSeconds(), p0 = processCpuSeconds();
     for (int off = 0; off < total; off += 512)
     {
         float* ptr[2] = { nl.data() + off, nr.data() + off };
         e->process (ptr, 2, 512);
     }
+    // The processing thread never sleeps inside process() (it waits for the workers by spinning),
+    // so its CPU time is the critical path; the process time adds the workers.
     const double busy = threadCpuSeconds() - t0;
+    lastTotal = 100.0 * (processCpuSeconds() - p0) / seconds;
     return 100.0 * busy / seconds;
 }
 } // namespace
@@ -183,6 +202,9 @@ int main (int argc, char** argv)
               p.zhia.intelligence = IntelligenceMode::Adaptive; p.zhia.budgetEnabled = true; p.zhia.conflict = ConflictMode::Guard;
               p.preEq.enabled = p.postEq.enabled = true; p.preEq.bell1Db = 3.0; p.postEq.highShelfDb = -2.0; p.autoGain = true; } },
     };
+    // ZD_THREADS=0: one thread (as v0.2); otherwise the band workers run and each cell shows the
+    // critical path, then the CPU of all threads in brackets.
+    const bool threads = environmentValue ("ZD_THREADS") != "0";
     std::printf ("| Configuration | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |\n|---|---|---|---|---|\n");
     const std::string only = environmentValue ("ZD_CASE"); // optional filter: run only matching cases
     for (const auto& c : cases)
@@ -190,9 +212,16 @@ int main (int argc, char** argv)
     {
         auto p = paramsFromValues (defaultValues());
         c.setup (p);
+        p.multithreading = threads;
         std::printf ("| %s |", c.name);
         for (double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
-            std::printf (" %.2f %% |", measure (p, fs, seconds));
+        {
+            const double critical = measure (p, fs, seconds);
+            if (threads && p.bands >= 2)
+                std::printf (" %.2f %% (%.0f %%) |", critical, lastTotal);
+            else
+                std::printf (" %.2f %% |", critical);
+        }
         std::printf ("\n");
         std::fflush (stdout);
     }

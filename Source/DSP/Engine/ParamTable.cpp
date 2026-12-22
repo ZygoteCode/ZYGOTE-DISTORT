@@ -95,6 +95,7 @@ namespace
         B.c ("monitorModule", "Monitor Module", "Global", { "Distortion", "Driver", "Exciter", "Saturator" }, 3,
              [] (EngineParams& p, int, float v) { p.monitorModule = (ModuleId) idx (v); });
         B.b ("ceilingOn", "Ceiling On", "Global", false, [] (EngineParams& p, int, float v) { p.ceilingEnabled = on (v); });
+        B.b ("multithreading", "Multithreading", "Global", true, [] (EngineParams& p, int, float v) { p.multithreading = on (v); });
         B.f ("ceiling", "Ceiling", "Global", -24, 0, -0.3f, "dB", [] (EngineParams& p, int, float v) { p.ceilingDb = v; });
         B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency", "Minimum Phase", "Ultra" }, 0,
              [] (EngineParams& p, int, float v) { p.oversamplingQuality = idx (v); });

@@ -845,3 +845,50 @@ TEST_CASE ("Side-chain detection drives the dynamic drive", "[engine][sidechain]
     WARN ("generated spread: input detection " << internal << " dB, side-chain clicks " << external << " dB");
     REQUIRE (external > internal + 6.0);
 }
+
+TEST_CASE ("Multithreaded bands give bit-identical output, whatever the block size", "[engine][threads]")
+{
+    auto p = fullParams();
+    p.bands = 8;
+    p.distortion.type = DistortionType::DiodeClipper;
+    p.driver.mode = DriverMode::PowerAmp;
+    p.band[2].driveDb = 6.0;
+    p.band[5].mute = true;
+    p.feedback = 0.3;
+    const auto x = noiseSignal (48000, 21, 0.25);
+    p.multithreading = false;
+    auto single = makeEngine (p);
+    const auto ref = render (*single, x, 512);
+    p.multithreading = true;
+    for (int block : { 512, 37, 1024 })
+    {
+        auto e = makeEngine (p);
+        const auto y = render (*e, x, block);
+        for (int c = 0; c < 2; ++c)
+            REQUIRE (y[(std::size_t) c] == ref[(std::size_t) c]);
+    }
+    // Random block sizes, and a structural change in the middle (two slots at once).
+    auto e = makeEngine (p);
+    auto first = x;
+    for (auto& ch : first)
+        ch.resize (24000);
+    auto second = x;
+    for (auto& ch : second)
+        ch.erase (ch.begin(), ch.begin() + 24000);
+    auto a = render (*e, first, 0, 99);
+    p.bands = 5;
+    e->setParameters (p);
+    auto b = render (*e, second, 0, 7);
+    p.multithreading = false;
+    p.bands = 8;
+    auto s2 = makeEngine (p);
+    auto a2 = render (*s2, first, 0, 5);
+    p.bands = 5;
+    s2->setParameters (p);
+    auto b2 = render (*s2, second, 0, 3);
+    for (int c = 0; c < 2; ++c)
+    {
+        REQUIRE (a[(std::size_t) c] == a2[(std::size_t) c]);
+        REQUIRE (b[(std::size_t) c] == b2[(std::size_t) c]);
+    }
+}
