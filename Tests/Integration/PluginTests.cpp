@@ -286,3 +286,159 @@ TEST_CASE ("Analyzer variants: ZHIA actions are removed only where they can act"
     CHECK (plain.zhia.conflict == dsp::ConflictMode::Off);
     CHECK_FALSE (zygote::distort::HarmonicAnalyzer::zhiaCanAct (plain));
 }
+
+namespace
+{
+/** A host position: playing at a fixed tempo from ppq 0, advanced by the test per block. */
+struct TestPlayHead final : juce::AudioPlayHead
+{
+    double bpm = 120.0, fs = 48000.0;
+    juce::int64 sample = 0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setIsPlaying (true);
+        info.setBpm (bpm);
+        info.setTimeInSamples (sample);
+        info.setPpqPosition ((double) sample * bpm / 60.0 / fs);
+        return info;
+    }
+};
+
+double rmsDb (const juce::AudioBuffer<float>& b, int from, int to)
+{
+    double e = 0.0;
+    for (int i = from; i < to; ++i)
+        e += (double) b.getSample (0, i) * b.getSample (0, i);
+    return 10.0 * std::log10 (e / (double) (to - from) + 1.0e-30);
+}
+
+void routeSlot (ZygoteDistortProcessor& p, int slot, const std::string& source, const std::string& dest, float amount)
+{
+    auto choiceIndex = [] (const std::string& id, const std::string& name) {
+        const auto& spec = dsp::paramTable()[(std::size_t) dsp::findParam (id)];
+        for (std::size_t k = 0; k < spec.choices.size(); ++k)
+            if (spec.choices[k] == name)
+                return (float) k;
+        FAIL ("no choice " << name << " in " << id);
+        return 0.0f;
+    };
+    const std::string n = std::to_string (slot);
+    setParam (p, ("mod" + n + "Source").c_str(), choiceIndex ("mod" + n + "Source", source));
+    setParam (p, ("mod" + n + "Dest").c_str(), choiceIndex ("mod" + n + "Dest", dest));
+    setParam (p, ("mod" + n + "Amount").c_str(), amount);
+}
+
+void allModulesOff (ZygoteDistortProcessor& p)
+{
+    for (const char* id : { "distOn", "drvOn", "excOn", "satOn" })
+        setParam (p, id, 0.0f);
+}
+
+juce::AudioBuffer<float> sineBuffer (int samples, double fs, double hz, float amp)
+{
+    juce::AudioBuffer<float> b (2, samples);
+    for (int i = 0; i < samples; ++i)
+        for (int c = 0; c < 2; ++c)
+            b.setSample (c, i, amp * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / fs));
+    return b;
+}
+} // namespace
+
+TEST_CASE ("MIDI notes reach the modulation matrix (gate source)", "[plugin][modulation]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteDistortProcessor p;
+    REQUIRE (p.acceptsMidi());
+    p.prepareToPlay (48000.0, 512);
+    allModulesOff (p);
+    setParam (p, "outputGain", -12.0f);
+    routeSlot (p, 1, "Gate", "outputGain", 0.25f); // +12 dB while a note is held
+    auto x = sineBuffer (48000, 48000.0, 1000.0, 0.1f);
+    const double ref = rmsDb (x, 0, 48000);
+    for (int off = 0; off < 48000; off += 512)
+    {
+        const int n = juce::jmin (512, 48000 - off);
+        juce::AudioBuffer<float> view (x.getArrayOfWritePointers(), 2, off, n);
+        juce::MidiBuffer midi;
+        if (off <= 16000 && 16000 < off + n)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 16000 - off);
+        if (off <= 32000 && 32000 < off + n)
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 32000 - off);
+        p.processBlock (view, midi);
+        CHECK (midi.isEmpty());
+    }
+    const double before = rmsDb (x, 8000, 15000) - ref, held = rmsDb (x, 20000, 31000) - ref, after = rmsDb (x, 40000, 47000) - ref;
+    WARN ("plugin gate: before " << before << " dB, held " << held << " dB, after " << after << " dB");
+    REQUIRE (std::abs (before + 12.0) < 0.5);
+    REQUIRE (std::abs (held) < 0.5);
+    REQUIRE (std::abs (after + 12.0) < 0.5);
+}
+
+TEST_CASE ("The host tempo drives the synchronised LFO", "[plugin][modulation]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteDistortProcessor p;
+    TestPlayHead head;
+    head.bpm = 90.0;
+    p.setPlayHead (&head);
+    p.prepareToPlay (48000.0, 512);
+    allModulesOff (p);
+    setParam (p, "lfoSync", 1.0f);
+    setParam (p, "lfoDivision", 2.0f); // 1 bar: 4 beats at 90 bpm = 2.667 s
+    routeSlot (p, 1, "LFO 1", "outputGain", 0.25f);
+    const int total = 48000 * 3;
+    auto x = sineBuffer (total, 48000.0, 1000.0, 0.1f);
+    const double ref = rmsDb (x, 0, total);
+    for (int off = 0; off < total; off += 480)
+    {
+        const int n = juce::jmin (480, total - off);
+        head.sample = off;
+        juce::AudioBuffer<float> view (x.getArrayOfWritePointers(), 2, off, n);
+        juce::MidiBuffer midi;
+        p.processBlock (view, midi);
+    }
+    // Sine LFO over 128000 samples: peak a quarter in (32000), trough at three quarters (96000).
+    const double peak = rmsDb (x, 31000, 33000) - ref, trough = rmsDb (x, 95000, 97000) - ref;
+    WARN ("LFO on the host tempo: peak " << peak << " dB, trough " << trough << " dB");
+    REQUIRE (peak > 11.0);
+    REQUIRE (trough < -11.0);
+    p.setPlayHead (nullptr);
+}
+
+TEST_CASE ("A/B/C slots are saved with the session and drive the morph", "[plugin][morph]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::MemoryBlock saved;
+    {
+        ZygoteDistortProcessor a;
+        a.prepareToPlay (48000.0, 512);
+        allModulesOff (a);
+        setParam (a, "outputGain", -12.0f); // A
+        a.selectAB (2);
+        setParam (a, "outputGain", 12.0f);  // C
+        a.selectAB (0);                     // back to A, C stored
+        REQUIRE (a.hasABSlot (2));
+        REQUIRE (a.getValueTreeState().getParameter ("outputGain")->getValue()
+                 == a.getValueTreeState().getParameter ("outputGain")->convertTo0to1 (-12.0f));
+        setParam (a, "morphOn", 1.0f);
+        setParam (a, "morph", 1.0f);        // all the way to C
+        a.getStateInformation (saved);
+    }
+    ZygoteDistortProcessor b;
+    b.setStateInformation (saved.getData(), (int) saved.getSize());
+    REQUIRE (b.getActiveAB() == 0);
+    REQUIRE (b.hasABSlot (2));
+    REQUIRE_FALSE (b.hasABSlot (1));
+    b.prepareToPlay (48000.0, 512);
+    auto x = sineBuffer (24000, 48000.0, 1000.0, 0.1f);
+    const double ref = rmsDb (x, 0, 24000);
+    const auto y = processInBlocks (b, x, 512);
+    const double level = rmsDb (y, 12000, 24000) - ref;
+    WARN ("restored session, morph at C: " << level << " dB");
+    REQUIRE (std::abs (level - 12.0) < 0.3);
+    // Switching slots leaves the morph switch and position alone.
+    b.selectAB (1);
+    REQUIRE (b.getValueTreeState().getRawParameterValue ("morphOn")->load() > 0.5f);
+    REQUIRE (b.getValueTreeState().getRawParameterValue ("morph")->load() > 0.99f);
+}

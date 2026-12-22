@@ -109,8 +109,8 @@ double peakDb (const tools::AudioData& a, int channels)
 
 int usage()
 {
-    std::fprintf (stderr, "usage: zdist_render --in in.wav --out out.wav [--block N] [--set id=value ...] "
-                          "[--order a,b,c,d] [--lanes a,b,c,d] [--report report.json]\n");
+    std::fprintf (stderr, "usage: zdist_render --in in.wav --out out.wav [--block N] [--set id=value ...] [--setfile file] "
+                          "[--order a,b,c,d] [--lanes a,b,c,d] [--bpm tempo] [--snapshot A|B|C=setfile] [--report report.json]\n");
     return 2;
 }
 } // namespace
@@ -123,6 +123,30 @@ int main (int argc, char** argv)
     std::array<dsp::ModuleId, dsp::kNumModules> order { dsp::ModuleId::Driver, dsp::ModuleId::Distortion, dsp::ModuleId::Saturator,
                                                         dsp::ModuleId::Exciter };
     std::array<int, dsp::kNumModules> lanes { 0, 0, 1, 1 };
+    double bpm = 0.0; // 0: transport stopped (the synchronised sources run at 120 bpm)
+    std::array<std::vector<float>, 3> snapshots;
+    auto readSetFile = [] (const std::string& path, std::vector<float>& values) -> bool {
+        std::ifstream file (path);
+        if (! file)
+            return false;
+        std::string line;
+        while (std::getline (file, line))
+        {
+            while (! line.empty() && (line.back() == '\r' || line.back() == ' '))
+                line.pop_back();
+            if (line.empty() || line[0] == '#')
+                continue;
+            const auto eq = line.find ('=');
+            if (eq == std::string::npos)
+                return false;
+            const int k = dsp::findParam (line.substr (0, eq));
+            float v = 0.0f;
+            if (k < 0 || ! parseValue (dsp::paramTable()[(std::size_t) k], line.substr (eq + 1), v))
+                return false;
+            values[(std::size_t) k] = v;
+        }
+        return true;
+    };
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -172,6 +196,21 @@ int main (int argc, char** argv)
                 values[(std::size_t) k] = v;
             }
         }
+        else if (a == "--bpm")
+            bpm = std::clamp (std::atof (next().c_str()), 0.0, 999.0);
+        else if (a == "--snapshot")
+        {
+            const std::string kv = next();
+            const int slot = kv.size() > 2 && kv[1] == '=' ? (kv[0] == 'A' ? 0 : kv[0] == 'B' ? 1 : kv[0] == 'C' ? 2 : -1) : -1;
+            if (slot < 0)
+                return usage();
+            snapshots[(std::size_t) slot] = dsp::defaultValues();
+            if (! readSetFile (kv.substr (2), snapshots[(std::size_t) slot]))
+            {
+                std::fprintf (stderr, "cannot read snapshot '%s'\n", kv.c_str());
+                return 2;
+            }
+        }
         else if (a == "--version")
         {
             std::printf ("zdist_render %s (%s)\n", dsp::dspVersion(), dsp::architectureName());
@@ -197,8 +236,12 @@ int main (int argc, char** argv)
     auto engine = std::make_unique<dsp::ZhiaEngine>();
     const int channels = std::clamp (audio.numChannels(), 1, 2);
     const double inLufs = integratedLufs (audio, channels), inPeak = peakDb (audio, channels);
+    engine->setParameterValues (values.data(), (int) values.size());
     engine->setParameters (params);
     engine->prepare (audio.sampleRate, block, channels);
+    for (int k = 0; k < 3; ++k)
+        if (! snapshots[(std::size_t) k].empty())
+            engine->setSnapshot (k, snapshots[(std::size_t) k].data(), (int) snapshots[(std::size_t) k].size());
     const int total = audio.numSamples();
     // Generated components relative to the linear reference over the whole file (the engine's
     // meter only covers the last call); all channels, the first 0.5 s (settling) excluded.
@@ -208,6 +251,7 @@ int main (int argc, char** argv)
     {
         const int n = std::min (block, total - off);
         float* ptr[2] = { audio.channels[0].data() + off, channels > 1 ? audio.channels[1].data() + off : nullptr };
+        engine->setTransport (bpm > 0.0, bpm > 0.0 ? bpm : 120.0, bpm > 0.0 ? (double) off * bpm / 60.0 / audio.sampleRate : 0.0);
         engine->process (ptr, channels, n);
         if (off >= skip)
         {
@@ -237,7 +281,9 @@ int main (int argc, char** argv)
           << ",\n  \"outLufsShort\": " << m.outLufsS << ",\n  \"inLufsShort\": " << m.inLufsS
           << ",\n  \"generatedDbIntegrated\": " << std::max (-200.0, generatedIntegrated)
           << ",\n  \"harmonicRatioDb\": " << m.harmonicRatioDb << ",\n  \"budgetReductionDb\": " << m.budgetReductionDb
-          << ",\n  \"autoGainDb\": " << m.autoGainDb << "\n}\n";
+          << ",\n  \"autoGainDb\": " << m.autoGainDb << ",\n  \"source\": \"" << dsp::SourceClassifier::name (m.source)
+          << "\",\n  \"sourceConfidence\": " << m.sourceConfidence << ",\n  \"maskedShare\": " << m.maskedShare
+          << ",\n  \"audibleDb\": " << m.audibleDb << "\n}\n";
     }
     std::printf ("latency %d\n", engine->getLatencySamples());
     return 0;

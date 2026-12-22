@@ -26,6 +26,18 @@ struct MeterState
     std::array<std::atomic<float>, 4> moduleActivityDb {};
     std::atomic<float> transient {}, autoGainDb {}, exciterAdaptive { 1.0f };
     std::atomic<float> centroidHz {}, flatness {}, flux {};
+    // ZHIA perception: masking model and recognised source.
+    std::atomic<bool> maskingOn { false };
+    std::atomic<float> audibleDb { -120.0f }, maskedShare { -1.0f };
+    std::array<std::atomic<float>, dsp::BarkBands::kBands> maskThresholdDb {}, maskReferenceDb {}, maskGeneratedDb {};
+    std::atomic<int> source { -1 };
+    std::atomic<float> sourceConfidence {};
+    std::array<std::atomic<float>, dsp::SourceClassifier::kClasses> sourceProbability {};
+    // Modulation: source values, morph position, sequencer step.
+    std::atomic<bool> modActive { false };
+    std::array<std::atomic<float>, (std::size_t) dsp::ModSource::Count> modValue {};
+    std::atomic<float> morphPosition {};
+    std::atomic<int> seqStep { -1 };
     std::atomic<int> latency { 0 }, numChannels { 2 };
     std::atomic<bool> fading { false };
 
@@ -98,7 +110,7 @@ public:
 
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "ZYGOTE DISTORT"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; } // modulation: gate, velocity, note, retrigger
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -127,11 +139,14 @@ public:
     std::array<int, dsp::kNumModules> getLanes() const noexcept;
 
     /** A/B/C comparison slots (message thread). Switching is one undo step and keeps the undo
-        history; an empty slot starts as a copy of the current settings. */
+        history; an empty slot starts as a copy of the current settings. The slots are also the
+        snapshots of the A/B/C morph (the active slot is the live settings) and are saved with the
+        session. */
     static constexpr int kNumSlots = 3;
     void selectAB (int slot);
     void copyABTo (int slot);
     int getActiveAB() const noexcept { return abActive; }
+    bool hasABSlot (int slot) const noexcept;
 
     /** Current engine parameters as the audio thread sees them (message thread snapshot). */
     dsp::EngineParams snapshotParameters() const;
@@ -150,7 +165,8 @@ protected:
 
 private:
     juce::AudioProcessorEditor* createEditor() override;
-    void runEngine (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept;
+    void runEngine (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool forceBypass) noexcept;
+    void publishMorphSnapshots();
     void publishMeters() noexcept;
     void timerCallback() override;
     void routingFromState();

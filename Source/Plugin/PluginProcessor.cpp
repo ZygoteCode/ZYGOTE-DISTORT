@@ -118,7 +118,7 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
 
 void ZygoteDistortProcessor::releaseResources() {}
 
-void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept
+void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool forceBypass) noexcept
 {
     const int numIn = getMainBusNumInputChannels();
     const int numSamples = buffer.getNumSamples();
@@ -139,7 +139,22 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool f
     reader.read (engineParams);
     if (forceBypass)
         engineParams.bypass = true;
+    // The values are the base of the modulation matrix and of the morph.
+    engine->setParameterValues (reader.lastValues().data(), (int) reader.lastValues().size());
     engine->setParameters (engineParams);
+    // Host transport (tempo-synchronised LFOs and sequencer).
+    bool playing = false;
+    double bpm = 120.0, ppq = 0.0;
+    if (auto* head = getPlayHead())
+        if (const auto pos = head->getPosition())
+        {
+            playing = pos->getIsPlaying();
+            if (const auto b = pos->getBpm())
+                bpm = *b;
+            if (const auto q = pos->getPpqPosition())
+                ppq = *q;
+        }
+    const double rate = juce::jmax (1.0, currentRate.load (std::memory_order_relaxed));
     const int channels = juce::jlimit (1, 2, numIn);
     meters.numChannels.store (channels, std::memory_order_relaxed);
     float* const* io = buffer.getArrayOfWritePointers();
@@ -156,24 +171,40 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, bool f
         const int n = juce::jmin (cap, numSamples - off);
         float* ptr[2] = { io[0] + off, channels > 1 ? io[1] + off : nullptr };
         const float* sc[2] = { scPtr[0] != nullptr ? scPtr[0] + off : nullptr, scPtr[1] != nullptr ? scPtr[1] + off : nullptr };
+        engine->setTransport (playing, bpm, ppq + (double) off * bpm / 60.0 / rate);
+        for (const auto meta : midi)
+        {
+            if (meta.samplePosition < off || meta.samplePosition >= off + n)
+                continue;
+            const auto m = meta.getMessage();
+            if (m.isNoteOn())
+                engine->addMidiNote (meta.samplePosition - off, true, m.getNoteNumber(), m.getVelocity());
+            else if (m.isNoteOff())
+                engine->addMidiNote (meta.samplePosition - off, false, m.getNoteNumber(), 0);
+            else if (m.isAllNotesOff() || m.isAllSoundOff())
+                for (int k = 0; k < 128; ++k)
+                    engine->addMidiNote (meta.samplePosition - off, false, k, 0);
+        }
         engine->process (ptr, channels, n, &tap, scChannels > 0 ? sc : nullptr, scChannels);
         taps.push (src, n);
         publishMeters();
     }
 }
 
-void ZygoteDistortProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ZygoteDistortProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    runEngine (buffer, false);
+    runEngine (buffer, midi, false);
+    midi.clear(); // an effect: nothing goes out
 }
 
-void ZygoteDistortProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void ZygoteDistortProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     // Hosts use the bypass parameter; if one calls this anyway, the engine still runs in bypass so
     // that the reported latency stays valid (its bypass path is the input delayed by the latency).
     juce::ScopedNoDenormals noDenormals;
-    runEngine (buffer, true);
+    runEngine (buffer, midi, true);
+    midi.clear();
 }
 
 void ZygoteDistortProcessor::publishMeters() noexcept
@@ -210,6 +241,24 @@ void ZygoteDistortProcessor::publishMeters() noexcept
     meters.centroidHz.store (m.centroidHz, relaxed);
     meters.flatness.store (m.flatness, relaxed);
     meters.flux.store (m.flux, relaxed);
+    meters.maskingOn.store (m.maskingOn, relaxed);
+    meters.audibleDb.store (m.audibleDb, relaxed);
+    meters.maskedShare.store (m.maskedShare, relaxed);
+    for (int k = 0; k < dsp::BarkBands::kBands; ++k)
+    {
+        meters.maskThresholdDb[(std::size_t) k].store (m.maskThresholdDb[k], relaxed);
+        meters.maskReferenceDb[(std::size_t) k].store (m.maskReferenceDb[k], relaxed);
+        meters.maskGeneratedDb[(std::size_t) k].store (m.maskGeneratedDb[k], relaxed);
+    }
+    meters.source.store (m.source, relaxed);
+    meters.sourceConfidence.store (m.sourceConfidence, relaxed);
+    for (int k = 0; k < dsp::SourceClassifier::kClasses; ++k)
+        meters.sourceProbability[(std::size_t) k].store (m.sourceProbability[k], relaxed);
+    meters.modActive.store (m.modActive, relaxed);
+    for (int k = 0; k < (int) dsp::ModSource::Count; ++k)
+        meters.modValue[(std::size_t) k].store (m.modValue[k], relaxed);
+    meters.morphPosition.store (m.morphPosition, relaxed);
+    meters.seqStep.store (m.seqStep, relaxed);
     meters.latency.store (m.latency, relaxed);
     meters.fading.store (m.fading, relaxed);
 }
@@ -274,6 +323,17 @@ void ZygoteDistortProcessor::getStateInformation (juce::MemoryBlock& destData)
     copy.setProperty ("stateVersion", params::kStateVersion, nullptr);
     copy.setProperty ("order", juce::String (dsp::encodeOrder (getOrder())), nullptr);
     copy.setProperty ("lanes", juce::String (dsp::encodeLanes (getLanes())), nullptr);
+    // The A/B/C slots (comparison and morph snapshots); the active one is the state itself.
+    juce::ValueTree slots ("ABSLOTS");
+    slots.setProperty ("active", abActive, nullptr);
+    for (int k = 0; k < kNumSlots; ++k)
+        if (k != abActive && abSlots[(std::size_t) k].isValid())
+        {
+            auto child = abSlots[(std::size_t) k].createCopy();
+            child.setProperty ("slot", k, nullptr);
+            slots.appendChild (child, nullptr);
+        }
+    copy.appendChild (slots, nullptr);
     if (auto xml = copy.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -283,12 +343,59 @@ void ZygoteDistortProcessor::setStateInformation (const void* data, int sizeInBy
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (state.state.getType()))
         {
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+            auto tree = juce::ValueTree::fromXml (*xml);
+            const auto slots = tree.getChildWithName ("ABSLOTS");
+            for (auto& s : abSlots)
+                s = {};
+            abActive = 0;
+            if (slots.isValid())
+            {
+                abActive = juce::jlimit (0, kNumSlots - 1, (int) slots.getProperty ("active", 0));
+                for (int c = 0; c < slots.getNumChildren(); ++c)
+                {
+                    auto child = slots.getChild (c).createCopy();
+                    const int k = (int) child.getProperty ("slot", -1);
+                    child.removeProperty ("slot", nullptr);
+                    if (k >= 0 && k < kNumSlots && k != abActive)
+                        abSlots[(std::size_t) k] = child;
+                }
+                tree.removeChild (slots, nullptr);
+            }
+            state.replaceState (tree);
             routingFromState();
             const auto path = state.state.getProperty ("cabIrPath").toString();
             if (path.isNotEmpty() && juce::File::isAbsolutePath (path))
                 loadCabinetIr (juce::File (path));
+            publishMorphSnapshots();
         }
+}
+
+bool ZygoteDistortProcessor::hasABSlot (int slot) const noexcept
+{
+    return slot >= 0 && slot < kNumSlots && (slot == abActive || abSlots[(std::size_t) slot].isValid());
+}
+
+void ZygoteDistortProcessor::publishMorphSnapshots()
+{
+    // Morph snapshots: the inactive slots' parameter values; the active slot follows the live
+    // parameters (nullptr), as does an empty slot.
+    const auto& table = dsp::paramTable();
+    std::vector<float> values (table.size());
+    for (int k = 0; k < kNumSlots; ++k)
+    {
+        const auto& tree = abSlots[(std::size_t) k];
+        if (k == abActive || ! tree.isValid())
+        {
+            engine->setSnapshot (k, nullptr, 0);
+            continue;
+        }
+        for (std::size_t p = 0; p < table.size(); ++p)
+        {
+            const auto child = tree.getChildWithProperty ("id", juce::String (table[p].id));
+            values[p] = child.isValid() && child.hasProperty ("value") ? (float) child.getProperty ("value") : table[p].def;
+        }
+        engine->setSnapshot (k, values.data(), (int) values.size());
+    }
 }
 
 //==================================================================================================
@@ -384,6 +491,9 @@ void ZygoteDistortProcessor::applySnapshot (const juce::ValueTree& snapshot)
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
         if (ranged == nullptr)
             continue;
+        // The morph spans the slots: its switch and position stay as they are.
+        if (ranged->getParameterID() == "morphOn" || ranged->getParameterID() == "morph")
+            continue;
         const auto child = snapshot.getChildWithProperty ("id", ranged->getParameterID());
         if (! child.isValid() || ! child.hasProperty ("value"))
             continue;
@@ -413,6 +523,7 @@ void ZygoteDistortProcessor::selectAB (int slot)
         applySnapshot (abSlots[(std::size_t) slot]);
     else
         abSlots[(std::size_t) slot] = captureSnapshot(); // an empty slot starts from the current settings
+    publishMorphSnapshots();
 }
 
 void ZygoteDistortProcessor::copyABTo (int slot)
@@ -420,6 +531,7 @@ void ZygoteDistortProcessor::copyABTo (int slot)
     slot = juce::jlimit (0, kNumSlots - 1, slot);
     if (slot != abActive)
         abSlots[(std::size_t) slot] = captureSnapshot();
+    publishMorphSnapshots();
 }
 
 presets::PresetManager& ZygoteDistortProcessor::getPresetManager()

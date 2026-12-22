@@ -28,6 +28,8 @@ public:
     explicit ParameterReader (juce::AudioProcessorValueTreeState& state);
     /** Fills the engine parameters (routing order and lanes are set by the caller). */
     void read (dsp::EngineParams& out) const noexcept;
+    /** The values the last read() used, in table order (natural units). */
+    [[nodiscard]] const std::vector<float>& lastValues() const noexcept { return values; }
 
 private:
     std::vector<std::atomic<float>*> raw;
