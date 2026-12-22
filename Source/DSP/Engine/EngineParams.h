@@ -24,12 +24,12 @@ enum class DistortionType : int
     SoftClip = 0, HardClip, SymmetricClip, AsymmetricClip, TubeInspired, DiodeInspired, TransistorInspired,
     Foldback, Wavefold, Rectifier, FullWave, HalfWave, Polynomial, Chebyshev, SineShaper, Quantization,
     BitReduction, SampleRateReduction, RingModulation, FrequencyModulation, Feedback, MultiStage, Dynamic,
-    Spectral, FftSpectral, Count
+    Spectral, FftSpectral, DiodeClipper, OpAmpClipper, TransistorFuzz, Count
 };
 
 enum class DriverMode : int
 {
-    Clean = 0, Warm, Tube, SolidState, Transformer, Push, Crunch, Heavy, Extreme, TriodeWdf, Count
+    Clean = 0, Warm, Tube, SolidState, Transformer, Push, Crunch, Heavy, Extreme, TriodeWdf, PowerAmp, Count
 };
 
 enum class ExciterMode : int
@@ -40,7 +40,7 @@ enum class ExciterMode : int
 enum class SaturatorType : int
 {
     Tube = 0, Tape, Transformer, Console, Diode, Transistor, Soft, Asymmetric, Dynamic, FrequencyDependent,
-    MultiStage, Harmonic, Parallel, TapeHysteresis, Count
+    MultiStage, Harmonic, Parallel, TapeHysteresis, TransformerHysteresis, Count
 };
 
 enum class Topology : int
@@ -177,6 +177,7 @@ struct DriverParams
     double highDb = 0.0;           // high-end response
     double compression = 0.0;      // 0..1
     double sag = 0.0;              // 0..1 supply-sag-inspired
+    double feedback = 0.3;         // 0..1 global negative feedback (Power Amp mode)
     double couplingHz = 40.0;      // interstage coupling high-pass
 };
 

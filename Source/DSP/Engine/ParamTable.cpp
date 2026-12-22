@@ -293,6 +293,7 @@ namespace
         B.f ("drvHigh", "High-End Response", R, -12, 12, 0, "dB", [] (EngineParams& p, int, float v) { p.driver.highDb = v; });
         B.f ("drvCompression", "Compression", R, 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.driver.compression = v; });
         B.f ("drvSag", "Sag", R, 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.driver.sag = v; });
+        B.f ("drvFeedback", "Feedback", R, 0, 1, 0.3f, "%", [] (EngineParams& p, int, float v) { p.driver.feedback = v; });
         B.f ("drvCoupling", "Interstage Coupling", R, 10, 400, 40, "Hz", [] (EngineParams& p, int, float v) { p.driver.couplingHz = v; }, 60.0f);
 
         // ---- Exciter ------------------------------------------------------------------------------

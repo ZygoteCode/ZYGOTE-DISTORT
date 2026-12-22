@@ -17,6 +17,7 @@ DriverModule::ModeSpec DriverModule::specFor (DriverMode m) noexcept
         case DriverMode::Heavy:       return { ShapeType::KneeClip,  1.0,  0.2,  0.04, 0.10,  9000.0, FilterType::HighPass, 110.0,  0.0, false };
         case DriverMode::Extreme:     return { ShapeType::KneeClip,  1.0,  0.05, 0.06, 0.10,  8000.0, FilterType::HighPass, 150.0,  0.0, false };
         case DriverMode::TriodeWdf:   return { ShapeType::AsymSoft,  0.6,  0.5,  0.00, 0.00, 12000.0, FilterType::Off,      100.0,  0.0, false };
+        case DriverMode::PowerAmp:    return { ShapeType::Tanh,      1.0,  0.5,  0.00, 0.00, 16000.0, FilterType::Off,      100.0,  0.0, false };
         case DriverMode::Count:       break;
     }
     return specFor (DriverMode::Warm);
@@ -36,6 +37,10 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
     stageCount = std::clamp (p.stages, 1, kMaxStages);
     fluxStage = spec.flux;
     triode = p.mode == DriverMode::TriodeWdf;
+    powerAmp = p.mode == DriverMode::PowerAmp;
+    for (auto& c : ch)
+        for (auto& f : c.path)
+            f.amp.configure (osRate, 0.5 + 0.5 * std::clamp (p.bias, -1.0, 1.0), clamp01 (p.sag), clamp01 (p.feedback));
     sStage = HarmonicShaper::Settings {};
     sStage.type = spec.curve;
     sStage.params.asym = spec.asym;
@@ -121,6 +126,7 @@ void DriverModule::resetModule() noexcept
             }
             f.voicing.reset(); f.low.reset(); f.presence.reset(); f.high.reset(); f.loadBump.reset(); f.loadLp.reset(); f.tilt.reset();
             f.shX.fill (0.0); f.shY.fill (0.0); f.hpX.fill (0.0); f.hpY.fill (0.0);
+            f.amp.reset();
         }
         c.envelope.reset();
         c.ctrlEnv = 0.0;
@@ -165,7 +171,8 @@ void DriverModule::beginBlock (const double* const* io, int numChannels, int n, 
             const double g = std::clamp (driveLin[(std::size_t) c][(std::size_t) i] * chGain, 1.0e-3, 3000.0);
             // Supply-sag-inspired: the envelope of the driven signal lowers the stage gains.
             const double sagGain = 1.0 / (1.0 + 2.0 * sag * std::min (env * g, 4.0));
-            const double gs = std::pow (g, 1.0 / stageCount) * dbToAmplitude (stageDb) * sagGain;
+            // Power Amp: one stage with its own supply sag takes the whole drive.
+            const double gs = powerAmp ? g * dbToAmplitude (stageDb) : std::pow (g, 1.0 / stageCount) * dbToAmplitude (stageDb) * sagGain;
             const double beta = spec.bias + 0.5 * std::clamp (params.bias, -1.0, 1.0) + chBias[(std::size_t) c]
                                 - (spec.dynamicBias + 0.3 * sag) * std::min (env * g, 1.0);
             s.gStage[(std::size_t) i] = gs;
@@ -175,7 +182,7 @@ void DriverModule::beginBlock (const double* const* io, int numChannels, int n, 
                 s.stageGain[(std::size_t) i] = s.stageGain[(std::size_t) i - 1];
                 continue;
             }
-            if (triode)
+            if (triode || powerAmp)
             {
                 s.stageGain[(std::size_t) i] = std::pow (gs, 1.0 - compensation); // normalised stage: unity at rest
                 continue;
@@ -203,6 +210,11 @@ double DriverModule::core (int c, double x, int i) noexcept
     sStage.bias = s.bStage[(std::size_t) i];
     double v = x;
     auto& f = s.path[0];
+    if (powerAmp)
+    {
+        const double gs = s.gStage[(std::size_t) i];
+        return f.amp.process (gs * v) * s.stageGain[(std::size_t) i] / gs;
+    }
     if (triode)
     {
         // Each stage: the drive share sets the grid swing; Bias moves the grid operating point.
@@ -244,6 +256,11 @@ double DriverModule::coreLinearSample (int c, double x, int i, int path) noexcep
     auto& f = s.path[(std::size_t) (path + 1)];
     const double g1 = s.stageGain[(std::size_t) i];
     double v = x;
+    if (powerAmp)
+    {
+        const double gs = s.gStage[(std::size_t) i];
+        return PowerAmpSag::processLinear (gs * v) * g1 / gs;
+    }
     for (int st = 0; st < stageCount; ++st)
     {
         v *= g1;

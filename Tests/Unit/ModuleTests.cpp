@@ -4,6 +4,7 @@
 #include "DSP/Modules/DriverModule.h"
 #include "DSP/Modules/ExciterModule.h"
 #include "DSP/Modules/SaturatorModule.h"
+#include "DSP/Nonlinear/CircuitModels.h"
 #include "DSP/Nonlinear/TriodeWdf.h"
 #include "Support/Spectrum.h"
 
@@ -118,7 +119,9 @@ TEST_CASE ("Distortion: small signals follow the linear reference exactly (laten
     const auto r = run (m, x);
     const double nd = nullDb (r.y, r.twin, 4096);
     INFO (distortionTypeName (type) << " stages " << stages << " null " << nd << " dB");
-    REQUIRE (nd < -60.0);
+    // Two coupled transistor stages: their linear model is the ideal small-signal circuit, about
+    // 50 dB below the signal at the highest rates.
+    REQUIRE (nd < (type == DistortionType::TransistorFuzz ? -45.0 : -60.0));
 }
 
 TEST_CASE ("Saturator and Driver: small signals follow the linear reference", "[modules][twin]")
@@ -675,3 +678,157 @@ TEST_CASE ("Driver Triode (WDF) mode follows its linear reference at small level
 }
 
 
+
+
+namespace
+{
+DistortionModule& makeDistortion (DistortionModule& m, DistortionType t, double driveDb, double shape = 0.5, double symmetry = 0.0,
+                                  double bias = 0.0)
+{
+    DistortionParams p;
+    p.common = enabledCommon (2);
+    p.common.driveDb = driveDb;
+    p.type = t;
+    p.shape = shape;
+    p.symmetry = symmetry;
+    p.bias = bias;
+    m.setShaping (true, 0.5);
+    m.setParameters (p);
+    m.prepare (kFs);
+    configureOversampling (m, 2, OversamplingQuality::High);
+    m.setCommon (p.common, 0.0, false);
+    return m;
+}
+} // namespace
+
+TEST_CASE ("Diode clipper: symmetric pair gives odd harmonics, asymmetric adds even ones", "[modules][circuits]")
+{
+    DistortionModule a, b;
+    makeDistortion (a, DistortionType::DiodeClipper, 12.0, 0.6, 0.0);
+    makeDistortion (b, DistortionType::DiodeClipper, 12.0, 0.6, 0.8);
+    const auto x = sine (0.5, 101, 16384, 32768);
+    const auto ta = analyseTone (run (a, x).y.data() + 16384, 16384, 101);
+    const auto tb = analyseTone (run (b, x).y.data() + 16384, 16384, 101);
+    WARN ("diode clipper H2/H3: symmetric " << ta.harmonicDb (2) << " / " << ta.harmonicDb (3) << " dB, asymmetric " << tb.harmonicDb (2)
+                                           << " / " << tb.harmonicDb (3) << " dB");
+    REQUIRE (ta.harmonicDb (3) > -40.0);
+    REQUIRE (ta.harmonicDb (2) < ta.harmonicDb (3) - 40.0);
+    REQUIRE (tb.harmonicDb (2) > -40.0);
+}
+
+TEST_CASE ("Op-amp clipper: the gain pot sets the distortion; output bounded", "[modules][circuits]")
+{
+    DistortionModule lo, hi;
+    makeDistortion (lo, DistortionType::OpAmpClipper, 0.0, 0.0);
+    makeDistortion (hi, DistortionType::OpAmpClipper, 0.0, 1.0);
+    const auto x = sine (0.3, 101, 16384, 32768);
+    const auto tl = analyseTone (run (lo, x).y.data() + 16384, 16384, 101);
+    const auto th = analyseTone (run (hi, x).y.data() + 16384, 16384, 101);
+    WARN ("op-amp clipper THD: low gain " << tl.thdDb() << " dB, high gain " << th.thdDb() << " dB");
+    REQUIRE (th.thdDb() > tl.thdDb() + 6.0);
+    for (double v : run (hi, sine (1.0, 101, 16384, 16384)).y)
+        REQUIRE (std::abs (v) < 8.0);
+}
+
+TEST_CASE ("Transistor fuzz: heavy clipping and bias shift after loud passages", "[modules][circuits]")
+{
+    DistortionModule m;
+    makeDistortion (m, DistortionType::TransistorFuzz, 24.0, 0.5, 0.0, 0.0);
+    const auto x = sine (0.5, 101, 16384, 32768);
+    const auto r = run (m, x);
+    const auto t = analyseTone (r.y.data() + 16384, 16384, 101);
+    WARN ("fuzz THD " << t.thdDb() << " dB");
+    REQUIRE (t.thdDb() > -15.0);
+    for (double v : r.y)
+        REQUIRE (std::isfinite (v));
+    // A burst charges the coupling capacitors through the base-emitter junctions: right after it
+    // a small tone sees shifted operating points (memory), and the circuit recovers within about
+    // 100 ms (the coupling time constants).
+    DistortionModule rest, hit;
+    makeDistortion (rest, DistortionType::TransistorFuzz, 24.0);
+    makeDistortion (hit, DistortionType::TransistorFuzz, 24.0);
+    std::vector<double> quiet (9600), burst (9600);
+    for (std::size_t i = 0; i < quiet.size(); ++i)
+    {
+        const double s = std::sin (kTwoPi * 220.0 * (double) i / kFs);
+        quiet[i] = 0.01 * s;
+        burst[i] = i < 2400 ? 1.0 * s : 0.01 * s;
+    }
+    const auto yq = run (rest, quiet).y, yb = run (hit, burst).y;
+    auto ratioDb = [&] (std::size_t a, std::size_t b) {
+        double eq = 0.0, eb = 0.0;
+        for (std::size_t i = a; i < b; ++i)
+        {
+            eq += yq[i] * yq[i];
+            eb += yb[i] * yb[i];
+        }
+        return 10.0 * std::log10 (eb / eq);
+    };
+    WARN ("fuzz small tone after a burst: " << ratioDb (2600, 3600) << " dB vs rested, 150 ms later " << ratioDb (8600, 9600) << " dB");
+    REQUIRE (std::abs (ratioDb (2600, 3600)) > 1.0);
+    REQUIRE (std::abs (ratioDb (8600, 9600)) < 1.0);
+}
+
+TEST_CASE ("Power amp: sag compresses loud passages; linear reference at small levels", "[modules][circuits]")
+{
+    auto make = [] (DriverModule& m, double sag, double driveDb) {
+        DriverParams p;
+        p.common = enabledCommon (1);
+        p.common.driveDb = driveDb;
+        p.mode = DriverMode::PowerAmp;
+        p.stageGainDb = 0.0;
+        p.sag = sag;
+        m.setShaping (true, 0.5);
+        m.setParameters (p);
+        m.prepare (kFs);
+        configureOversampling (m, 1, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        m.reset(); // snap the drive smoothing: the level change below is the sag alone
+    };
+    DriverModule small;
+    make (small, 0.5, 0.0);
+    const auto r = run (small, sine (1.0e-4, 101, 16384, 16384));
+    const double nd = nullDb (r.y, r.twin, 8192);
+    WARN ("power amp small-signal null " << nd << " dB");
+    REQUIRE (nd < -50.0);
+    DriverModule dry, sag;
+    make (dry, 0.0, 9.0);
+    make (sag, 1.0, 9.0);
+    const auto x = sine (0.8, 101, 16384, 24000);
+    const auto yd = run (dry, x).y, ys = run (sag, x).y;
+    auto rmsAt = [] (const std::vector<double>& y, std::size_t a, std::size_t b) {
+        double e = 0.0;
+        for (std::size_t i = a; i < b; ++i)
+            e += y[i] * y[i];
+        return 10.0 * std::log10 (e / (double) (b - a));
+    };
+    // 162-sample period. The onset passes almost untouched; the sustained tone sags ("bloom").
+    const double onset = rmsAt (ys, 0, 324) - rmsAt (yd, 0, 324);
+    const double held = rmsAt (ys, 21600, 22086) - rmsAt (yd, 21600, 22086);
+    WARN ("power amp with full sag vs none: onset " << onset << " dB, after 0.45 s " << held << " dB");
+    REQUIRE (onset > -0.5);
+    REQUIRE (held < -1.5);
+    const auto t = analyseTone (yd.data() + 7600, 16384, 101);
+    REQUIRE (t.harmonicDb (2) < t.harmonicDb (3) - 20.0); // push-pull: even harmonics cancel
+}
+
+TEST_CASE ("Transformer hysteresis: low frequencies saturate first", "[modules][circuits]")
+{
+    auto thdAt = [] (std::size_t bin) {
+        SaturatorModule m;
+        SaturatorParams p;
+        p.common = enabledCommon (1);
+        p.common.driveDb = 9.0;
+        p.type = SaturatorType::TransformerHysteresis;
+        m.setShaping (true, 0.5);
+        m.setParameters (p);
+        m.prepare (kFs);
+        configureOversampling (m, 1, OversamplingQuality::High);
+        m.setCommon (p.common, 0.0, false);
+        const auto r = run (m, sine (0.5, bin, 16384, 32768));
+        return analyseTone (r.y.data() + 16384, 16384, bin).thdDb();
+    };
+    const double low = thdAt (17), high = thdAt (683); // about 50 Hz and 2 kHz
+    WARN ("transformer hysteresis THD: 50 Hz " << low << " dB, 2 kHz " << high << " dB");
+    REQUIRE (low > high + 15.0);
+}

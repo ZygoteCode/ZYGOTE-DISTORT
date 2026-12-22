@@ -3,6 +3,7 @@
 #include "DSP/Core/Fft.h"
 #include "DSP/Filters/Svf.h"
 #include "DSP/Modules/ModuleBase.h"
+#include "DSP/Nonlinear/CircuitModels.h"
 #include "DSP/Nonlinear/HarmonicShaper.h"
 
 #include <vector>
@@ -70,6 +71,9 @@ private:
         Svf hp1, lp1, hp2, lp2;
         std::vector<double> fmLine;
         int fmWrite = 0;
+        DiodeClipperWdf diode;   // linear counterparts of the circuit models
+        OpAmpClipperWdf opamp;
+        TransistorFuzz fuzz;
     };
     /** Short-time Fourier transform of one channel (Hann analysis and synthesis, 75 % overlap):
         the output is the input frame-processed and exactly kSpectralFrame samples late. */
@@ -86,6 +90,9 @@ private:
         HarmonicShaper main, dense, ceiling, stage2, stage3, pre;
         Stft stft;
         double chebEnv = 0.0;
+        DiodeClipperWdf diode;
+        OpAmpClipperWdf opamp;
+        TransistorFuzz fuzz;
         TiltFilter emphasis, deEmphasis;
         Svf interHp1, interLp1, interHp2, interLp2;          // cascade, at the module rate
         Svf feedbackLp;
@@ -99,6 +106,12 @@ private:
     };
 
     [[nodiscard]] bool isShaperType() const noexcept;
+    [[nodiscard]] bool isCircuitType() const noexcept
+    {
+        return params.type == DistortionType::DiodeClipper || params.type == DistortionType::OpAmpClipper
+               || params.type == DistortionType::TransistorFuzz;
+    }
+    void configureCircuits() noexcept;
     [[nodiscard]] bool spectralActive() const noexcept
     {
         return params.type == DistortionType::FftSpectral && configuredDepth >= kSpectralDepth;
@@ -118,6 +131,8 @@ private:
     Fft spectralFft;
     std::vector<double> window;
     double chebAttack = 0.0, chebRelease = 0.0;
+    DistortionType circuitType = DistortionType::Count;
+    double circuitShape = -1.0, circuitSymmetry = -2.0, circuitBias = -2.0, circuitRate = 0.0;
 };
 
 } // namespace zygote::distort::dsp

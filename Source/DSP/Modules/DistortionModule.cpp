@@ -19,6 +19,10 @@ int DistortionModule::autoStagesAt48k (DistortionType t) noexcept
             return 0; // the aliasing is the effect
         case DistortionType::FftSpectral:
             return 0; // bins are processed directly: nothing to oversample
+        case DistortionType::DiodeClipper:
+        case DistortionType::OpAmpClipper:
+        case DistortionType::TransistorFuzz:
+            return 2; // exponential junctions: about 4x 48 kHz
         case DistortionType::HardClip:
         case DistortionType::Foldback:
         case DistortionType::Wavefold:
@@ -57,6 +61,9 @@ bool DistortionModule::isShaperType() const noexcept
         case DistortionType::SampleRateReduction:
         case DistortionType::FrequencyModulation:
         case DistortionType::FftSpectral:
+        case DistortionType::DiodeClipper:
+        case DistortionType::OpAmpClipper:
+        case DistortionType::TransistorFuzz:
             return false;
         default:
             return true;
@@ -68,6 +75,8 @@ int DistortionModule::coreDelayUsed() const noexcept
     // Every path ends with the ceiling shaper (one sample).
     if (spectralActive())
         return kSpectralFrame + 1;
+    if (isCircuitType())
+        return 1; // the circuit solves within the sample; the output ceiling adds one
     switch (params.type)
     {
         case DistortionType::MultiStage:
@@ -124,6 +133,9 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
         case DistortionType::Dynamic:             curve = ShapeType::KneeClip; sp.knee = 0.05 + 0.95 * clamp01 (p.knee); break;
         case DistortionType::Spectral:            curve = ShapeType::KneeClip; sp.knee = 0.05 + 0.95 * clamp01 (p.knee); break;
         case DistortionType::FftSpectral:         curve = ShapeType::KneeClip; sp.knee = 0.5; break; // fallback while not configured
+        case DistortionType::DiodeClipper:
+        case DistortionType::OpAmpClipper:
+        case DistortionType::TransistorFuzz:      curve = ShapeType::Tanh; break; // the circuit is the curve
         default:                                  curve = ShapeType::Tanh; break;
     }
     const double sym = std::clamp (p.symmetry, -1.0, 1.0);
@@ -172,6 +184,16 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     // from -6 dB to +18 dB); Tone adds to it.
     emphasisDb = std::clamp (p.toneTilt, -12.0, 12.0) + (t == DistortionType::Spectral ? 6.0 + (clamp01 (p.shape) - 0.5) * 24.0 : 0.0);
     feedbackNorm = std::clamp (p.feedback, -0.95, 0.95);
+    if (isCircuitType()
+        && (p.type != circuitType || p.shape != circuitShape || p.symmetry != circuitSymmetry || p.bias != circuitBias || osRate != circuitRate))
+    {
+        circuitType = p.type;
+        circuitShape = p.shape;
+        circuitSymmetry = p.symmetry;
+        circuitBias = p.bias;
+        circuitRate = osRate;
+        configureCircuits();
+    }
     for (auto& c : ch)
     {
         c.emphasis.setup (1000.0, emphasisDb, osRate);
@@ -186,6 +208,26 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
             l.deEmphasis.setup (1000.0, -emphasisDb, osRate);
             l.lp1.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
             l.lp2.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
+        }
+    }
+}
+
+void DistortionModule::configureCircuits() noexcept
+{
+    // Diode clipper: Shape sets the corner (1.5 .. 15 kHz); Symmetry > 0 doubles the diodes on one
+    // side. Op-amp clipper: Shape is the gain pot. Fuzz: Bias moves the transistors' operating points.
+    const bool asym = params.symmetry > 0.05;
+    const double toneHz = 1500.0 * std::pow (10.0, clamp01 (params.shape));
+    for (auto& c : ch)
+    {
+        c.diode.configure (osRate, toneHz, asym);
+        c.opamp.configure (osRate, clamp01 (params.shape), asym);
+        c.fuzz.configure (osRate, 0.5 + 0.5 * std::clamp (params.bias, -1.0, 1.0));
+        for (auto& l : c.lin)
+        {
+            l.diode.configure (osRate, toneHz, asym);
+            l.opamp.configure (osRate, clamp01 (params.shape), asym);
+            l.fuzz.configure (osRate, 0.5 + 0.5 * std::clamp (params.bias, -1.0, 1.0));
         }
     }
 }
@@ -219,6 +261,7 @@ void DistortionModule::allocateModule()
 void DistortionModule::prepareModule() noexcept
 {
     configuredDepth = depthFor (params.type);
+    circuitRate = 0.0; // the circuits are reconfigured for the new rate
     chebAttack = std::exp (-1.0 / (0.0005 * osRate));
     chebRelease = std::exp (-1.0 / (0.150 * osRate));
     for (auto& c : ch)
@@ -257,6 +300,15 @@ void DistortionModule::resetModule() noexcept
         c.envelope.reset();
         c.ctrlEnv = 0.0;
         c.chebEnv = 0.0;
+        c.diode.reset();
+        c.opamp.reset();
+        c.fuzz.reset();
+        for (auto& l : c.lin)
+        {
+            l.diode.reset();
+            l.opamp.reset();
+            l.fuzz.reset();
+        }
         auto& st = c.stft;
         std::fill (st.in.begin(), st.in.end(), 0.0);
         std::fill (st.acc.begin(), st.acc.end(), 0.0);
@@ -450,6 +502,11 @@ void DistortionModule::beginBlock (const double* const* io, int numChannels, int
                         gain *= 1.0 - clamp01 (params.shape);
                     break;
                 }
+                case DistortionType::DiodeClipper:
+                case DistortionType::OpAmpClipper:
+                case DistortionType::TransistorFuzz:
+                    gain = std::pow (g, 1.0 - compensation); // circuit models are normalised to unity
+                    break;
                 case DistortionType::Feedback:
                 default:
                 {
@@ -547,6 +604,19 @@ double DistortionModule::core (int c, double x, int i) noexcept
             y = fractionalRead (s.fmLine, s.fmWrite, std::clamp (d, 1.0, (double) size - 4.0));
             break;
         }
+        case DistortionType::DiodeClipper:
+        case DistortionType::OpAmpClipper:
+        case DistortionType::TransistorFuzz:
+        {
+            // Circuit models: the drive is the input level; g^(-k) is the drive compensation.
+            const double in = x / thresholdLin;
+            const double comp = s.gain[(std::size_t) i] / g;
+            const double v = params.type == DistortionType::DiodeClipper   ? s.diode.process (g * in)
+                             : params.type == DistortionType::OpAmpClipper ? s.opamp.process (g * in)
+                                                                           : s.fuzz.process (g * in);
+            y = v * comp * thresholdLin;
+            break;
+        }
         case DistortionType::FftSpectral:
             if (spectralActive())
             {
@@ -634,6 +704,16 @@ double DistortionModule::coreLinearSample (int c, double x, int i, int path) noe
         case DistortionType::RingModulation:
         case DistortionType::SampleRateReduction:
             return x * g1;
+        case DistortionType::DiodeClipper:
+        case DistortionType::OpAmpClipper:
+        case DistortionType::TransistorFuzz:
+        {
+            const double g = s.g[(std::size_t) i];
+            const double v = params.type == DistortionType::DiodeClipper   ? l.diode.processLinear (g * x)
+                             : params.type == DistortionType::OpAmpClipper ? l.opamp.processLinear (g * x)
+                                                                           : l.fuzz.processLinear (g * x);
+            return v * g1 / g;
+        }
         case DistortionType::FftSpectral:
             if (spectralActive())
                 return x; // the effect reshapes spectra; its linear part is the delayed input

@@ -51,11 +51,12 @@ DIST_TYPES = ["Soft Clip", "Hard Clip", "Symmetric Clip", "Asymmetric Clip", "Tu
               "Transistor-Inspired", "Foldback", "Wavefold", "Rectifier", "Full-Wave Rectification",
               "Half-Wave Rectification", "Polynomial", "Chebyshev", "Sine Shaper", "Quantization", "Bit Reduction",
               "Sample Rate Reduction", "Ring Modulation", "Frequency Modulation", "Feedback", "Multi-Stage", "Dynamic",
-              "Spectral", "FFT Spectral"]
-DRV_MODES = ["Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme", "Triode (WDF)"]
+              "Spectral", "FFT Spectral", "Diode Clipper (WDF)", "Op-Amp Clipper (WDF)", "Transistor Fuzz"]
+DRV_MODES = ["Clean", "Warm", "Tube", "Solid State", "Transformer", "Push", "Crunch", "Heavy", "Extreme", "Triode (WDF)",
+             "Power Amp (Sag)"]
 EXC_MODES = ["Air", "Presence", "Body", "Detail", "Vocal Clarity", "Transient", "Low-End Harmonics", "Mastering"]
 SAT_TYPES = ["Tube", "Tape", "Transformer", "Console", "Diode", "Transistor", "Soft", "Asymmetric", "Dynamic",
-             "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel", "Tape Hysteresis"]
+             "Frequency-Dependent", "Multi-Stage", "Harmonic", "Parallel", "Tape Hysteresis", "Transformer Hysteresis"]
 CHOICES = {
     "distType": DIST_TYPES, "drvMode": DRV_MODES, "excMode": EXC_MODES, "satType": SAT_TYPES,
     "intelligence": ["Manual", "Assisted", "Adaptive", "Conservative", "Creative"],

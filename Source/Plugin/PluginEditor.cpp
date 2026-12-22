@@ -89,7 +89,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
         c::distortion);
     modulePages[1] = std::make_unique<ui::ParamPage> (
         vts, moduleIds ("drv", { "drvMode", "drvStages", "drvStageGain", "drvBias", "drvHeadroom", "drvLoad", "drvTone", "drvPresence",
-                                 "drvLow", "drvHigh", "drvCompression", "drvSag", "drvCoupling" }),
+                                 "drvLow", "drvHigh", "drvCompression", "drvSag", "drvFeedback", "drvCoupling" }),
         c::driver);
     modulePages[2] = std::make_unique<ui::ParamPage> (
         vts, moduleIds ("exc", { "excMode", "excAmount", "excOrder", "excEvenOdd", "excShift", "excWidth",
@@ -780,6 +780,10 @@ void ZygoteDistortEditor::refreshFromProcessor()
     const bool tapeH = juce::roundToInt (rawValue ("satType")) == (int) dsp::SaturatorType::TapeHysteresis;
     modulePages[3]->setRelevant ("satWow", tapeH);
     modulePages[3]->setRelevant ("satFlutter", tapeH);
+    const bool powerAmp = juce::roundToInt (rawValue ("drvMode")) == (int) dsp::DriverMode::PowerAmp;
+    modulePages[1]->setRelevant ("drvFeedback", powerAmp);
+    modulePages[1]->setRelevant ("drvStages", ! powerAmp); // one push-pull stage
+    modulePages[1]->setRelevant ("drvCoupling", ! powerAmp);
     dist.setRelevant ("distChebLock", type == DistortionType::Chebyshev);
     for (const char* id : { "sendPoint", "sendAmount", "returnAmount" })
         outputPage->setRelevant (id, gs.topology == dsp::Topology::SendReturn);

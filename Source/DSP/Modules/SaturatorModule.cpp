@@ -15,6 +15,8 @@ int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
 {
     if (t == SaturatorType::TapeHysteresis) // the magnetisation curve is sharp: about 4x 48 kHz
         return baseRate >= 150000.0 ? 0 : (baseRate >= 75000.0 ? 1 : 2);
+    if (t == SaturatorType::TransformerHysteresis) // low-frequency flux: about 2x 48 kHz
+        return baseRate >= 75000.0 ? 0 : 1;
     if (t == SaturatorType::Transformer || baseRate >= 75000.0)
         return 0;
     return 1;
@@ -22,7 +24,7 @@ int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
 
 int SaturatorModule::coreDelayUsed() const noexcept
 {
-    if (params.type == SaturatorType::TapeHysteresis)
+    if (params.type == SaturatorType::TapeHysteresis || params.type == SaturatorType::TransformerHysteresis)
         return 0; // the magnetisation follows the field within the sample
     return params.type == SaturatorType::MultiStage ? stagesUsed : 1;
 }
@@ -154,6 +156,7 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
         }
         case SaturatorType::Parallel:    curve = ShapeType::AsymSoft; a0 = 0.7; driveScale = 4.0; residualScale *= 0.5; break;
         case SaturatorType::TapeHysteresis: curve = ShapeType::Tanh; break; // the curve is the magnetisation model
+        case SaturatorType::TransformerHysteresis: curve = ShapeType::Tanh; break;
         case SaturatorType::Count:       break;
     }
     if (p.type == SaturatorType::Transistor)
@@ -189,7 +192,7 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
 
     thresholdLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
     noiseLin = p.noiseDb > -119.0 ? dbToAmplitude (std::clamp (p.noiseDb, -120.0, -30.0)) : 0.0;
-    if (p.type == SaturatorType::TapeHysteresis)
+    if (p.type == SaturatorType::TapeHysteresis || p.type == SaturatorType::TransformerHysteresis)
     {
         // Softness widens the magnetisation curve, Density widens the hysteresis loop.
         const double a = 0.045 + 0.06 * clamp01 (p.softness);
@@ -349,6 +352,7 @@ void SaturatorModule::beginBlock (const double* const* io, int numChannels, int 
             {
                 case SaturatorType::Transformer:
                 case SaturatorType::TapeHysteresis:
+                case SaturatorType::TransformerHysteresis:
                     s.gain[(std::size_t) i] = std::pow (g, 1.0 - compensation);
                     break;
                 case SaturatorType::MultiStage:
@@ -422,6 +426,20 @@ double SaturatorModule::core (int c, double x, int i) noexcept
         {
             const double m = tapeOutput (s, g * in * hScale);
             y = m * outScale * std::pow (g, -compensation);
+            break;
+        }
+        case SaturatorType::TransformerHysteresis:
+        {
+            // The core's flux (leaky integral of the driven signal, unity at 100 Hz) magnetises a
+            // hysteretic core; the deviation from linear magnetisation returns through the inverse
+            // of the integrator: low frequencies saturate first, with the loop's phase memory.
+            const double u = g * in;
+            s.flux = fluxPole * s.flux + fluxCoeff * u;
+            const double m = tapeOutput (s, s.flux * hScale) * outScale; // small signal: m = flux
+            const double r = m - s.flux;
+            const double back = (r - fluxPole * s.residualPrev) / fluxCoeff;
+            s.residualPrev = r;
+            y = std::pow (g, -compensation) * (u + back);
             break;
         }
         case SaturatorType::MultiStage:
@@ -505,6 +523,7 @@ double SaturatorModule::coreLinearSample (int c, double x, int i, int path) noex
         }
         case SaturatorType::Transformer:
         case SaturatorType::TapeHysteresis:
+        case SaturatorType::TransformerHysteresis:
             return x * s.gain[(std::size_t) i];
         default:
         {
