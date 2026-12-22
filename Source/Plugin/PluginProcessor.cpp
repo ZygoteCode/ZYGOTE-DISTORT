@@ -110,6 +110,7 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
     engineParams.lane = decodeLaneCode (laneCode.load());
     reader.read (engineParams);
     engine->setParameters (engineParams);
+    engine->setNonRealtime (isNonRealtime()); // Max Quality Offline applies from this prepare
     engine->prepare (sampleRate, block, juce::jmax (1, getMainBusNumInputChannels()));
     meters.latency.store (engine->getLatencySamples(), std::memory_order_relaxed);
     setLatencySamples (engine->getLatencySamples());
@@ -117,6 +118,12 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
 }
 
 void ZygoteDistortProcessor::releaseResources() {}
+
+void ZygoteDistortProcessor::setNonRealtime (bool isNonRealtime) noexcept
+{
+    AudioProcessor::setNonRealtime (isNonRealtime);
+    engine->setNonRealtime (isNonRealtime); // takes effect at the next prepareToPlay()
+}
 
 void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool forceBypass) noexcept
 {

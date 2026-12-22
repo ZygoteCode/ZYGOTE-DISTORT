@@ -124,6 +124,20 @@ public:
     /** MIDI note for the next process() call (sample offset from its start; any order; at most
         256 per call, the rest is ignored). */
     void addMidiNote (int sampleOffset, bool noteOn, int note, int velocity) noexcept;
+    /** Offline (non-real-time) rendering, as the host says; read at the next prepare(), where
+        the Max Quality Offline setting then raises the Auto oversampling and the filter quality
+        (the latency is reported again by prepare()). */
+    void setNonRealtime (bool offline) noexcept { pendingOffline = offline; }
+    [[nodiscard]] bool offlineBoostActive() const noexcept { return offlineBoost; }
+    /** Oversampling factor a module of a band runs at in the active configuration (1 when the
+        module is off); for measurement reports. */
+    [[nodiscard]] int oversamplingFactor (ModuleId m, int band = 0) const noexcept
+    {
+        const auto& c = slots[(std::size_t) active].cfg;
+        if (band < 0 || band >= c.bands || ! c.enabled[(std::size_t) m])
+            return 1;
+        return 1 << c.stages[(std::size_t) band][(std::size_t) m];
+    }
     /** Band worker statistics: worker threads, jobs they ran, jobs the calling thread ran. */
     [[nodiscard]] int workerThreads() const noexcept { return workers.size(); }
     [[nodiscard]] long long jobsOnWorkers() const noexcept { return workers.jobsOnWorkers(); }
@@ -334,6 +348,7 @@ private:
     MaskingModel masking;
     SourceClassifier classifier;
     BandWorkers workers;
+    bool pendingOffline = false, offlineBoost = false;
     BudgetProfile effectiveProfile (const ZhiaParams& z) const noexcept;
     std::array<HarmonicShaper, kMaxChannels> ceiling {};
     double ceilingLimit = 1000.0;

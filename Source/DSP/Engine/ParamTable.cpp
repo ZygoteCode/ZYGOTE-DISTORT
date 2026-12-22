@@ -1,6 +1,7 @@
 #include "DSP/Engine/ParamTable.h"
 
 #include "DSP/Engine/Modulation.h"
+#include "DSP/Filters/Crossover.h"
 
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,7 @@ namespace
              [] (EngineParams& p, int, float v) { p.monitorModule = (ModuleId) idx (v); });
         B.b ("ceilingOn", "Ceiling On", "Global", false, [] (EngineParams& p, int, float v) { p.ceilingEnabled = on (v); });
         B.b ("multithreading", "Multithreading", "Global", true, [] (EngineParams& p, int, float v) { p.multithreading = on (v); });
+        B.b ("offlineQuality", "Max Quality Offline", "Global", false, [] (EngineParams& p, int, float v) { p.offlineMaxQuality = on (v); });
         B.f ("ceiling", "Ceiling", "Global", -24, 0, -0.3f, "dB", [] (EngineParams& p, int, float v) { p.ceilingDb = v; });
         B.c ("osQuality", "Oversampling Filter", "Global", { "High", "Low Latency", "Minimum Phase", "Ultra" }, 0,
              [] (EngineParams& p, int, float v) { p.oversamplingQuality = idx (v); });
@@ -118,8 +120,9 @@ namespace
         B.f ("feedbackTone", "Feedback Tone", "Routing", 200, 16000, 4000, "Hz", [] (EngineParams& p, int, float v) { p.feedbackToneHz = v; }, 2000.0f);
         B.i ("bands", "Bands", "Bands", 1, 8, 1, [] (EngineParams& p, int, float v) { p.bands = idx (v); });
         B.c ("xoverSlope", "Crossover Slope", "Bands",
-             { "24 dB/oct (LR4)", "48 dB/oct (LR8)", "6 dB/oct (Butterworth)", "18 dB/oct (Butterworth)", "Linear Phase" }, 0,
-             [] (EngineParams& p, int, float v) { p.crossoverType = std::clamp (idx (v), 0, 4); });
+             { "24 dB/oct (LR4)", "48 dB/oct (LR8)", "6 dB/oct (Butterworth)", "18 dB/oct (Butterworth)", "Linear Phase",
+               "Linear Phase (Low Latency)" }, 0,
+             [] (EngineParams& p, int, float v) { p.crossoverType = std::clamp (idx (v), 0, (int) CrossoverType::Count - 1); });
         static constexpr float xoDefaults[7] = { 120, 400, 1200, 3000, 6000, 10000, 15000 };
         for (int k = 0; k < 7; ++k)
             B.f ("xover" + std::to_string (k + 1), "Crossover " + std::to_string (k + 1), "Bands", 20, 20000, xoDefaults[k], "Hz",

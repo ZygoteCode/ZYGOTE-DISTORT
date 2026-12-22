@@ -892,3 +892,39 @@ TEST_CASE ("Multithreaded bands give bit-identical output, whatever the block si
         REQUIRE (b[(std::size_t) c] == b2[(std::size_t) c]);
     }
 }
+
+TEST_CASE ("Max Quality Offline: identical unless asked; when asked, more oversampling, less aliasing", "[engine][offline]")
+{
+    EngineParams p;
+    p.distortion.common.enabled = true;
+    p.distortion.common.driveDb = 24.0;
+    p.distortion.type = DistortionType::HardClip;
+    p.antialias = false;
+    const auto x = sineSignal (49152, 2321, 16384, 0.5); // 6.8 kHz, coherent: its harmonics fold back
+    auto rt = makeEngine (p);
+    const auto yRt = render (*rt, x, 512);
+    // Offline without the setting: bit-identical.
+    auto e = std::make_unique<ZhiaEngine>();
+    e->setParameters (p);
+    e->setNonRealtime (true);
+    e->prepare (kFs, 512, 2);
+    REQUIRE_FALSE (e->offlineBoostActive());
+    REQUIRE (e->getLatencySamples() == rt->getLatencySamples());
+    REQUIRE (render (*e, x, 512)[0] == yRt[0]);
+    // With it: longer filters, higher Auto factor, lower aliasing.
+    p.offlineMaxQuality = true;
+    auto off = std::make_unique<ZhiaEngine>();
+    off->setParameters (p);
+    off->setNonRealtime (true);
+    off->prepare (kFs, 512, 2);
+    REQUIRE (off->offlineBoostActive());
+    REQUIRE (off->getLatencySamples() > rt->getLatencySamples());
+    const auto yOff = render (*off, x, 512);
+    auto aliasDb = [] (const std::vector<float>& y) {
+        const std::vector<double> v (y.begin() + 32768, y.begin() + 49152);
+        return analyseTone (v.data(), v.size(), 2321).inharmonicDb();
+    };
+    const double aRt = aliasDb (yRt[0]), aOff = aliasDb (yOff[0]);
+    WARN ("hard clip of a 6.8 kHz tone, aliasing: real time " << aRt << " dB, offline max quality " << aOff << " dB");
+    REQUIRE (aOff < aRt - 10.0);
+}

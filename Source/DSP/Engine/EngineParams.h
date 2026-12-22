@@ -387,6 +387,7 @@ struct EngineParams
     bool ceilingEnabled = false;
     bool bypass = false;
     bool multithreading = true;    // bands shared out over worker threads (identical output)
+    bool offlineMaxQuality = false;// offline renders: Auto oversampling 4x higher, High filters -> Ultra
 };
 
 const char* moduleName (ModuleId) noexcept;

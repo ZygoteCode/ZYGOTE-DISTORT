@@ -280,6 +280,8 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
         c.lane[(std::size_t) m] = p.lane[(std::size_t) m] != 0 ? 1 : 0;
     c.enabled = { p.distortion.common.enabled, p.driver.common.enabled, p.exciter.common.enabled, p.saturator.common.enabled };
     c.quality = std::clamp (p.oversamplingQuality, 0, (int) OversamplingQuality::Count - 1);
+    if (offlineBoost && c.quality == (int) OversamplingQuality::High)
+        c.quality = (int) OversamplingQuality::Ultra; // offline: the longest filters
     c.bands = std::clamp (p.bands, 1, kMaxBands);
     c.crossoverType = std::clamp (p.crossoverType, 0, (int) CrossoverType::Count - 1);
     c.cabinet = std::clamp (p.cabinetModel, 0, (int) Cabinet::ModelCount - 1);
@@ -291,6 +293,10 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
         {
             c.use[(std::size_t) b][(std::size_t) m] = p.band[(std::size_t) b].useModule[(std::size_t) m];
             c.stages[(std::size_t) b][(std::size_t) m] = c.enabled[(std::size_t) m] ? stagesFor (p, (ModuleId) m, b) : 0;
+            // Offline at maximum quality: Auto oversampling two stages (4x) higher where it
+            // oversamples at all (an explicit factor is the user's choice and stays).
+            if (offlineBoost && commonOf (p, m).oversampling == 0 && c.stages[(std::size_t) b][(std::size_t) m] > 0)
+                c.stages[(std::size_t) b][(std::size_t) m] = std::min (c.stages[(std::size_t) b][(std::size_t) m] + 2, Oversampler::kMaxStages);
             c.depth[(std::size_t) b][(std::size_t) m] = depthOf (p, (ModuleId) m, c.stages[(std::size_t) b][(std::size_t) m], fs);
         }
         c.bandStereo[(std::size_t) b] = (int) p.band[(std::size_t) b].stereo < (int) BandStereo::Count ? p.band[(std::size_t) b].stereo
@@ -400,6 +406,7 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     ceilingSettings.version = HarmonicShaper::nextVersion();
     appliedLowPreserve = -1.0;
     appliedHarmEq.tiltDb = 1.0e9; // force the first configuration
+    offlineBoost = pendingOffline && params.offlineMaxQuality;
     prepared = true;
     forceModuleUpdate = true;
     applyParameters (params);

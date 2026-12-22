@@ -110,7 +110,7 @@ double peakDb (const tools::AudioData& a, int channels)
 int usage()
 {
     std::fprintf (stderr, "usage: zdist_render --in in.wav --out out.wav [--block N] [--set id=value ...] [--setfile file] "
-                          "[--order a,b,c,d] [--lanes a,b,c,d] [--bpm tempo] [--snapshot A|B|C=setfile] [--report report.json]\n");
+                          "[--order a,b,c,d] [--lanes a,b,c,d] [--bpm tempo] [--snapshot A|B|C=setfile] [--offline] [--report report.json]\n");
     return 2;
 }
 } // namespace
@@ -124,6 +124,7 @@ int main (int argc, char** argv)
                                                         dsp::ModuleId::Exciter };
     std::array<int, dsp::kNumModules> lanes { 0, 0, 1, 1 };
     double bpm = 0.0; // 0: transport stopped (the synchronised sources run at 120 bpm)
+    bool offline = false; // render as a host's offline bounce (Max Quality Offline applies)
     std::array<std::vector<float>, 3> snapshots;
     auto readSetFile = [] (const std::string& path, std::vector<float>& values) -> bool {
         std::ifstream file (path);
@@ -196,6 +197,8 @@ int main (int argc, char** argv)
                 values[(std::size_t) k] = v;
             }
         }
+        else if (a == "--offline")
+            offline = true;
         else if (a == "--bpm")
             bpm = std::clamp (std::atof (next().c_str()), 0.0, 999.0);
         else if (a == "--snapshot")
@@ -210,6 +213,16 @@ int main (int argc, char** argv)
                 std::fprintf (stderr, "cannot read snapshot '%s'\n", kv.c_str());
                 return 2;
             }
+        }
+        else if (a == "--choices")
+        {
+            // Prints the choices of a parameter, one per line (for the measurement scripts).
+            const int k = dsp::findParam (next());
+            if (k < 0)
+                return 2;
+            for (const auto& c : dsp::paramTable()[(std::size_t) k].choices)
+                std::printf ("%s\n", c.c_str());
+            return 0;
         }
         else if (a == "--version")
         {
@@ -238,6 +251,7 @@ int main (int argc, char** argv)
     const double inLufs = integratedLufs (audio, channels), inPeak = peakDb (audio, channels);
     engine->setParameterValues (values.data(), (int) values.size());
     engine->setParameters (params);
+    engine->setNonRealtime (offline);
     engine->prepare (audio.sampleRate, block, channels);
     for (int k = 0; k < 3; ++k)
         if (! snapshots[(std::size_t) k].empty())
@@ -283,7 +297,10 @@ int main (int argc, char** argv)
           << ",\n  \"harmonicRatioDb\": " << m.harmonicRatioDb << ",\n  \"budgetReductionDb\": " << m.budgetReductionDb
           << ",\n  \"autoGainDb\": " << m.autoGainDb << ",\n  \"source\": \"" << dsp::SourceClassifier::name (m.source)
           << "\",\n  \"sourceConfidence\": " << m.sourceConfidence << ",\n  \"maskedShare\": " << m.maskedShare
-          << ",\n  \"audibleDb\": " << m.audibleDb << "\n}\n";
+          << ",\n  \"audibleDb\": " << m.audibleDb << ",\n  \"oversampling\": { \"distortion\": "
+          << engine->oversamplingFactor (dsp::ModuleId::Distortion) << ", \"driver\": " << engine->oversamplingFactor (dsp::ModuleId::Driver)
+          << ", \"exciter\": " << engine->oversamplingFactor (dsp::ModuleId::Exciter) << ", \"saturator\": "
+          << engine->oversamplingFactor (dsp::ModuleId::Saturator) << " }\n}\n";
     }
     std::printf ("latency %d\n", engine->getLatencySamples());
     return 0;

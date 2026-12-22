@@ -96,7 +96,8 @@ enum class CrossoverType : int
     LR8,          // Linkwitz-Riley 48 dB/oct: low + high = two 2nd-order all-passes
     BW6,          // Butterworth 6 dB/oct: low + high = 1 exactly (no phase change at all)
     BW18,         // Butterworth 18 dB/oct: low + high = 2nd-order all-pass (Q 1)
-    LinearPhase,  // FIR low-passes, bands by subtraction: the sum is a pure delay
+    LinearPhase,  // FIR low-passes, bands by subtraction: the sum is a pure delay (about 21 ms)
+    LinearPhaseLow, // the same with filters a quarter as long: about 6 ms, transitions about 4x wider
     Count
 };
 
@@ -225,34 +226,27 @@ class LinearPhaseSplitter
 public:
     static constexpr int kMaxSplits = 7;
 
+    /** Taps of the standard (about 21 ms) and low-latency (about 6 ms) designs at a rate. */
+    static int tapsFor (double sampleRate, bool lowLatency) noexcept
+    {
+        if (lowLatency)
+            return sampleRate <= 50000.0 ? 511 : (sampleRate <= 100000.0 ? 1023 : 2047);
+        return sampleRate <= 50000.0 ? 1985 : 3969;
+    }
+
     void prepare (double sampleRate)
     {
         fs = sampleRate > 0.0 ? sampleRate : 48000.0;
-        taps = fs <= 50000.0 ? 1985 : 3969; // about 21 ms of latency; transition about 110 Hz at 48 kHz
-        window.resize ((std::size_t) taps);
-        const double beta = 0.1102 * (70.0 - 8.7);
-        const double c = 0.5 * (double) (taps - 1);
-        auto i0 = [] (double x) {
-            double sum = 1.0, term = 1.0;
-            const double q = 0.25 * x * x;
-            for (int k = 1; k < 64; ++k)
-            {
-                term *= q / ((double) k * (double) k);
-                sum += term;
-                if (term < 1.0e-17 * sum)
-                    break;
-            }
-            return sum;
-        };
-        const double i0b = i0 (beta);
-        for (int i = 0; i < taps; ++i)
-        {
-            const double r = ((double) i - c) / c;
-            window[(std::size_t) i] = i0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0b;
-        }
-        design.resize ((std::size_t) taps);
-        conv.prepare (taps, kMaxSplits);
-        delay.prepare (latency() + 1);
+        // Transition about 110 Hz at 48 kHz (standard), about 400 Hz (low latency).
+        longTaps = tapsFor (fs, false);
+        shortTaps = tapsFor (fs, true);
+        makeWindow (longWindow, longTaps);
+        makeWindow (shortWindow, shortTaps);
+        taps = longTaps;
+        lowLatency = false;
+        design.resize ((std::size_t) longTaps);
+        conv.prepare (longTaps, kMaxSplits);
+        delay.prepare (longLatency() + 1);
         delay.setDelay (latency());
         applied.fill (-1.0);
         target.fill (-1.0);
@@ -267,8 +261,16 @@ public:
 
     [[nodiscard]] int latency() const noexcept { return (taps - 1) / 2 + PartitionedConvolver::latency(); }
 
-    void setup (int numBands, const double* crossoverHz) noexcept
+    void setup (int numBands, const double* crossoverHz, bool shortFilters = false) noexcept
     {
+        if (shortFilters != lowLatency)
+        {
+            // Another length: every filter is redesigned and the band delays change together.
+            lowLatency = shortFilters;
+            taps = lowLatency ? shortTaps : longTaps;
+            delay.setDelay (latency());
+            applied.fill (-1.0);
+        }
         bands = std::clamp (numBands, 1, kMaxSplits + 1);
         conv.setNumFilters (bands - 1);
         for (int k = 0; k < bands - 1; ++k)
@@ -294,6 +296,32 @@ public:
     }
 
 private:
+    [[nodiscard]] int longLatency() const noexcept { return (longTaps - 1) / 2 + PartitionedConvolver::latency(); }
+    static void makeWindow (std::vector<double>& w, int n)
+    {
+        w.resize ((std::size_t) n);
+        const double beta = 0.1102 * (70.0 - 8.7);
+        const double c = 0.5 * (double) (n - 1);
+        auto i0 = [] (double x) {
+            double sum = 1.0, term = 1.0;
+            const double q = 0.25 * x * x;
+            for (int k = 1; k < 64; ++k)
+            {
+                term *= q / ((double) k * (double) k);
+                sum += term;
+                if (term < 1.0e-17 * sum)
+                    break;
+            }
+            return sum;
+        };
+        const double i0b = i0 (beta);
+        for (int i = 0; i < n; ++i)
+        {
+            const double r = ((double) i - c) / c;
+            w[(std::size_t) i] = i0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0b;
+        }
+    }
+
     void designOnePending() noexcept
     {
         for (int k = 0; k < bands - 1; ++k)
@@ -302,6 +330,7 @@ private:
                 continue;
             const double fc = std::clamp (target[(std::size_t) k], 10.0, 0.45 * fs) / fs;
             const double c = 0.5 * (double) (taps - 1);
+            const auto& window = lowLatency ? shortWindow : longWindow;
             double sum = 0.0;
             for (int i = 0; i < taps; ++i)
             {
@@ -311,8 +340,8 @@ private:
                 design[(std::size_t) i] = 2.0 * fc * sinc * window[(std::size_t) i];
                 sum += design[(std::size_t) i];
             }
-            for (auto& v : design)
-                v /= sum; // DC gain exactly 1
+            for (int i = 0; i < taps; ++i)
+                design[(std::size_t) i] /= sum; // DC gain exactly 1
             conv.setFilter (k, design.data(), taps);
             applied[(std::size_t) k] = target[(std::size_t) k];
             return; // one per block
@@ -320,8 +349,9 @@ private:
     }
 
     double fs = 48000.0;
-    int taps = 1985, bands = 1;
-    std::vector<double> window, design;
+    int taps = 1985, longTaps = 1985, shortTaps = 511, bands = 1;
+    bool lowLatency = false;
+    std::vector<double> longWindow, shortWindow, design;
     PartitionedConvolver conv;
     DelayLine delay;
     std::array<double, kMaxSplits> applied {}, target {};
@@ -344,9 +374,9 @@ public:
     {
         bands = std::clamp (numBands, 1, kMaxBands);
         type = t;
-        if (t == CrossoverType::LinearPhase)
+        if (isLinearPhase (t))
         {
-            linear.setup (bands, crossoverHz);
+            linear.setup (bands, crossoverHz, t == CrossoverType::LinearPhaseLow);
             return;
         }
         for (int s = 0; s < bands - 1; ++s)
@@ -369,12 +399,16 @@ public:
 
     [[nodiscard]] int numBands() const noexcept { return bands; }
     /** Delay of the bands relative to the input (linear phase with more than one band only). */
-    [[nodiscard]] int latency() const noexcept { return type == CrossoverType::LinearPhase && bands > 1 ? linear.latency() : 0; }
+    [[nodiscard]] int latency() const noexcept { return isLinearPhase (type) && bands > 1 ? linear.latency() : 0; }
     [[nodiscard]] static int latencyFor (int numBands, CrossoverType t, double sampleRate) noexcept
     {
-        if (t != CrossoverType::LinearPhase || numBands <= 1)
+        if (! isLinearPhase (t) || numBands <= 1)
             return 0;
-        return ((sampleRate <= 50000.0 ? 1985 : 3969) - 1) / 2 + PartitionedConvolver::latency();
+        return (LinearPhaseSplitter::tapsFor (sampleRate, t == CrossoverType::LinearPhaseLow) - 1) / 2 + PartitionedConvolver::latency();
+    }
+    static constexpr bool isLinearPhase (CrossoverType t) noexcept
+    {
+        return t == CrossoverType::LinearPhase || t == CrossoverType::LinearPhaseLow;
     }
 
     /** out[k] receives band k (k < numBands). */
@@ -385,7 +419,7 @@ public:
             out[0] = x;
             return;
         }
-        if (type == CrossoverType::LinearPhase)
+        if (isLinearPhase (type))
         {
             linear.process (x, out);
             return;

@@ -229,3 +229,64 @@ TEST_CASE ("Dynamic EQ cuts a loud band and leaves quiet material alone", "[filt
     REQUIRE (loud < -10.0);
     REQUIRE (std::abs (quiet) < 0.05);
 }
+
+TEST_CASE ("Linear-phase crossovers: the bands sum to a pure delay; the low-latency one is a quarter as long",
+           "[filters][crossover]")
+{
+    const double fs = 48000.0;
+    const double hz[7] = { 120.0, 400.0, 1200.0, 3000.0, 6000.0, 10000.0, 15000.0 };
+    for (auto type : { CrossoverType::LinearPhase, CrossoverType::LinearPhaseLow })
+    {
+        MultibandSplitter sp;
+        sp.prepare (fs);
+        sp.setup (8, hz, type, fs);
+        sp.reset();
+        const int lat = MultibandSplitter::latencyFor (8, type, fs);
+        REQUIRE (sp.latency() == lat);
+        std::mt19937 rng (5);
+        std::normal_distribution<double> d (0.0, 0.3);
+        std::vector<double> x (20000), y (20000);
+        for (auto& v : x)
+            v = d (rng);
+        double out[8];
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            sp.process (x[i], out);
+            double s = 0.0;
+            for (double v : out)
+                s += v;
+            y[i] = s;
+        }
+        double err = 0.0;
+        for (std::size_t i = 4000; i < x.size(); ++i)
+            err = std::max (err, std::abs (y[i] - x[i - (std::size_t) lat]));
+        INFO ((type == CrossoverType::LinearPhase ? "standard" : "low latency") << ": latency " << lat << ", max error " << err);
+        REQUIRE (err < 1.0e-12);
+    }
+    REQUIRE (MultibandSplitter::latencyFor (8, CrossoverType::LinearPhaseLow, 48000.0) == 255 + 32);
+    REQUIRE (MultibandSplitter::latencyFor (8, CrossoverType::LinearPhaseLow, 96000.0) == 511 + 32);
+    REQUIRE (MultibandSplitter::latencyFor (8, CrossoverType::LinearPhaseLow, 192000.0) == 1023 + 32);
+    // Separation of a two-band low-latency split at 2 kHz: 300 Hz and 10 kHz tones each stay in
+    // their own band.
+    MultibandSplitter sp;
+    sp.prepare (fs);
+    const double f2[1] = { 2000.0 };
+    sp.setup (2, f2, CrossoverType::LinearPhaseLow, fs);
+    sp.reset();
+    for (double tone : { 300.0, 10000.0 })
+    {
+        double e0 = 0.0, e1 = 0.0, out[8];
+        for (int i = 0; i < 24000; ++i)
+        {
+            sp.process (std::sin (kTwoPi * tone * i / fs), out);
+            if (i > 4000)
+            {
+                e0 += out[0] * out[0];
+                e1 += out[1] * out[1];
+            }
+        }
+        const double leak = tone < 2000.0 ? 10.0 * std::log10 (e1 / e0) : 10.0 * std::log10 (e0 / e1);
+        WARN ("low-latency split at 2 kHz, " << tone << " Hz tone: leakage into the other band " << leak << " dB");
+        REQUIRE (leak < -60.0);
+    }
+}

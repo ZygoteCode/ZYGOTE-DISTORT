@@ -112,7 +112,7 @@ double fromNormalised (const ParamSpec& p, double u) noexcept
 
 bool isMorphExcluded (const ParamSpec& p) noexcept
 {
-    static const char* const kExcluded[] = { "bypass", "monitor", "monitorModule", "morph", "morphOn", "multithreading" };
+    static const char* const kExcluded[] = { "bypass", "monitor", "monitorModule", "morph", "morphOn", "multithreading", "offlineQuality" };
     for (const char* id : kExcluded)
         if (p.id == id)
             return true;
