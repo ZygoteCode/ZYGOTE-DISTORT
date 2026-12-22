@@ -41,6 +41,15 @@ struct EngineMeters
     float autoGainDb = 0.0f;
     float exciterAdaptive = 1.0f;
     float centroidHz = 0.0f, flatness = 0.0f, flux = 0.0f;
+    // PMM (masking model): audible generated energy / reference (weighted as the budget), share of
+    // the generated energy below the masking threshold (-1: none generated), valid while on.
+    bool maskingOn = false;
+    float audibleDb = -120.0f, maskedShare = -1.0f;
+    float maskThresholdDb[BarkBands::kBands] {}, maskReferenceDb[BarkBands::kBands] {}, maskGeneratedDb[BarkBands::kBands] {};
+    // SRC (source recognition): -1 until there is enough evidence.
+    int source = -1;
+    float sourceConfidence = 0.0f;
+    float sourceProbability[SourceClassifier::kClasses] {};
     int latency = 0;
     bool fading = false;               // a structural transition (crossfade or fade) is running
 };
@@ -233,6 +242,9 @@ private:
     LoudnessMeter loudIn, loudOut, loudFinal;
     BudgetController budget;
     ConflictManager conflict;
+    MaskingModel masking;
+    SourceClassifier classifier;
+    BudgetProfile effectiveProfile (const ZhiaParams& z) const noexcept;
     std::array<HarmonicShaper, kMaxChannels> ceiling {};
     double ceilingLimit = 1000.0;
     HarmonicShaper::Settings ceilingSettings {};

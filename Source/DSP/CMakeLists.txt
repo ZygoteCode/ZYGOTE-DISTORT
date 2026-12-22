@@ -18,6 +18,7 @@ add_library(zdist_dsp STATIC
     Engine/ParamTable.cpp
     Engine/ModuleGroup.cpp
     Engine/ZhiaEngine.cpp
+    ZHIA/Perception.cpp
 )
 
 target_include_directories(zdist_dsp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

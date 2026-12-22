@@ -359,6 +359,8 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     loudFinal.prepare (fs);
     budget.prepare (fs);
     conflict.prepare (fs);
+    masking.prepare (fs);
+    classifier.prepare (fs);
     inGain.setTimeConstant (kGainTauS, fs);
     outGain.setTimeConstant (kGainTauS, fs);
     mixSm.setTimeConstant (kGainTauS, fs);
@@ -443,6 +445,8 @@ void ZhiaEngine::reset() noexcept
     loudFinal.reset();
     budget.reset();
     conflict.reset();
+    masking.reset();
+    classifier.reset();
     inGain.snap();
     outGain.snap();
     mixSm.snap();
@@ -1090,7 +1094,28 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         for (auto& f : lowPreserve)
             f.setup (true, 4, std::clamp (z.lowPreserveHz, 20.0, 0.45 * fs), fs);
     }
-    budget.setProfile (z.budgetProfile);
+    budget.setProfile (effectiveProfile (z));
+    if (z.masking)
+    {
+        // Band weights: the fixed profile, or with Auto the profiles of the sources blended by
+        // their probabilities (smooth, no switching).
+        if (z.budgetProfile == BudgetProfile::Auto)
+        {
+            std::array<double, BarkBands::kBands> w {};
+            const auto& pr = classifier.probabilities();
+            static constexpr BudgetProfile bySource[SourceClassifier::kClasses] = { BudgetProfile::Harshness, BudgetProfile::Air, BudgetProfile::LowEnd,
+                                                                                     BudgetProfile::Presence, BudgetProfile::Flat };
+            for (int c = 0; c < SourceClassifier::kClasses; ++c)
+            {
+                const auto& wc = budget.bandWeights (bySource[c]);
+                for (int k = 0; k < BarkBands::kBands; ++k)
+                    w[(std::size_t) k] += pr[(std::size_t) c] * wc[(std::size_t) k];
+            }
+            masking.setWeights (w);
+        }
+        else
+            masking.setWeights (budget.bandWeights (z.budgetProfile));
+    }
     ceilingSettings.type = ShapeType::KneeClip;
     ceilingSettings.params.knee = 0.3;
     ceilingSettings.compensation = 1.0;
@@ -1129,6 +1154,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             blockInSq += u[c][i] * u[c][i];
         }
         mono[i] = C == 2 ? 0.5 * (x[0][i] + x[1][i]) : x[0][i];
+        classifier.push (mono[i]);
         if (tap != nullptr)
             for (int c = 0; c < 2; ++c)
                 if (tap->input[(std::size_t) c] != nullptr)
@@ -1254,12 +1280,13 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     {
         const double h = harmonicsSm.step();
         const double trim = budget.nextTrim();
-        double dRaw[kMaxChannels] {}, rrv[kMaxChannels] {}, gNow[kMaxChannels] {};
+        double dRaw[kMaxChannels] {}, rrv[kMaxChannels] {}, gNow[kMaxChannels] {}, dPre[kMaxChannels] {};
         for (int c = 0; c < C; ++c)
         {
             const double yy = postEqY[(std::size_t) c].process (A.y[c][i]);
             const double rr = postEqR[(std::size_t) c].process (A.r[c][i]);
             double d = yy - rr;
+            dPre[c] = d;
             if (scmMode != ConflictMode::Off)
                 d = conflict.process (c, d, rr);
             d = harmHighCut[(std::size_t) c].process (harmLowCut[(std::size_t) c].process (harmTilt[(std::size_t) c].process (d)));
@@ -1277,6 +1304,18 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         // then the trim by the remaining excess); the unweighted meter sees the final ones.
         budget.measure (dRaw, rrv, C);
         budget.observe (gNow, rrv, C);
+        if (z.masking)
+        {
+            // What is heard: left and right (the M/S domain is decoded first).
+            if (ms)
+            {
+                const double r0 = rrv[0], r1 = rrv[1], p0 = dPre[0], p1 = dPre[1], q0 = dRaw[0], q1 = dRaw[1];
+                const double rl[2] = { r0 + r1, r0 - r1 }, pl[2] = { p0 + p1, p0 - p1 }, ql[2] = { q0 + q1, q0 - q1 };
+                masking.push (rl, pl, ql, 2);
+            }
+            else
+                masking.push (rrv, dPre, dRaw, C);
+        }
         if (ms)
         {
             const double m0 = wet[0][i], s0 = wet[1][i];
@@ -1400,9 +1439,15 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     }
     if (segmentEnd)
     {
+        budget.setMasked (z.masking, masking.audibleRatioDb());
         budget.update (kSubBlock, budgetDb, acts && z.budgetEnabled);
         if (scmMode != ConflictMode::Off)
-            conflict.update (kSubBlock, scmMode, scmThreshold);
+        {
+            double regionDb[ConflictManager::kRegions] {};
+            for (int k = 0; k < ConflictManager::kRegions; ++k)
+                regionDb[k] = masking.regionAudibleDb (k);
+            conflict.update (kSubBlock, scmMode, scmThreshold, z.masking ? regionDb : nullptr);
+        }
         // The new auto-gain target applies from the next segment on (partition independent).
         const double lin = loudIn.gatedLufs(), lout = loudOut.gatedLufs();
         if (lin > -70.0 && lout > -90.0)
@@ -1433,6 +1478,20 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         }
     }
     blockSamples += n;
+}
+
+BudgetProfile ZhiaEngine::effectiveProfile (const ZhiaParams& z) const noexcept
+{
+    if (z.budgetProfile != BudgetProfile::Auto)
+        return z.budgetProfile;
+    switch (classifier.source())
+    {
+        case SourceClassifier::Vocal:      return BudgetProfile::Harshness;
+        case SourceClassifier::Drums:      return BudgetProfile::Air;
+        case SourceClassifier::Bass:       return BudgetProfile::LowEnd;
+        case SourceClassifier::Instrument: return BudgetProfile::Presence;
+        default:                           return BudgetProfile::Flat;
+    }
 }
 
 void ZhiaEngine::submitUserCabinet (const float* taps, int numTaps) noexcept
@@ -1538,6 +1597,19 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     meters.centroidHz = (float) descriptors.centroid;
     meters.flatness = (float) descriptors.flatness;
     meters.flux = (float) descriptors.flux;
+    meters.maskingOn = params.zhia.masking;
+    meters.audibleDb = (float) masking.audibleRatioDb();
+    meters.maskedShare = (float) masking.maskedFraction();
+    for (int k = 0; k < BarkBands::kBands; ++k)
+    {
+        meters.maskThresholdDb[k] = (float) masking.thresholdDb[(std::size_t) k];
+        meters.maskReferenceDb[k] = (float) masking.referenceDb[(std::size_t) k];
+        meters.maskGeneratedDb[k] = (float) masking.generatedDb[(std::size_t) k];
+    }
+    meters.source = classifier.source();
+    meters.sourceConfidence = (float) classifier.confidence();
+    for (int k = 0; k < SourceClassifier::kClasses; ++k)
+        meters.sourceProbability[k] = (float) classifier.probabilities()[(std::size_t) k];
     meters.latency = latency;
     meters.fading = inTransition();
 }

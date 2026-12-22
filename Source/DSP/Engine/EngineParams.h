@@ -100,7 +100,10 @@ enum class IntelligenceMode : int
 
 enum class BudgetProfile : int
 {
-    Flat = 0, Presence, Harshness, LowEnd, Air, Count
+    Flat = 0, Presence, Harshness, LowEnd, Air,
+    Auto,           // follows the recognised source (Vocal: Harshness, Drums: Air, Bass: Low End,
+                    // Instrument: Presence, Mix: Flat)
+    Count
 };
 
 enum class ConflictMode : int
@@ -285,6 +288,7 @@ struct ZhiaParams
     bool budgetEnabled = false;
     double budgetDb = -20.0;       // allowed weighted generated energy relative to the signal
     BudgetProfile budgetProfile = BudgetProfile::Flat;
+    bool masking = false;          // PMM: budget and conflict act on the audible (unmasked) part only
     // SCM
     ConflictMode conflict = ConflictMode::Monitor;
     double conflictThresholdDb = -12.0;

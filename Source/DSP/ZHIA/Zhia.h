@@ -4,8 +4,10 @@
 #include "DSP/Engine/EngineParams.h"
 #include "DSP/Filters/Crossover.h"
 #include "DSP/Filters/Svf.h"
+#include "DSP/ZHIA/Perception.h"
 
 #include <array>
+#include <complex>
 
 namespace zygote::distort::dsp
 {
@@ -216,6 +218,8 @@ private:
 class BudgetController
 {
 public:
+    static constexpr int kProfiles = (int) BudgetProfile::Auto; // the fixed weightings
+
     void prepare (double fs) noexcept
     {
         rate = fs;
@@ -223,6 +227,7 @@ public:
         aTrimAtt = onePoleCoefficient (0.010, fs);
         aTrimRel = onePoleCoefficient (0.150, fs);
         setProfile (profile, true);
+        computeBandWeights();
         reset();
     }
     void reset() noexcept
@@ -236,24 +241,39 @@ public:
         trimTargetDb = 0.0;
         trimLin = 1.0;
     }
+    /** One of the fixed weightings (Auto is resolved by the engine from the recognised source). */
     void setProfile (BudgetProfile p, bool force = false) noexcept
     {
+        if (p == BudgetProfile::Auto || p == BudgetProfile::Count)
+            p = BudgetProfile::Flat;
         if (p == profile && ! force)
             return;
         profile = p;
         for (int c = 0; c < 2; ++c)
+            setupWeighting (p, weight[(std::size_t) c], weight2[(std::size_t) c], rate);
+    }
+    static void setupWeighting (BudgetProfile p, Svf& w1, Svf& w2, double fs) noexcept
+    {
+        switch (p)
         {
-            auto& w1 = weight[(std::size_t) c];
-            auto& w2 = weight2[(std::size_t) c];
-            switch (p)
-            {
-                case BudgetProfile::Presence:  w1.setup (FilterType::Bell, 2500.0, 0.7, 6.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-                case BudgetProfile::Harshness: w1.setup (FilterType::HighShelf, 3000.0, 0.7, 6.0, rate); w2.setup (FilterType::Bell, 6000.0, 1.0, 4.0, rate); break;
-                case BudgetProfile::LowEnd:    w1.setup (FilterType::LowShelf, 200.0, 0.7, 9.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-                case BudgetProfile::Air:       w1.setup (FilterType::HighShelf, 9000.0, 0.7, 9.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-                default:                       w1.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, rate); break;
-            }
+            case BudgetProfile::Presence:  w1.setup (FilterType::Bell, 2500.0, 0.7, 6.0, fs); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, fs); break;
+            case BudgetProfile::Harshness: w1.setup (FilterType::HighShelf, 3000.0, 0.7, 6.0, fs); w2.setup (FilterType::Bell, 6000.0, 1.0, 4.0, fs); break;
+            case BudgetProfile::LowEnd:    w1.setup (FilterType::LowShelf, 200.0, 0.7, 9.0, fs); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, fs); break;
+            case BudgetProfile::Air:       w1.setup (FilterType::HighShelf, 9000.0, 0.7, 9.0, fs); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, fs); break;
+            default:                       w1.setup (FilterType::Off, 1000.0, 0.7, 0.0, fs); w2.setup (FilterType::Off, 1000.0, 0.7, 0.0, fs); break;
         }
+    }
+    /** |W(f)|^2 of every fixed weighting at the Bark band centres (for the masking model). */
+    [[nodiscard]] const std::array<double, BarkBands::kBands>& bandWeights (BudgetProfile p) const noexcept
+    {
+        const int i = std::clamp ((int) p, 0, kProfiles - 1);
+        return bandW[(std::size_t) i];
+    }
+    /** The masking model's audible ratio replaces the weighted ratio while masking is on. */
+    void setMasked (bool use, double audibleRatioDb) noexcept
+    {
+        useMasked = use;
+        maskedDb = audibleRatioDb;
     }
     /** One sample of every channel: generated components before the budget's own trim (d) and
         linear reference (r). Each channel has its own weighting filters; the power averages
@@ -296,7 +316,7 @@ public:
         components themselves are trimmed by the remaining excess, so the budget holds. */
     void update (int n, double budgetDb, bool act) noexcept
     {
-        ratioDb = er > 1.0e-12 ? powerToDb (ed) - powerToDb (er) : -120.0;
+        ratioDb = useMasked ? maskedDb : (er > 1.0e-12 ? powerToDb (ed) - powerToDb (er) : -120.0);
         const double dt = (double) n / rate;
         if (! act)
         {
@@ -324,8 +344,40 @@ public:
     double reduction = 0.0, ratioDb = -120.0;
 
 private:
+    void computeBandWeights() noexcept
+    {
+        // Impulse response of each weighting, evaluated at the band centres (rotating phasors).
+        constexpr int kLength = 16384;
+        for (int p = 0; p < kProfiles; ++p)
+        {
+            Svf w1, w2;
+            setupWeighting ((BudgetProfile) p, w1, w2, rate);
+            std::array<std::complex<double>, BarkBands::kBands> acc {}, phase {}, step {};
+            for (int k = 0; k < BarkBands::kBands; ++k)
+            {
+                const double f = std::min (BarkBands::centreHz (k), 0.49 * rate);
+                step[(std::size_t) k] = std::polar (1.0, -kTwoPi * f / rate);
+                phase[(std::size_t) k] = 1.0;
+            }
+            for (int i = 0; i < kLength; ++i)
+            {
+                const double h = w2.process (w1.process (i == 0 ? 1.0 : 0.0));
+                for (int k = 0; k < BarkBands::kBands; ++k)
+                {
+                    acc[(std::size_t) k] += h * phase[(std::size_t) k];
+                    phase[(std::size_t) k] *= step[(std::size_t) k];
+                }
+            }
+            for (int k = 0; k < BarkBands::kBands; ++k)
+                bandW[(std::size_t) p][(std::size_t) k] = std::norm (acc[(std::size_t) k]);
+        }
+    }
+
     BudgetProfile profile = BudgetProfile::Flat;
     std::array<Svf, 2> weight {}, weight2 {};
+    std::array<std::array<double, BarkBands::kBands>, kProfiles> bandW {};
+    bool useMasked = false;
+    double maskedDb = -120.0;
     double rate = 48000.0, aE = 0.0, ed = 0.0, er = 0.0, genFlat = 0.0, refFlat = 0.0;
     double trimTargetDb = 0.0, trimLin = 1.0, aTrimAtt = 0.0, aTrimRel = 0.0;
 };
@@ -384,14 +436,16 @@ public:
         return out;
     }
 
-    /** Control-rate update (every n samples): region excess and smoothed gains. */
-    void update (int n, ConflictMode mode, double thresholdDb) noexcept
+    /** Control-rate update (every n samples): region excess and smoothed gains. With the masking
+        model, maskedDb holds the audible generated energy over the reference per region. */
+    void update (int n, ConflictMode mode, double thresholdDb, const double* maskedDb = nullptr) noexcept
     {
         const double att = std::pow (aAtt, (double) n), rel = std::pow (aRel, (double) n);
         for (int k = 0; k < kRegions; ++k)
         {
             const auto kk = (std::size_t) k;
-            const double x = powerToDb (ed[kk]) - powerToDb (er[kk]) - thresholdDb;
+            const double level = maskedDb != nullptr ? maskedDb[k] : powerToDb (ed[kk]) - powerToDb (er[kk]);
+            const double x = level - thresholdDb;
             excessDb[kk] = x;
             double target = 0.0;
             if (mode == ConflictMode::Guard)

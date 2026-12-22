@@ -1,0 +1,228 @@
+"""Trains the ZHIA source classifier (Source/DSP/ZHIA/SourceModel.h).
+
+The features are computed by the plugin's own C++ code (zdist_features), so training and the
+plugin can never disagree. Data: the MUSDB18 7-second previews (stems: mixture, drums, bass,
+other, vocals), its official train/test split; the test tracks are never used for fitting.
+Optional extra dry vocal material (--vocals-list FILE: one WAV path per line, e.g. solo singing
+and speech) is split by file, two thirds for training; its held-out third is reported apart.
+
+    python -I scripts/train_source_classifier.py --musdb <musdb18_7s> --features-exe <zdist_features.exe>
+           --work build/research/source [--vocals-list <txt>] [--write-header]
+
+Nothing from the datasets is written to the repository: decoded audio and features stay in --work.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+CLASSES = ["Vocal", "Drums", "Bass", "Instrument", "Mix"]
+# MUSDB stem streams: 0 mixture, 1 drums, 2 bass, 3 other, 4 vocals.
+STEMS = {0: "Mix", 1: "Drums", 2: "Bass", 3: "Instrument", 4: "Vocal"}
+FEATURES = ["level std dB", "log2 centroid", "centroid std oct", "log2 roll-off", "low share dB", "high share dB",
+            "flatness dB", "flux dB", "onset share", "pitch strength", "voiced share", "log2 f0", "modulation dB"] + \
+           ["octave %d dB" % i for i in range(8)]
+NF = len(FEATURES)
+NC = len(CLASSES)
+FFMPEG = "ffmpeg"
+
+
+def decode(musdb: Path, work: Path) -> dict[str, list[tuple[Path, str]]]:
+    out: dict[str, list[tuple[Path, str]]] = {"train": [], "test": []}
+    for split in ("train", "test"):
+        src = sorted((musdb / split).glob("*.stem.mp4"))
+        dst = work / "wav" / split
+        dst.mkdir(parents=True, exist_ok=True)
+        for t, f in enumerate(src):
+            for stream, cls in STEMS.items():
+                wav = dst / ("%03d_%d.wav" % (t, stream))
+                if not wav.exists():
+                    cmd = [FFMPEG, "-v", "error", "-y", "-i", str(f), "-map", "0:a:%d" % stream, "-ar", "48000", "-ac", "2",
+                           "-c:a", "pcm_s16le", str(wav)]
+                    subprocess.run(cmd, check=True)
+                out[split].append((wav, cls))
+        print("%s: %d tracks" % (split, len(src)))
+    return out
+
+
+def extract(exe: Path, files: list[tuple[Path, str]], work: Path, tag: str) -> np.ndarray:
+    lst = work / (tag + ".txt")
+    lst.write_text("\n".join(str(p) for p, _ in files) + "\n", encoding="utf-8")
+    npy = work / (tag + ".npy")
+    subprocess.run([str(exe), "--list", str(lst), "--out", str(npy), "--start", "2", "--step", "1"], check=True)
+    return np.load(npy)
+
+
+def softmax(z: np.ndarray) -> np.ndarray:
+    z = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def fit(x: np.ndarray, y: np.ndarray, groups: np.ndarray, l2: float = 1e-2, iters: int = 4000) -> tuple:
+    """Multinomial logistic regression, balanced over classes and over files (each file weighs the
+    same whatever its number of snapshots)."""
+    mean = x.mean(axis=0)
+    scale = x.std(axis=0) + 1e-9
+    z = np.clip((x - mean) / scale, -6, 6)
+    n = len(y)
+    w = np.zeros((NC, NF))
+    b = np.zeros(NC)
+    onehot = np.eye(NC)[y]
+    per_file = np.bincount(groups)
+    sw = 1.0 / per_file[groups]
+    for c in range(NC):
+        m = y == c
+        sw[m] *= n / max(1.0, sw[m].sum()) / NC
+    sw /= sw.mean()
+    lr = 0.5
+    for _ in range(iters):
+        p = softmax(z @ w.T + b)
+        g = (p - onehot) * sw[:, None]
+        gw = g.T @ z / n + l2 * w
+        gb = g.mean(axis=0)
+        w -= lr * gw
+        b -= lr * gb
+    return mean, scale, w, b
+
+
+def predict(x: np.ndarray, model: tuple) -> np.ndarray:
+    mean, scale, w, b = model
+    z = np.clip((x - mean) / scale, -6, 6)
+    return softmax(z @ w.T + b)
+
+
+def confusion(y: np.ndarray, p: np.ndarray) -> np.ndarray:
+    m = np.zeros((NC, NC), dtype=int)
+    for t, q in zip(y, p):
+        m[t, q] += 1
+    return m
+
+
+def report(title: str, y: np.ndarray, pred: np.ndarray) -> dict:
+    m = confusion(y, pred)
+    acc = float((y == pred).mean()) if len(y) else 0.0
+    recall = [float(m[c, c] / max(1, m[c].sum())) for c in range(NC)]
+    print("%s: accuracy %.1f %% (%d), balanced %.1f %%" % (title, 100 * acc, len(y), 100 * np.mean(recall)))
+    print("          " + " ".join("%10s" % c for c in CLASSES))
+    for c in range(NC):
+        print("%10s" % CLASSES[c] + " ".join("%10d" % v for v in m[c]))
+    return {"accuracy": acc, "balanced": float(np.mean(recall)), "recall": dict(zip(CLASSES, recall)), "confusion": m.tolist()}
+
+
+def header(model: tuple, onset_db: float, meta: dict) -> str:
+    mean, scale, w, b = model
+    fmt = lambda v: "%.9g" % v
+    arr = lambda a: "{ " + ", ".join(fmt(v) for v in a) + " }"
+    lines = [
+        "#pragma once",
+        "",
+        "#include <array>",
+        "",
+        "// Generated by scripts/train_source_classifier.py: do not edit by hand.",
+        "// Multinomial logistic regression on the %d features of SourceClassifier, trained on the" % NF,
+        "// MUSDB18 7-second previews (official train split; the test split is held out)%s." % (
+            " and on dry\n// vocals (solo singing and speech; a third of the singers and speakers held out)"
+            if "test_extra_vocals" in meta else ""),
+        "// Held-out accuracy at the end of each 7 s stem: %.1f %% (balanced %.1f %%)." % (100 * meta["test_end"]["accuracy"], 100 * meta["test_end"]["balanced"]),
+        "namespace zygote::distort::dsp::source_model",
+        "{",
+        "inline constexpr int kFeatures = %d;" % NF,
+        "inline constexpr int kClasses = %d;" % NC,
+        "inline constexpr std::array<double, kFeatures> kMean " + arr(mean) + ";",
+        "inline constexpr std::array<double, kFeatures> kScale " + arr(scale) + ";",
+        "inline constexpr std::array<std::array<double, kFeatures>, kClasses> kWeights { {",
+    ]
+    for c in range(NC):
+        lines.append("    " + arr(w[c]) + ("," if c < NC - 1 else "") + " // " + CLASSES[c])
+    lines += [
+        "} };",
+        "inline constexpr std::array<double, kClasses> kBias " + arr(b) + ";",
+        "inline constexpr double kOnsetDb = %s;" % fmt(onset_db),
+        "} // namespace zygote::distort::dsp::source_model",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--musdb", type=Path, required=True)
+    ap.add_argument("--features-exe", type=Path, required=True)
+    ap.add_argument("--work", type=Path, required=True)
+    ap.add_argument("--vocals-list", type=Path, default=None)
+    ap.add_argument("--min-evidence", type=float, default=0.3)
+    ap.add_argument("--write-header", action="store_true")
+    a = ap.parse_args()
+    a.work.mkdir(parents=True, exist_ok=True)
+    files = decode(a.musdb, a.work)
+    n_musdb_test = len(files["test"])
+    if a.vocals_list is not None:
+        # Split by singer / speaker (VocalSet "female3", "male7"; PTDB-TUG "F04", "M10"): every
+        # third person is held out, so no voice is in both sets.
+        extra = [Path(l.strip()) for l in a.vocals_list.read_text(encoding="utf-8").splitlines() if l.strip()]
+        def person(p: Path) -> str:
+            m = re.search(r"(female\d+|male\d+|(?<![A-Za-z])[FM]\d\d)", str(p))
+            return m.group(1) if m else p.stem
+        people = sorted({person(p) for p in extra})
+        held = {q for i, q in enumerate(people) if i % 3 == 2}
+        train_x = [p for p in extra if person(p) not in held]
+        test_x = [p for p in extra if person(p) in held]
+        print("extra vocals: %d people, %d held out" % (len(people), len(held)))
+        files["train"] += [(p, "Vocal") for p in train_x]
+        files["test"] += [(p, "Vocal") for p in test_x]
+        print("extra vocals: %d train, %d test" % (len(train_x), len(test_x)))
+    data = {}
+    for split in ("train", "test"):
+        rows = extract(a.features_exe, files[split], a.work, split)
+        label = np.array([CLASSES.index(files[split][int(i)][1]) for i in rows[:, 0]])
+        data[split] = (rows, label)
+
+    rows, label = data["train"]
+    keep = rows[:, 2] >= a.min_evidence
+    x, y, g = rows[keep, 3:3 + NF].astype(np.float64), label[keep], rows[keep, 0].astype(int)
+    print("train snapshots: %d (of %d)" % (len(y), len(rows)))
+    for i, name in enumerate(FEATURES):
+        print("  %-18s" % name + " ".join("%8.2f" % x[y == c, i].mean() for c in range(NC)))
+    model = fit(x, y, g)
+
+    meta = {}
+    rows, label = data["test"]
+    keep = rows[:, 2] >= a.min_evidence
+    p = predict(rows[keep, 3:3 + NF].astype(np.float64), model)
+    meta["test_all"] = report("held-out, every snapshot", label[keep], p.argmax(axis=1))
+    last = np.zeros(len(rows), dtype=bool)
+    files_idx = rows[:, 0].astype(int)
+    for f in np.unique(files_idx):
+        idx = np.where(files_idx == f)[0]
+        last[idx[-1]] = True
+    musdb = files_idx < n_musdb_test
+    sel = last & keep & musdb
+    p = predict(rows[sel, 3:3 + NF].astype(np.float64), model)
+    meta["test_end"] = report("held-out, end of each stem", label[sel], p.argmax(axis=1))
+    if (last & keep & ~musdb).any():
+        selx = last & keep & ~musdb
+        p = predict(rows[selx, 3:3 + NF].astype(np.float64), model)
+        meta["test_extra_vocals"] = report("held-out extra vocals, end of each file", label[selx], p.argmax(axis=1))
+    sel3 = (np.abs(rows[:, 1] - 3.0) < 1e-3) & keep & musdb
+    p = predict(rows[sel3, 3:3 + NF].astype(np.float64), model)
+    meta["test_3s"] = report("held-out, after 3 s", label[sel3], p.argmax(axis=1))
+    # The C++ probabilities (current header) on the same rows, to check the plugin's own result.
+    cpp = rows[sel, 3 + NF:3 + NF + NC]
+    meta["cpp_current_header"] = report("plugin (current header), end of each stem", label[sel], cpp.argmax(axis=1))
+    (a.work / "report.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    if a.write_header:
+        out = Path(__file__).resolve().parent.parent / "Source" / "DSP" / "ZHIA" / "SourceModel.h"
+        out.write_text(header(model, 3.0, meta), encoding="utf-8", newline="\n")
+        print("wrote", out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

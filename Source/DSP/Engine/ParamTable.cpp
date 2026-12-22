@@ -127,11 +127,12 @@ namespace
              [] (EngineParams& p, int, float v) { p.zhia.intelligence = (IntelligenceMode) idx (v); });
         B.b ("budgetOn", "Harmonic Budget", "ZHIA", false, [] (EngineParams& p, int, float v) { p.zhia.budgetEnabled = on (v); });
         B.f ("budget", "Budget", "ZHIA", -60, 0, -20, "dB", [] (EngineParams& p, int, float v) { p.zhia.budgetDb = v; });
-        B.c ("budgetProfile", "Budget Weighting", "ZHIA", { "Flat", "Presence", "Harshness", "Low End", "Air" }, 0,
+        B.c ("budgetProfile", "Budget Weighting", "ZHIA", { "Flat", "Presence", "Harshness", "Low End", "Air", "Auto (Source)" }, 0,
              [] (EngineParams& p, int, float v) { p.zhia.budgetProfile = (BudgetProfile) idx (v); });
         B.c ("conflictMode", "Conflict Guard", "ZHIA", { "Off", "Monitor", "Guard", "Strict" }, 1,
              [] (EngineParams& p, int, float v) { p.zhia.conflict = (ConflictMode) idx (v); });
         B.f ("conflictThreshold", "Conflict Threshold", "ZHIA", -40, 12, -12, "dB", [] (EngineParams& p, int, float v) { p.zhia.conflictThresholdDb = v; });
+        B.b ("zhiaMasking", "Masking", "ZHIA", false, [] (EngineParams& p, int, float v) { p.zhia.masking = on (v); });
         B.f ("dynamicsAmount", "Dynamics", "ZHIA", 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.zhia.dynamicsAmount = v; });
         B.f ("attackDrive", "Attack Drive", "ZHIA", -18, 18, 0, "dB", [] (EngineParams& p, int, float v) { p.zhia.attackDriveDb = v; });
         B.f ("sustainDrive", "Sustain Drive", "ZHIA", -18, 18, 0, "dB", [] (EngineParams& p, int, float v) { p.zhia.sustainDriveDb = v; });

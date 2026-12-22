@@ -7,6 +7,16 @@ target_link_libraries(zdist_render PRIVATE zdist_dsp)
 zygote_apply_compiler_options(zdist_render)
 set_target_properties(zdist_render PROPERTIES FOLDER "ZYGOTE")
 
+# zdist_features: the ZHIA source classifier over a list of files (training and evaluation data).
+add_executable(zdist_features
+    FeatureTool/Main.cpp
+    RenderTool/WavFile.cpp
+)
+target_include_directories(zdist_features PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(zdist_features PRIVATE zdist_dsp)
+zygote_apply_compiler_options(zdist_features)
+set_target_properties(zdist_features PROPERTIES FOLDER "ZYGOTE")
+
 # zdist_perf: CPU cost measurement of the engine.
 add_executable(zdist_perf PerfTool/Main.cpp)
 target_link_libraries(zdist_perf PRIVATE zdist_dsp)

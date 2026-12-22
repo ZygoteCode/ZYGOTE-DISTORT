@@ -100,7 +100,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
                                  "satLowSat", "satHighSat", "satDynamic", "satNoise", "satWow", "satFlutter" }),
         c::saturator);
     zhiaPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "budgetOn", "budgetProfile", "conflictMode", "transientMode", "budget", "conflictThreshold",
+        vts, std::vector<juce::String> { "budgetOn", "zhiaMasking", "budgetProfile", "conflictMode", "transientMode", "budget", "conflictThreshold",
                                          "dynamicsAmount", "attackDrive", "sustainDrive", "lowLevel", "peakGuard", "transientAmount" },
         c::zhia);
     outputPage = std::make_unique<ui::ParamPage> (
