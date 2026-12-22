@@ -134,7 +134,7 @@ int main (int argc, char** argv)
     for (int k = 0; k < 16; ++k)
         editor->refreshFromProcessor();
     zygote::distort::HarmonicResult result;
-    for (int k = 0; k < 200 && ! processor.getAnalyzer().getResult (result); ++k)
+    for (int k = 0; k < 600 && ! processor.getAnalyzer().getResult (result); ++k) // up to 30 s (16x circuits on a busy machine)
         juce::Thread::sleep (50);
     editor->refreshFromProcessor();
 

@@ -138,7 +138,7 @@ All figures come from programs in this repository (tests, `scripts/measure.py`, 
 | Source recognition, held-out | 90.8 % (MUSDB18 previews), 89.9 % (dry vocals) |
 | True peak, fs/4 sine sampled 45° off its crests | within 0.3 dB |
 | Factory presets against v0.2.0 | 278 of 278 bit-identical (null −338 dB), same latency |
-| CPU, 48 kHz (thread time) | all four modules, 1 band: 20 %; 8 bands: about 120 % in total, about 40 % on the processing thread with the band workers |
+| CPU, 48 kHz (thread time) | all four modules, 1 band: 21 %; 8 bands: 121 % on one thread, 47 % on the processing thread with the band workers (143 % over all threads) |
 
 ## Download and installation
 
@@ -205,10 +205,10 @@ docs/             architecture, mathematics, measurement protocol and results, m
   macOS/Linux builds.
 - The built-in cabinets are synthetic responses (no third-party impulse responses are shipped); load
   your own for specific cabinets.
-- Heavy configurations need a lot of CPU: 8 bands × 4 modules take about 120 % of one core in total at
-  44.1/48 kHz, spread over the processing thread and up to three band workers (about 40 % on the
-  processing thread); the module cores are not vectorised across bands. CPU table in
-  [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+- Heavy configurations need a lot of CPU. At 44.1/48 kHz, 8 bands × 4 modules take about 120 % of one
+  core on a single thread. With Multithreading the processing thread needs about 45 %, and the band
+  workers add about 100 % on other cores. The module cores are not vectorised across bands. CPU table
+  in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
 - Zero Latency trades the oversampling of Auto (it runs at 1x, with ADAA) for the delay: bright,
   heavily driven sources alias more than at the standard setting.
 - Algorithm names ("tube-inspired", "tape", "transformer" …) describe algorithmic behaviours inspired

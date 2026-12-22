@@ -171,3 +171,14 @@ Non fatto:
 - SIMD nei nuclei dei moduli su più bande: l'obiettivo, cioè non superare un core, è raggiunto con i
   thread;
 - sessioni d'ascolto: il kit è pronto, l'ascolto spetta a persone.
+
+Rilascio 0.3.0, ultime correzioni:
+- **Thread dei worker.** Con la macchina carica di altre sessioni l'attesa solo attiva dei worker
+  costava il 273-464 % di CPU totale per 8 bande, e il percorso critico non migliorava (80-104 % contro
+  121 %). Ora l'attesa attiva dura circa 20 µs, poi i worker dormono sulla parola dei lavori. È stata
+  aggiunta una pausa automatica se il chiamante continua ad aspettarli più di quanto lavora. Risultato:
+  44-48 % di percorso critico e circa 143 % di CPU in totale, con uscita sempre identica al bit (test
+  ripetuti).
+- **Solutori dei circuiti.** Un difetto latente: alla radice il passo di Newton può arrotondarsi a zero
+  e cadere su un estremo dell'intervallo. La bisezione allora allontanava l'iterata, con rischio di un
+  campione sbagliato e iterazioni sprecate. Ora la convergenza si controlla prima dell'intervallo.

@@ -385,7 +385,12 @@ della v0.2.0, bit per bit.
 - **Bande in parallelo**: ogni sotto-blocco di 32 campioni le bande sono lavori indipendenti presi con un
   compare-and-swap su una parola (generazione, numero, indice); ogni banda scrive solo i propri buffer e la
   somma è in ordine fisso: uscita identica al bit con o senza thread (test con blocchi casuali e cambi di
-  struttura). Fino a 3 worker, alla priorità del thread dell'host, in attesa attiva solo dentro una chiamata.
+  struttura). Fino a 3 worker, alla priorità del thread dell'host. Dentro una chiamata un worker senza lavoro
+  attende in modo attivo per circa 20 µs (contatore del processore), poi dorme sulla parola dei lavori: la
+  pubblicazione dei lavori lo sveglia, e il thread dell'host notifica solo se qualcuno dorme. Il
+  dormiente annuncia il sonno e poi rilegge la parola, quindi una pubblicazione nel frattempo non va
+  persa. Se per 16 chiamate di fila il thread dell'host aspetta più di 1.5 volte il tempo in cui lavora,
+  i worker restano fermi per 512 chiamate e poi vengono ritentati.
 - **Crossover a fase lineare a bassa latenza**: stessa divisione sottrattiva con FIR di 511 coefficienti a
   48 kHz (1023 a 96 kHz, 2047 a 192 kHz, Kaiser 70 dB): latenza 255 + 32 campioni contro 992 + 32, transizioni
   circa 400 Hz; somma esatta (1e−12).

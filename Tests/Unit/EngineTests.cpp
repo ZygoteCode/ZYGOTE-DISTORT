@@ -1,5 +1,6 @@
 // ZHIA engine: routing, latency, multiband, stereo, reconstruction, controllers, real-time
 // contract (docs/ARCHITECTURE.md, docs/MEASUREMENT_PROTOCOL.md).
+#include "DSP/Engine/BandWorkers.h"
 #include "DSP/Engine/ZhiaEngine.h"
 #include "DSP/Filters/Cabinet.h"
 #include "Support/AllocationCounter.h"
@@ -844,6 +845,44 @@ TEST_CASE ("Side-chain detection drives the dynamic drive", "[engine][sidechain]
     const double internal = spread (false), external = spread (true);
     WARN ("generated spread: input detection " << internal << " dB, side-chain clicks " << external << " dB");
     REQUIRE (external > internal + 6.0);
+}
+
+TEST_CASE ("Band workers back off after unprofitable calls and come back", "[engine][threads]")
+{
+    REQUIRE_FALSE (BandWorkers::unprofitable (0, 0));
+    REQUIRE_FALSE (BandWorkers::unprofitable (1000, 1400));
+    REQUIRE (BandWorkers::unprofitable (1000, 1600));
+    BandWorkers w;
+    w.start (2);
+    // Profitable calls never back off; a profitable call resets the count of unprofitable ones.
+    for (int k = 0; k < 100; ++k)
+        w.judgeCall (1000, 200);
+    REQUIRE_FALSE (w.backedOff());
+    for (int k = 0; k < BandWorkers::kBadCallsToBackOff - 1; ++k)
+        w.judgeCall (1000, 5000);
+    w.judgeCall (1000, 100);
+    for (int k = 0; k < BandWorkers::kBadCallsToBackOff - 1; ++k)
+        w.judgeCall (1000, 5000);
+    REQUIRE_FALSE (w.backedOff());
+    w.judgeCall (1000, 5000);
+    REQUIRE (w.backedOff());
+    // Backed off: the workers stay asleep and the caller runs every job, in order.
+    std::vector<int> order;
+    auto job = [] (void* ctx, int j) noexcept { static_cast<std::vector<int>*> (ctx)->push_back (j); };
+    for (int k = 0; k < BandWorkers::kBackOffCalls; ++k)
+    {
+        w.beginCall();
+        REQUIRE_FALSE (w.awake());
+        order.clear();
+        w.run (5, job, &order);
+        REQUIRE (order == std::vector<int> { 0, 1, 2, 3, 4 });
+        w.endCall();
+    }
+    REQUIRE_FALSE (w.backedOff());
+    w.beginCall();
+    REQUIRE (w.awake()); // tried again
+    w.endCall();
+    w.stop();
 }
 
 TEST_CASE ("Multithreaded bands give bit-identical output, whatever the block size", "[engine][threads]")

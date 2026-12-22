@@ -236,10 +236,18 @@ parametri dal vivo) e vengono salvati nello stato della sessione (figlio `ABSLOT
 quantità udibili a ogni fine segmento.
 
 **Thread.** `BandWorkers` divide le bande di ogni sotto-blocco tra il thread dell'host e fino a tre worker
-(la metà dei processori logici meno uno). I worker si svegliano all'inizio di ogni chiamata del motore,
-attendono in modo attivo solo durante la chiamata, prendono i lavori con un compare-and-swap su una parola
-che contiene la generazione e girano con FTZ/DAZ e alla priorità del chiamante. Si attivano da due bande in
-su; il parametro Multithreading (di sessione) li esclude.
+(la metà dei processori logici meno uno). I worker si svegliano all'inizio di ogni chiamata del motore e
+prendono i lavori con un compare-and-swap su una parola che contiene la generazione. Girano con FTZ/DAZ e
+alla priorità del chiamante. Si attivano da due bande in su; il parametro Multithreading (di sessione) li
+esclude.
+
+Quando non c'è lavoro, un worker attende in modo attivo circa 20 µs, poi dorme sulla parola dei lavori
+finché il chiamante non ne pubblica di nuovi. Così le parti seriali del motore non tengono occupati i
+core. Se il chiamante continua ad aspettarli più di quanto lavora, i worker restano fermi per un po'
+(dettagli in `DSP_MATHEMATICS.md` 10).
+
+Misura: con 8 bande × 4 moduli a 48 kHz e la macchina carica, la CPU totale scende da 273-464 % a circa
+143 %; il percorso critico scende da 80-104 % a 44-48 %.
 
 **Tap di analisi.** Oltre a ingresso, uscita e componenti generate, un quarto tap stereo trasporta la vista
 scelta nell'editor (uscita, una banda, la parte generata di una banda, le armoniche di un modulo). La vista

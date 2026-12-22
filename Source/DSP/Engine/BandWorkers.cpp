@@ -2,8 +2,15 @@
 
 #include "DSP/Core/Denormals.h"
 
+#include <chrono>
+
 #if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
  #include <immintrin.h>
+ #if defined(_MSC_VER)
+  #include <intrin.h> // __rdtsc
+ #else
+  #include <x86intrin.h>
+ #endif
  #define ZD_PAUSE() _mm_pause()
 #else
  #define ZD_PAUSE() std::this_thread::yield()
@@ -20,6 +27,18 @@
 
 namespace zygote::distort::dsp
 {
+namespace
+{
+    std::uint64_t ticks() noexcept
+    {
+#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
+        return __rdtsc();
+#else
+        return (std::uint64_t) std::chrono::steady_clock::now().time_since_epoch().count();
+#endif
+    }
+} // namespace
+
 void BandWorkers::start (int count)
 {
     stop();
@@ -34,6 +53,9 @@ void BandWorkers::stop()
         return;
     mode.store (kQuit);
     mode.notify_all();
+    // Workers asleep on the job word: a new generation with no jobs wakes them to see kQuit.
+    work.fetch_add (1ull << 40);
+    work.notify_all();
     for (auto& t : threads)
         if (t.joinable())
             t.join();
@@ -45,6 +67,12 @@ void BandWorkers::beginCall() noexcept
 {
     if (threads.empty())
         return;
+    callWork = callWait = 0;
+    if (backoff > 0)
+    {
+        --backoff; // the workers stay asleep: the caller runs every band this call
+        return;
+    }
 #if defined(_WIN32)
     // The workers run at the caller's priority (the host's audio thread): a worker preempted
     // while it holds a band would hold up the whole sub-block.
@@ -62,8 +90,26 @@ void BandWorkers::beginCall() noexcept
 
 void BandWorkers::endCall() noexcept
 {
-    if (! threads.empty())
-        mode.store (kSleep, std::memory_order_release);
+    if (threads.empty() || mode.load (std::memory_order_relaxed) != kSpin)
+        return;
+    mode.store (kSleep, std::memory_order_release);
+    // Workers asleep on the job word stay asleep: the next publication (or stop) wakes them.
+    if (callWork + callWait > 0)
+        judgeCall (callWork, callWait);
+}
+
+void BandWorkers::judgeCall (std::uint64_t callerWork, std::uint64_t callerWait) noexcept
+{
+    if (! unprofitable (callerWork, callerWait))
+    {
+        badCalls = 0;
+        return;
+    }
+    if (++badCalls >= kBadCallsToBackOff)
+    {
+        badCalls = 0;
+        backoff = kBackOffCalls;
+    }
 }
 
 bool BandWorkers::claim (std::uint64_t& word, std::uint64_t gen) noexcept
@@ -86,7 +132,7 @@ bool BandWorkers::claim (std::uint64_t& word, std::uint64_t gen) noexcept
 void BandWorkers::workerLoop() noexcept
 {
     ScopedFlushDenormals ftz; // the same floating-point environment as the audio thread
-    std::uint64_t seen = 0;
+    std::uint64_t seen = 0, spinStart = 0;
     for (;;)
     {
         const int m = mode.load (std::memory_order_acquire);
@@ -97,12 +143,27 @@ void BandWorkers::workerLoop() noexcept
             mode.wait (kSleep, std::memory_order_acquire);
             continue;
         }
-        std::uint64_t w = work.load (std::memory_order_acquire);
+        std::uint64_t w = work.load();
         if ((w >> 40) == (seen >> 40) || ((w >> 32) & 0xFFu) == 0)
         {
-            ZD_PAUSE();
+            if (spinStart == 0)
+                spinStart = ticks();
+            if (ticks() - spinStart < kSpinTicks)
+            {
+                ZD_PAUSE();
+                continue;
+            }
+            // Nothing for a while (a serial part of the engine, or the end of the call): sleep
+            // until the job word changes. The caller notifies after publishing when sleepers > 0;
+            // the word is re-read after announcing, so a publication in between is not missed.
+            sleepers.fetch_add (1);
+            if (work.load() == w && mode.load() == kSpin)
+                work.wait (w);
+            sleepers.fetch_sub (1);
+            spinStart = 0;
             continue;
         }
+        spinStart = 0;
         const auto gen = w >> 40;
         while (claim (w, gen))
         {
@@ -132,7 +193,10 @@ void BandWorkers::run (int jobs, JobFn fn, void* context) noexcept
     if (generation == 0)
         generation = 1;
     // Publishing the job word releases the function, the context and the reset counter.
-    work.store (pack (generation, (std::uint32_t) jobs, 0), std::memory_order_release);
+    work.store (pack (generation, (std::uint32_t) jobs, 0));
+    if (sleepers.load() > 0)
+        work.notify_all();
+    const auto t0 = ticks();
     std::uint64_t w = work.load (std::memory_order_acquire);
     while (claim (w, generation))
     {
@@ -141,8 +205,11 @@ void BandWorkers::run (int jobs, JobFn fn, void* context) noexcept
         done.fetch_add (1, std::memory_order_acq_rel);
         w = work.load (std::memory_order_acquire);
     }
+    const auto t1 = ticks();
     while (done.load (std::memory_order_acquire) < jobs)
         ZD_PAUSE();
+    callWork += t1 - t0;
+    callWait += ticks() - t1;
 }
 
 } // namespace zygote::distort::dsp

@@ -41,8 +41,10 @@ preset renders bit-identically (worst null against 0.2.0: -338 dB) with the same
 - **Morph A-B-C**: the comparison slots become morph snapshots, blended continuously and
   automatable.
 - **Multithreading**: bands are processed on up to three worker threads, with output identical to
-  one thread. With 8 bands x 4 modules the processing thread now needs about 40 % of a core at
-  48 kHz instead of about 120 %.
+  one thread. A worker without work spins for about 20 us, then sleeps until new jobs arrive, so the
+  engine's serial parts do not keep its core busy. If the workers keep losing their cores, they rest
+  for a while. With 8 bands x 4 modules at 48 kHz the processing thread needs about 45 % of a core
+  instead of 121 % (143 % over all threads; measured with other heavy processes running).
 - **Zero Latency** mode:
   - nothing is delayed for compensation: the curves work on the current sample, Auto oversampling
     is off (ADAA keeps the aliasing down), explicit factors use minimum-phase filters, and the

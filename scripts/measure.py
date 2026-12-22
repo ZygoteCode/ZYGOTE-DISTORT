@@ -40,6 +40,7 @@ FS = 48000
 N = 1 << 16          # analysis length (coherent sampling, rectangular window)
 WARMUP = 24000       # samples discarded before the analysis window (settling, latency)
 OS_FACTORS = ["1x", "2x", "4x", "8x", "16x", "32x"]
+LAT_QUALITIES = ("High", "Low Latency", "Minimum Phase", "Ultra")
 
 DIST_TYPES: list[str] = []   # filled from the renderer (zdist_render --choices)
 DRV_MODES: list[str] = []
@@ -250,9 +251,11 @@ def main() -> int:
                 submit(pool, (prefix, nme, "adaa2"), "high", {**base[prefix](nme), "adaaOrder": "Second"})
                 submit(pool, (prefix, nme, "1x", 2), "high", {**base[prefix](nme), OS_PARAM[prefix]: "1x", "adaaOrder": "Second"})
         # 4. Latency.
-        for q in ("High", "Low Latency"):
+        for q in LAT_QUALITIES:
             for os_f in OS_FACTORS:
                 submit(pool, ("lat", q, os_f), "low", {**ONLY["distortion"], "distType": "Soft Clip", "distOs": os_f, "osQuality": q})
+        for os_f in ["Auto"] + OS_FACTORS:  # Zero Latency: Auto runs at 1x, explicit factors use minimum-phase filters
+            submit(pool, ("latz", os_f), "low", {**ONLY["distortion"], "distType": "Soft Clip", "distOs": os_f, "zeroLatency": 1})
         results = {key: fut.result() for key, fut in jobs}
 
     # ---- Analysis -------------------------------------------------------------------------------
@@ -299,7 +302,8 @@ def main() -> int:
     dist_rows, drv_rows = module_rows("dist", DIST_TYPES), module_rows("drv", DRV_MODES)
     exc_rows, sat_rows = module_rows("exc", EXC_MODES), module_rows("sat", SAT_TYPES)
     imd_rows = [(t, imd_smpte(spectrum(results[("sat", t, "imd")][0]), k_imd1, k_imd2)) for t in SAT_TYPES]
-    lat_rows = [(q, os_f, results[("lat", q, os_f)][1]["latency"]) for q in ("High", "Low Latency") for os_f in OS_FACTORS]
+    lat_rows = [(q, os_f, results[("lat", q, os_f)][1]["latency"]) for q in LAT_QUALITIES for os_f in OS_FACTORS]
+    latz_rows = [(os_f, results[("latz", os_f)][1]["latency"]) for os_f in ["Auto"] + OS_FACTORS]
 
     perf_text = ""
     if args.perf:
@@ -388,8 +392,11 @@ def main() -> int:
     L.append("")
     L.append("| Filtro | " + " | ".join(OS_FACTORS) + " |")
     L.append("|---|" + "---:|" * len(OS_FACTORS))
-    for q in ("High", "Low Latency"):
+    for q in LAT_QUALITIES:
         L.append("| %s | " % q + " | ".join(str(lat) for qq, _, lat in lat_rows if qq == q) + " |")
+    L.append("")
+    L.append("Modalità **Zero Latency** (nessun ritardo compensato; Auto = 1x, fattori espliciti con filtri a fase minima): "
+             + ", ".join("%s %d" % (f, l) for f, l in latz_rows) + " campioni.")
     L.append("")
     if perf_text:
         L.append("## 9. CPU")
