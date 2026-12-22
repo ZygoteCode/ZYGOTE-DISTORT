@@ -207,6 +207,23 @@ i(v) = Is(e^{v/Vf} − e^{−v/Vr}), Is = 2.52 nA, Vf = 1.752 Vt (Vr = 2 Vf con 
 implicite si risolvono con Newton protetto da un intervallo (la funzione è monotona: la soluzione esiste
 ed è unica).
 
+**Solutori.**
+- Il punto di partenza è la soluzione del campione precedente; per op-amp e fuzz è estrapolata
+  linearmente dalle ultime due. Nel clipper a diodi e nel finale l'estrapolazione supera gli spigoli del
+  clipping ed entra nella zona esponenziale, dove Newton striscia: lì si usa la soluzione precedente.
+- Se il primo passo supera mezza scala di tensione del diodo (Vf/2; Vt/2 per la base) o esce
+  dall'intervallo, l'ingresso è saltato e il solutore riparte una volta dalla forma chiusa del diodo che
+  conduce, v + r₀Is·e^{v/Vf} = a ⇒ v = a − Vf·ω(ln(r₀Is/Vf) + a/Vf); per la base,
+  V_b + c·e^{V_b/Vt} = k ⇒ V_b = k − Vt·ω(ln(c/Vt) + k/Vt). ω è la funzione omega di Wright: stima di
+  D'Angelo, Gabrielli e Turchet (DAFx-19), poi Newton su ω + ln ω = x fino alla precisione di macchina.
+- La convergenza si controlla prima dell'intervallo: alla radice il passo può arrotondarsi a zero e
+  cadere su un estremo, e una bisezione allontanerebbe l'iterata. Basta un passo sotto 1e−9: con la
+  convergenza quadratica l'errore che resta è circa passo²/(2Vf), sotto 1e−16 V.
+- Esponenziali condivisi tra residuo e pendenza.
+- Verifica: radici uguali a una bisezione di 200 passi entro 8.9e−16 V, da qualunque punto di partenza.
+- Costo per campione rispetto alla prima versione: 2.6x più veloce il clipper a diodi, 3.3x l'op-amp,
+  1.75x il fuzz, 2.3x il finale.
+
 - **Diode Clipper (WDF)**: R = 2.2 kΩ in serie, C verso massa (Shape: taglio 1.5-15 kHz), diodi alla
   radice di un adattatore parallelo: a = g_R·V_in + (1 − g_R)·z, v + r₀ i(v) = a, z ← 2v − z
   (condensatore bilineare). Gemello: i diodi a riposo sono una resistenza r_d = 1/i′(0).
@@ -231,8 +248,9 @@ ed è unica).
   magnetizza il modello di Jiles-Atherton della Tape Hysteresis; la deviazione dalla magnetizzazione
   lineare torna attraverso l'inverso dell'integratore: le basse frequenze saturano per prime.
 
-Oversampling Auto: Diode Clipper 4x, Op-Amp Clipper e Transistor Fuzz 8x, Power Amp 4x a 48 kHz (un
-circuito risolto non ha antiderivata).
+Oversampling Auto a 48 kHz: Diode Clipper 4x, Op-Amp Clipper e Transistor Fuzz 16x, Power Amp 4x (un
+circuito risolto non ha antiderivata). Op-amp e fuzz a 16x costano quanto costavano a 8x prima dei
+solutori veloci, con 35 e 12 dB di aliasing in meno (tono a 5 kHz: −114 e −81 dB).
 
 ## 7. ZHIA
 
@@ -379,6 +397,55 @@ della v0.2.0, bit per bit.
   istogramma di 0.05 LU (casi EBU Tech 3341 1 e 3: −23.0 LUFS).
 - **Vista di analisi**: banda, parte generata di una banda o armoniche di un modulo (percorso del monitor
   in sola lettura: il percorso principale non viene riscritto se non cambiano Harmonics o Low Preserve).
+
+### 10.1 Latenza zero (v0.3.0)
+
+**Shaper.** In modalità standard l'uscita dello shaper ha un ritardo intero di un campione, con o senza
+ADAA: parte lineare `s·v[n−1]` e residuo centrato in `n − 1` (media di due medie consecutive). Con
+`zeroDelay` la parte lineare è il campione corrente:
+
+    y[n] = g^(−k) [ f'(b) g x[n] + α_e e + α_o o ] / s_n
+
+- senza ADAA i residui `e`, `o` si valutano in `(b[n], v[n])`: lo stadio non ha alcun ritardo;
+- con ADAA del primo ordine il residuo è la sola media dell'ultimo intervallo,
+  `(F(w_n) − F(w_{n−1})) / (w_n − w_{n−1})`, centrata mezzo campione indietro;
+- con ADAA del secondo ordine il residuo è centrato un campione indietro.
+
+La parte lineare coincide quindi con il segnale asciutto: un mix dry/wet non ha filtraggio a pettine, e
+solo la parte generata conserva la frazione di campione.
+
+**Moduli e gruppi.** In modalità zero ogni modulo dichiara profondità `K = 0` (nessun riempimento fisso),
+salvo ciò che è ritardo per natura: telaio STFT della *FFT Spectral*, centro della linea di wow e
+flutter. Gli allineamenti interni che seguivano il ritardo di un campione dello shaper (eccitatore,
+stadio di flusso del Driver, trasformatore del Saturator) usano il campione corrente. Il gruppo dichiara
+solo `(D + P) / F`: il ritardo di gruppo dei filtri IIR a fase minima non viene compensato, come in un
+apparecchio analogico.
+
+**Motore.** Auto → 1x, filtri *Minimum Phase* per i fattori espliciti, niente spinta offline (la
+latenza non deve cambiare durante il bounce). Il soffitto d'uscita usa lo shaper senza ritardo e segue la
+configurazione udibile: cambia alla fine della dissolvenza strutturale.
+
+**Cabinet.** Con risposta `h` di lunghezza `N` e blocco `B = 32` della convoluzione partizionata (latenza
+esattamente `B`):
+
+    y[n] = Σ_{k<B} h[k] x[n−k]  +  Σ_{k≥B} h[k] x[n−k]
+
+Il primo termine si calcola in forma diretta su una linea di `B` campioni scritta due volte (finestra
+sempre contigua); il secondo è la convoluzione partizionata di `h[B..N)`, che esce `B` campioni dopo:
+proprio l'offset della coda. La somma è la risposta intera senza ritardo. Verifica: stessa risposta
+della modalità standard anticipata di 32 campioni, entro 1e−9 del picco.
+
+**Verifica di sistema.** Per ogni configurazione di prova la latenza dichiarata è 0 e il picco della
+correlazione incrociata tra ingresso e uscita si sposta esattamente della latenza standard. Restano solo
+i ritardi dei filtri che fanno parte del suono, gli stessi della modalità standard.
+
+### 10.2 Tetto della frequenza di elaborazione (v0.3.0)
+
+Fattore esplicito `2^s` alla frequenza `fs`: `s ≤ s_max(fs)`, con `s_max` il massimo tale che
+`fs · 2^s ≤ 32 · 48000 = 1.536 MHz`. A 44.1 e 48 kHz `s_max = 5` (nessun cambiamento); a 88.2 e 96 kHz
+`s_max = 4`; a 176.4 e 192 kHz `s_max = 3`. Sopra 768 kHz di Nyquist nessuna armonica che possa
+ripiegarsi sotto 20 kHz ha ampiezza rilevante (la parte che ripiega dovrebbe superare 1.5 MHz), quindi
+il tetto toglie solo costo.
 
 ## Aggiunte v0.2.0
 

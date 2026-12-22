@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Perceptual Mastering Air",
+  "category": "Mastering",
+  "description": "Mastering exciter with the masking-aware budget, second-order antialiasing.",
+  "intendedSource": "Finished stereo mix before the final limiter.",
+  "intendedResult": "Open top end without added harshness or aliasing.",
+  "intensity": "Subtle",
+  "modules": [
+    "Exciter"
+  ],
+  "limitations": "Not a limiter: follow with a true-peak limiter; check the result on several playback systems.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "adaaOrder": "Second",
+    "budget": -34,
+    "budgetOn": true,
+    "budgetProfile": "Auto (Source)",
+    "distOn": false,
+    "drvOn": false,
+    "excAmount": 0.25,
+    "excMode": "Mastering",
+    "excOn": true,
+    "intelligence": "Conservative",
+    "outputGain": 0,
+    "satOn": false,
+    "zhiaMasking": true
+  },
+  "calibration": {
+    "material": "synthetic master reference (48 kHz, 6 s)",
+    "inputLufs": -14.86,
+    "outputLufs": -14.85,
+    "outputPeakDb": -1.16,
+    "generatedDb": -34.6,
+    "latencySamples48k": 66
+  }
+}

@@ -76,6 +76,15 @@ public:
         compensation = clamp01 (driveCompensation);
     }
 
+    /** Zero Latency mode: no fixed core padding and shapers without delay (HarmonicShaper
+        zeroDelay); takes effect for the latency at the next setStages(). */
+    void setZeroLatency (bool on) noexcept
+    {
+        zeroDelay = on;
+        applyZeroDelay();
+    }
+    [[nodiscard]] bool isZeroLatency() const noexcept { return zeroDelay; }
+
     /** In place: io holds n * factor samples at the module rate (n <= kSubBlock base samples). */
     void process (double* const* io, int numChannels, int n, const ModuleControl& ctl) noexcept;
     /** In place linear reference of the same sub-block (call after process()); path kTwinPath or kOwnPath. */
@@ -141,6 +150,9 @@ protected:
     bool antialias = true;
     int adaaOrder = 1;
     double compensation = 0.5;
+    bool zeroDelay = false;
+    /** Copies zeroDelay into the module's shaper settings (also at the end of setParameters). */
+    virtual void applyZeroDelay() noexcept {}
 
 private:
     void updateDelays() noexcept;

@@ -389,6 +389,7 @@ struct EngineParams
     bool bypass = false;
     bool multithreading = true;    // bands shared out over worker threads (identical output)
     bool offlineMaxQuality = false;// offline renders: Auto oversampling 4x higher, High filters -> Ultra
+    bool zeroLatency = false;      // Zero Latency: no compensated delay (cores, filters, ceiling, cabinet)
 };
 
 const char* moduleName (ModuleId) noexcept;

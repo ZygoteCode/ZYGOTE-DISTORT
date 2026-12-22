@@ -41,7 +41,7 @@ public:
     /** Members in processing order, the group rate (stages) and the filter quality. Sets every
         member's rate and resets the states; never allocates. */
     void configure (ModuleBase* const* members, const ModuleId* ids, int count, int stages, OversamplingQuality quality,
-                    bool parallel) noexcept;
+                    bool parallel, bool zeroLatency = false) noexcept;
 
     [[nodiscard]] int getLatency() const noexcept { return latency; }
     [[nodiscard]] int getCount() const noexcept { return count; }
@@ -49,8 +49,10 @@ public:
     [[nodiscard]] bool isParallel() const noexcept { return parallel; }
     [[nodiscard]] ModuleId memberId (int k) const noexcept { return ids[(std::size_t) k]; }
     [[nodiscard]] bool contains (ModuleId id) const noexcept;
-    /** Latency of a group with these members' depths, without configuring it. */
-    static int latencyFor (const int* depths, int count, int stages, OversamplingQuality quality, bool parallel) noexcept;
+    /** Latency of a group with these members' depths, without configuring it. Zero Latency: the
+        (minimum-phase) filters' group delay is not compensated, only the cores' depth counts. */
+    static int latencyFor (const int* depths, int count, int stages, OversamplingQuality quality, bool parallel,
+                           bool zeroLatency = false) noexcept;
 
     void setMemberControl (int k, const MemberControl& mc) noexcept { control[(std::size_t) k] = mc; }
 

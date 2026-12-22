@@ -195,6 +195,18 @@ int main (int argc, char** argv)
               p.distortion.common.enabled = p.driver.common.enabled = p.exciter.common.enabled = true; p.bands = 4; } },
         { "All four modules, 8 bands", [] (EngineParams& p) {
               p.distortion.common.enabled = p.driver.common.enabled = p.exciter.common.enabled = true; p.bands = 8; } },
+        { "Diode Clipper (WDF), Auto OS", [] (EngineParams& p) {
+              p.saturator.common.enabled = false; p.distortion.common.enabled = true; p.distortion.common.driveDb = 18.0;
+              p.distortion.type = DistortionType::DiodeClipper; } },
+        { "Op-Amp Clipper (WDF), Auto OS", [] (EngineParams& p) {
+              p.saturator.common.enabled = false; p.distortion.common.enabled = true; p.distortion.common.driveDb = 24.0;
+              p.distortion.type = DistortionType::OpAmpClipper; } },
+        { "Transistor Fuzz, Auto OS", [] (EngineParams& p) {
+              p.saturator.common.enabled = false; p.distortion.common.enabled = true; p.distortion.common.driveDb = 14.5;
+              p.distortion.type = DistortionType::TransistorFuzz; } },
+        { "Power Amp (Sag), Auto OS", [] (EngineParams& p) {
+              p.saturator.common.enabled = false; p.driver.common.enabled = true; p.driver.common.driveDb = 12.0;
+              p.driver.mode = DriverMode::PowerAmp; } },
         { "Distortion at 32x", [] (EngineParams& p) {
               p.saturator.common.enabled = false; p.distortion.common.enabled = true; p.distortion.common.oversampling = 6; } },
         { "All modules + budget + conflict + EQs", [] (EngineParams& p) {

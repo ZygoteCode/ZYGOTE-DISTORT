@@ -43,7 +43,7 @@ Standalone
 Run "ZYGOTE DISTORT.exe" and choose the audio device in its settings.
 
 Notes
-- 260 factory presets are built in; user presets are stored in Documents\ZYGOTE DISTORT\Presets\User.
+- 295 factory presets are built in; user presets are stored in Documents\ZYGOTE DISTORT\Presets\User.
 - The binaries are not code-signed. No Visual C++ redistributable is required.
 - Licence: GNU Affero General Public License v3.0 (LICENSE). The complete corresponding source code
   is available at https://github.com/ZygoteCode/ZYGOTE-DISTORT (tag v$version).

@@ -117,6 +117,11 @@ e le latenze cambiate. Prima di ogni commit di DSP: null peggiore sotto −100 d
 5. `objective.md`: drive calibrato, livello non lineare raggiunto, THD di un tono a 1 kHz, inarmonico
    (aliasing) di un tono a 5 kHz, latenza e tempo di render di ogni concorrente.
 
+`scripts/blind_test_kit.py delays --config <config.json>`: ritardo vero di ogni concorrente al drive
+minimo su rumore bianco. Riporta la latenza dichiarata all'host e il ritardo non dichiarato, cioè il picco
+della correlazione incrociata dopo la compensazione. Il secondo è la latenza che l'host non conosce,
+oppure il ritardo di gruppo dei filtri a fase minima.
+
 `scripts/blind_test_kit.py analyse --key key.json --ratings ratings.json`: media e intervallo di confidenza
 al 95 % per concorrente, quante volte ogni concorrente ha superato ZYGOTE DISTORT nella stessa prova, test
 dei segni a due code. Il kit gira solo sulla macchina che possiede i plugin: le uscite dei prodotti di terzi

@@ -438,6 +438,8 @@ QUALITY
 - OS FILTER: High (default), Low Latency, Minimum Phase or Ultra.
 - ADAA (antiderivative antialiasing) removes most aliasing without oversampling; ADAA Order Second (OUTPUT page) removes more, at a higher CPU cost.
 - Max Quality Offline raises Auto oversampling and the filter quality while the host renders offline.
+- Zero Latency removes every compensated delay: the curves work on the current sample (ADAA keeps the aliasing down), Auto oversampling is off and explicit factors use minimum-phase filters. Only effects that need time by nature keep it: Spectral distortion, tape wow and flutter, linear-phase crossovers.
+- Explicit oversampling never runs above 1.536 MHz (32x at 48 kHz): at 96 and 192 kHz the highest factors keep that processing rate for a fraction of the CPU.
 - Multithreading shares the bands out over worker threads (identical output).
 
 BANDS

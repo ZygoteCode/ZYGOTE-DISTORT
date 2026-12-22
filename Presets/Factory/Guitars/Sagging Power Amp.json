@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Sagging Power Amp",
+  "category": "Guitars",
+  "description": "Push-pull power amplifier with negative feedback and a sagging supply: loud passages compress and thicken.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Amp-like bloom and sag on chords; transients stay alive.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Vintage 4x12",
+    "distOn": false,
+    "drvDrive": 12,
+    "drvFeedback": 0.3,
+    "drvMode": "Power Amp (Sag)",
+    "drvOn": true,
+    "drvSag": 0.6,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -11.7,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -7.56,
+    "generatedDb": -16.1,
+    "latencySamples48k": 107
+  }
+}

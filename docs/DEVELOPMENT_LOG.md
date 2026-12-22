@@ -125,3 +125,49 @@ Triode WDF, cabinet, side-chain, modulazione, nuova interfaccia (spettro con str
 drag & drop, mappa armonica, cronologia, suggerimenti, browser, scala, accessibilità), 18 preset nuovi.
 Preset Air verificati su registrazioni reali (VocalSet, copia locale): prima +0.1 dB sopra 9 kHz,
 ora circa +1.8 dB. Tutti i test passano; misure in MEASUREMENTS.md.
+
+## 2026-12-22 — v0.3.0
+
+Modelli fisici risolti per campione:
+- Distortion: diodi e op-amp in WDF, fuzz a due transistor;
+- Driver: finale push-pull con reazione negativa e sag;
+- Saturator: trasformatore con isteresi.
+
+ZHIA percettivo:
+- modello di mascheramento (Bark, spreading, tonalità, soglia in quiete, mascheramento in avanti);
+- riconoscimento della sorgente: regressione logistica su 21 caratteristiche, addestrata sulle anteprime
+  MUSDB18 e su voci asciutte (copie locali, non nel repository), 90.8 % e 89.9 % su materiale escluso.
+
+Modulazione:
+- matrice di 8 slot su 211 parametri, due LFO a tempo, sequencer di 16 passi, sorgenti MIDI;
+- morph A-B-C dagli slot di confronto.
+
+Prestazioni e latenza:
+- bande su worker con uscita identica al bit;
+- crossover lineare a bassa latenza, qualità massima offline;
+- ADAA del secondo ordine;
+- tap di analisi in sola lettura, true peak, LUFS-I, oscilloscopio e curva di trasferimento;
+- modalità Semplice/Avanzata e guida.
+
+Ultimi pezzi:
+- **Zero Latency**: shaper con parte lineare istantanea, profondità zero nei moduli, filtri a fase
+  minima non compensati, soffitto e cabinet senza ritardo (testa diretta di 32 coefficienti più coda
+  partizionata). Il test confronta il picco della correlazione con la modalità standard: si sposta
+  esattamente della latenza.
+- **Tetto dell'oversampling** a 1.536 MHz di elaborazione: a 192 kHz un 32x costava 155 % di un core
+  per nulla di udibile.
+
+Confronto:
+- `zdist_host_render` e `blind_test_kit.py`: drive calibrato sul livello non lineare, loudness BS.1770,
+  player MUSHRA, ritardo vero di ogni concorrente;
+- nelle prove locali uno stile di un concorrente aggiunge rumore indipendente dal segnale e non si
+  calibra: sostituito con uno stile vicino.
+
+Verifiche:
+- regressione dei 278 preset della v0.2.0: nulli −338 dB, stessa latenza;
+- 17 preset nuovi.
+
+Non fatto:
+- SIMD nei nuclei dei moduli su più bande: l'obiettivo, cioè non superare un core, è raggiunto con i
+  thread;
+- sessioni d'ascolto: il kit è pronto, l'ascolto spetta a persone.

@@ -1,0 +1,42 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Perceptual Bus Glue",
+  "category": "Mix Bus",
+  "description": "Console saturation whose harmonic budget follows the recognised source and the masking model: only harmonics that would be heard count.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Denser mix without audible distortion; the budget adapts to the material.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -30,
+    "budgetOn": true,
+    "budgetProfile": "Auto (Source)",
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Adaptive",
+    "outputGain": 1.25,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Console",
+    "zhiaMasking": true
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.25,
+    "outputPeakDb": -4.02,
+    "generatedDb": -29.3,
+    "latencySamples48k": 67
+  }
+}

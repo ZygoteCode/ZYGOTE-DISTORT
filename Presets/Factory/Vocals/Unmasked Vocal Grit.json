@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Unmasked Vocal Grit",
+  "category": "Vocals",
+  "description": "Tube saturation with the perceptual budget: the masking model limits the harmonics that would be audible above the voice.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Present, gritty vocal that does not turn harsh.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "budget": -26,
+    "budgetOn": true,
+    "budgetProfile": "Auto (Source)",
+    "conflictMode": "Guard",
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "intelligence": "Adaptive",
+    "outputGain": 5.5,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Tube",
+    "zhiaMasking": true
+  },
+  "calibration": {
+    "material": "synthetic vocal reference (48 kHz, 6 s)",
+    "inputLufs": -17.24,
+    "outputLufs": -17.25,
+    "outputPeakDb": -3.83,
+    "generatedDb": -25.4,
+    "latencySamples48k": 67
+  }
+}

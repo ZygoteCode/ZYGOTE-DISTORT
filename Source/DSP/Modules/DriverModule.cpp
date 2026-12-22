@@ -55,6 +55,7 @@ void DriverModule::setParameters (const DriverParams& p) noexcept
     sFlux.compensation = 0.0;
     sStage.version = HarmonicShaper::nextVersion();
     sFlux.version = HarmonicShaper::nextVersion();
+    applyZeroDelay();
     headroomLin = dbToAmplitude (std::clamp (p.headroomDb, -24.0, 24.0));
     configureFilters();
 }
@@ -245,7 +246,7 @@ double DriverModule::core (int c, double x, int i) noexcept
         const double r = s.fluxShaper.lastResidual();
         const double back = (r - fluxPole * s.fluxResPrev) / fluxCoeff;
         s.fluxResPrev = r;
-        const double y = s.fluxXPrev + back;
+        const double y = (zeroDelay ? v : s.fluxXPrev) + back; // aligned with the flux residual
         s.fluxXPrev = v;
         v = y;
     }

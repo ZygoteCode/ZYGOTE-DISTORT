@@ -3,13 +3,16 @@
 **A unified harmonic processor — Distortion, Driver, Exciter and Saturator in one plugin, coordinated by
 ZHIA, the ZYGOTE Harmonic Intelligence Architecture. VST3, C++20, JUCE.**
 
-![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.2.png)
+![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.3.png)
 
-> **Status: v0.2.0.** Four engines (57 algorithms), routing with send/return and feedback, multiband
-> with linear-phase crossovers, graphic and dynamic EQ, cabinets, modulation, ZHIA, the editor and 278
-> factory presets are implemented and verified by automated tests (DSP, plugin integration, hosting of
-> the built VST3 bundle) and by the measurements in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md). It has
-> **not yet** been validated with listening tests or in every DAW. Feedback is welcome.
+> **Status: v0.3.0.** Four engines (62 algorithms, physical circuit models included), routing with
+> send/return and feedback, multiband with linear-phase crossovers, graphic and dynamic EQ, cabinets, a
+> modulation matrix with tempo sync, sequencer, MIDI and A/B/C morphing, a perceptual ZHIA (masking
+> model and source recognition), a Zero Latency mode, the editor and 295 factory presets are
+> implemented and verified by automated tests (DSP, plugin integration, hosting of the built VST3
+> bundle) and by the measurements in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md). A blind listening
+> test kit is included ([docs/MEASUREMENT_PROTOCOL.md](docs/MEASUREMENT_PROTOCOL.md)); results of
+> listening sessions and reports from every DAW are **not yet** available. Feedback is welcome.
 
 ---
 
@@ -26,21 +29,26 @@ measures it, and (only if you ask) keeps it within limits:
 - the generated components can be **heard alone, scaled (0–200 %), filtered, kept out of the low end**,
   budgeted and guarded per frequency region, without touching the clean path;
 - every path has an **integer, exact latency**, so dry/wet, parallel routes, bands and bypass stay
-  sample-aligned, and the host is told the true latency;
+  sample-aligned, and the host is told the true latency; **Zero Latency** mode removes every
+  compensated delay (0 samples) and keeps the dry/wet alignment exact;
 - loudness is **matched for comparisons** (BS.1770 auto gain, loudness-calibrated presets, a bypass
   that keeps the latency).
 
-No neural networks, no cloud, no machine-learning dependency: every adaptive decision is a documented
-rule on measured quantities, and **Manual mode never changes anything by itself**.
+No neural networks, no cloud, no run-time machine-learning dependency: every adaptive decision is a
+documented rule on measured quantities (the source recogniser is a small logistic regression whose
+weights are in the source code, trained by a script in this repository), and **Manual mode never
+changes anything by itself**.
 
 ## Highlights
 
-- **Four engines, 57 algorithms**: Distortion (25 algorithms, including Chebyshev harmonic targeting
+- **Four engines, 62 algorithms**: Distortion (28 algorithms, including Chebyshev harmonic targeting
   with an optional level lock, foldback/wavefold, rectifiers, bit and sample-rate reduction, ring and
-  frequency modulation, stable feedback, multi-stage, dynamic, and true FFT spectral distortion), Driver
-  (10 voicings, 1–4 cascaded stages with sag, compression and load, including a 12AX7 triode stage as a
-  wave digital filter), Exciter (8 modes), Saturator (14 families with exact even/odd balance, including
-  Jiles-Atherton tape hysteresis with wow and flutter).
+  frequency modulation, stable feedback, multi-stage, dynamic, true FFT spectral distortion and three
+  circuit models: diode clipper and op-amp clipper as wave digital filters, two-transistor fuzz), Driver
+  (11 voicings, 1–4 cascaded stages with sag, compression and load, including a 12AX7 triode stage as a
+  wave digital filter and a push-pull power amp with negative feedback and a sagging supply), Exciter
+  (8 modes), Saturator (15 families with exact even/odd balance, including Jiles-Atherton tape
+  hysteresis with wow and flutter and a hysteretic transformer core).
 - **Routing**: serial in any order, parallel, two lanes (split), or send/return (pre or post); band
   feedback; per-module Harmonics and Low Preserve; every module can process both channels, only
   left/mid or only right/side, and each band can switch to L/R or M/S.
@@ -49,25 +57,35 @@ rule on measured quantities, and **Manual mode never changes anything by itself*
   output and module selection.
 - **EQ**: pre and post parametric EQs, harmonic EQ, a 31/15/10-band graphic EQ with interaction
   correction, and a four-band dynamic EQ.
-- **Cabinets and modulation**: five synthetic speaker responses or your own impulse response; LFO and
-  envelope follower on drive, mix and bias; external side-chain for the dynamic drive.
+- **Cabinets and modulation**: five synthetic speaker responses or your own impulse response; an
+  8-slot modulation matrix over 211 parameters with two LFOs (tempo sync, 16 divisions), an envelope
+  follower, a 16-step sequencer with glide and MIDI gate, velocity and note; continuous **A/B/C
+  morphing**; external side-chain for the dynamic drive and the envelope.
 - **ZHIA**: harmonic budget (weighted, acts on drive first, then trims the generated components),
   spectral conflict guard in four regions, transient integrity (Preserve … Destroy), dynamic harmonic
   evolution (attack, sustain, low-level, peak guard), harmonic EQ and low preserve, five intelligence
-  modes (Manual, Assisted, Adaptive, Conservative, Creative).
+  modes (Manual, Assisted, Adaptive, Conservative, Creative); a **psychoacoustic masking model** (only
+  harmonics above the masked threshold count) and **source recognition** (vocal, drums, bass,
+  instrument, mix; 90.8 % on held-out material) that can choose the budget profile.
 - **Antialiasing**: oversampling 1x–32x shared by consecutive modules, reduced on low bands, Auto per
   algorithm; High (100 dB), Low Latency (70 dB), Minimum Phase (IIR, about 3 samples) and Ultra
-  (stopband from fs/2) filters with SSE2/AVX2 kernels; antiderivative antialiasing on every curve.
-- **Monitoring**: Normal, Delta, Harmonics and Module Harmonics (one module's generated components);
-  BS.1770 auto gain; A/B/C slots; undo/redo of every change, routing included; structural changes
-  crossfade; soft output ceiling that is never exceeded.
+  (stopband from fs/2) filters with SSE2/AVX2 kernels; antiderivative antialiasing on every curve,
+  second order on 16 of them; maximum quality automatically while the host bounces offline.
+- **Monitoring and meters**: Normal, Delta, Harmonics and Module Harmonics (one module's generated
+  components); the true spectrum of any module or band without changing what you hear; true peak,
+  integrated loudness (LUFS-I), oscilloscope and transfer curve; BS.1770 auto gain; A/B/C slots;
+  undo/redo of every change, routing included; structural changes crossfade; soft output ceiling that
+  is never exceeded.
+- **Latency and CPU**: Zero Latency mode (0 samples); a low-latency linear-phase crossover (about 6 ms
+  instead of 21); bands on up to three worker threads with identical output.
 - **Editor in the ZYGOTE COMP style**: spectrum of input, output and generated components; a background
   measurement of the current settings (H2–H10, THD, inharmonic energy, IMD, alias); interactive routing
   graph with drag and drop; interactive harmonic map; draggable crossover and EQ handles on the
   spectrum (freeze, peak hold, zoom); ZHIA status and history; Assisted one-click suggestions; preset
   browser with search; interface scale 75–200 %; keyboard and screen-reader support; every parameter
-  on tabbed pages, with the controls the current algorithm does not use dimmed.
-- **278 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
+  on tabbed pages, with the controls the current algorithm does not use dimmed; a MATRIX page with the
+  drawable step sequencer; Simple / Advanced mode and a built-in guide (F1).
+- **295 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
   Mastering, Creative, Multi-Module), each with description, intended source and result, intensity,
   modules and limitations, **loudness-calibrated** (within 0.5 LU on reference material) so they can be
   compared fairly. User presets and favourites.
@@ -113,7 +131,14 @@ All figures come from programs in this repository (tests, `scripts/measure.py`, 
 | Factory presets, loudness after calibration | within 0.25 LU of the input (reference material) |
 | Distinct algorithms | every pair of the algorithms differs by more than −50 dB |
 | Triode (WDF) linear reference null | −116 dB |
-| CPU, 48 kHz, one core (thread time) | all four modules, 1 band: 20 %; 4 bands: 43 %; 8 bands: 112 % (not real time) |
+| Hard clip at Auto oversampling, aliasing with first / second-order ADAA | −75 dB / −101 dB |
+| Zero Latency mode | 0 samples; output = standard output without its compensated delay (cross-correlation peak moves by exactly the reported latency) |
+| Zero-latency cabinet against the standard one | same response 32 samples earlier, within 1e-9 |
+| Circuit models at Auto oversampling, 48 kHz: aliasing of a 5 kHz tone / CPU (thread time) | diode clipper −88 dB / 15 %; op-amp clipper −114 dB / 46 %; transistor fuzz −81 dB / 50 %; power amp −91 dB / 23 % |
+| Source recognition, held-out | 90.8 % (MUSDB18 previews), 89.9 % (dry vocals) |
+| True peak, fs/4 sine sampled 45° off its crests | within 0.3 dB |
+| Factory presets against v0.2.0 | 278 of 278 bit-identical (null −338 dB), same latency |
+| CPU, 48 kHz (thread time) | all four modules, 1 band: 20 %; 8 bands: about 120 % in total, about 40 % on the processing thread with the band workers |
 
 ## Download and installation
 
@@ -176,12 +201,16 @@ docs/             architecture, mathematics, measurement protocol and results, m
 ## Limitations and roadmap
 
 - Windows x64 only; VST3 and Standalone formats.
-- Not yet: listening tests, pluginval and DAW test reports, macOS/Linux builds.
+- Not yet: results of blind listening sessions (the kit is ready), pluginval and DAW test reports,
+  macOS/Linux builds.
 - The built-in cabinets are synthetic responses (no third-party impulse responses are shipped); load
   your own for specific cabinets.
-- Heavy configurations need a lot of CPU: 8 bands × 4 modules exceed one core on the development
-  machine at 44.1/48 kHz; use fewer bands or fewer modules per band. CPU table in
+- Heavy configurations need a lot of CPU: 8 bands × 4 modules take about 120 % of one core in total at
+  44.1/48 kHz, spread over the processing thread and up to three band workers (about 40 % on the
+  processing thread); the module cores are not vectorised across bands. CPU table in
   [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+- Zero Latency trades the oversampling of Auto (it runs at 1x, with ADAA) for the delay: bright,
+  heavily driven sources alias more than at the standard setting.
 - Algorithm names ("tube-inspired", "tape", "transformer" …) describe algorithmic behaviours inspired
   by those families; they are not emulations of specific products.
 

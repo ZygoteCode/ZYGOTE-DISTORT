@@ -8,7 +8,9 @@
 
 namespace zygote::distort::dsp
 {
-/** Speaker cabinet by convolution (partitioned FFT, 32 samples of latency), applied identically
+/** Speaker cabinet by convolution (partitioned FFT, 32 samples of latency; none in Zero Latency
+    mode, where the first 32 taps run in direct form and the partitions convolve the rest, whose
+    block latency is exactly the head's length), applied identically
     to the processed path and to its linear reference, so the generated components keep their
     meaning. Built-in responses are synthetic (rendered at the engine rate from a minimum-phase
     filter cascade: resonance, cone break-up, mic notch, steep top roll-off; no third-party IR is
@@ -44,23 +46,61 @@ public:
     void setUserResponse (const double* taps, int numTaps) noexcept;
     [[nodiscard]] bool hasUserResponse() const noexcept { return userTaps > 0; }
 
+    /** Zero Latency mode (rebuilds the filters when it changes; the caller resets the state). */
+    void setZeroLatency (bool on) noexcept;
+
     /** One sample of the processed path (y) and of the reference (r), per channel. */
     void process (int channel, double& y, double& r) noexcept
     {
         double o[1];
-        conv[(std::size_t) channel][0].process (y, o);
+        auto& c = conv[(std::size_t) channel];
+        if (zero)
+        {
+            c[0].process (y, o);
+            const double ty = o[0];
+            c[1].process (r, o);
+            y = ty + headSample (lines[(std::size_t) channel][0], y);
+            r = o[0] + headSample (lines[(std::size_t) channel][1], r);
+            return;
+        }
+        c[0].process (y, o);
         y = o[0];
-        conv[(std::size_t) channel][1].process (r, o);
+        c[1].process (r, o);
         r = o[0];
     }
 
     [[nodiscard]] static constexpr int latency() noexcept { return PartitionedConvolver::latency(); }
+    [[nodiscard]] static constexpr int latencyFor (bool zeroLatency) noexcept { return zeroLatency ? 0 : latency(); }
 
     /** Renders a built-in response at `sampleRate` into `out` (length n). */
     static void renderBuiltIn (int model, double sampleRate, double* out, int n) noexcept;
 
 private:
+    static constexpr int kHead = PartitionedConvolver::kBlock;
+    /** Last kHead inputs, written twice so that line[pos .. pos + kHead) is always contiguous. */
+    struct HeadLine
+    {
+        std::array<double, 2 * kHead> x {};
+        int pos = 0;
+    };
+    double headSample (HeadLine& h, double x) noexcept
+    {
+        h.pos = (h.pos == 0 ? kHead : h.pos) - 1;
+        h.x[(std::size_t) h.pos] = h.x[(std::size_t) (h.pos + kHead)] = x;
+        const double* v = h.x.data() + h.pos; // v[k] = x[n - k]
+        double acc = 0.0;
+        for (int k = 0; k < kHead; ++k)
+            acc += head[(std::size_t) k] * v[k];
+        return acc;
+    }
+
     void apply (const double* taps, int n) noexcept;
+    bool zero = false;
+    const double* appliedTaps = nullptr;
+    int appliedCount = 0;
+    std::array<double, kHead> head {};
+    std::array<std::array<HeadLine, 2>, 2> lines {}; // [channel][y, r]
+    static constexpr double kUnitTap[1] = { 1.0 };
 
     double fs = 48000.0;
     int model = Off, maxTaps = 4096, userTaps = 0;

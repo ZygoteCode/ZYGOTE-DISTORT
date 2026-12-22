@@ -104,10 +104,10 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
                                          "dynamicsAmount", "attackDrive", "sustainDrive", "lowLevel", "peakGuard", "transientAmount" },
         c::zhia);
     outputPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "ceilingOn", "multithreading", "offlineQuality", "sendPoint", "monitorModule", "adaaOrder", "ceiling",
+        vts, std::vector<juce::String> { "ceilingOn", "multithreading", "offlineQuality", "zeroLatency", "sendPoint", "monitorModule", "adaaOrder", "ceiling",
                                          "stereoLink", "harmonicSpread", "channelOffset", "laneBalance", "sendAmount", "returnAmount", "feedback",
                                          "feedbackDelay", "feedbackTone" },
-        c::metalLight);
+        c::metalLight, std::vector<juce::String> { "Ceiling On", "Threads", "Offline Max", "Zero Latency" }); // full names in the tooltips
     matrixControls = std::make_unique<ui::ParamPage> (
         vts, std::vector<juce::String> { "lfoSync", "lfo2Sync", "modRetrigger", "morphOn", "lfoDivision", "lfo2Shape", "lfo2Division", "seqDivision",
                                          "lfo2Rate", "seqSteps", "seqGlide", "morph" },

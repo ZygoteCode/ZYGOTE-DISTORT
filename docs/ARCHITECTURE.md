@@ -247,3 +247,14 @@ di un modulo usa il percorso del monitor del gruppo in sola lettura.
 
 **Strumenti.** `zdist_features` (caratteristiche del classificatore su file), `zdist_host_render` (qualunque
 VST3 su un file, per il kit di confronto), `zdist_render` con `--bpm`, `--snapshot`, `--offline`, `--choices`.
+
+**Latenza zero.** `Config::zero` fa parte della configurazione strutturale: cambiarlo passa per la
+dissolvenza tra i due slot come un cambio di oversampling. Lo slot entrante configura i moduli con
+`setZeroLatency` prima di `setStages`. Ogni modulo copia il flag nelle proprie impostazioni dello
+shaper (`applyZeroDelay`, anche alla fine di `setParameters`). Profondità `K`, ritardi usati, latenza dei
+gruppi, cabinet e ritardo del soffitto d'uscita derivano tutti dallo stesso flag. Il soffitto è unico
+per il motore e segue lo slot udibile (`ceilingSettings.zeroDelay` cambia a fine dissolvenza).
+Matematica in `DSP_MATHEMATICS.md` 10.1.
+
+**Tetto dell'oversampling.** `ZhiaEngine::maxStagesAt (fs)` limita i fattori espliciti a 1.536 MHz di
+elaborazione (`DSP_MATHEMATICS.md` 10.2); l'Auto era già limitato per algoritmo e per banda.

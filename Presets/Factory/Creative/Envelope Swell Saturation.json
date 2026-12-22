@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Envelope Swell Saturation",
+  "category": "Creative",
+  "description": "Input envelope opens the saturator drive: louder passages saturate more.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Dynamic saturation that breathes with the performance.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "mod1Amount": 0.5,
+    "mod1Dest": "satDrive",
+    "mod1Source": "Envelope",
+    "outputGain": -11.2,
+    "satDrive": 4,
+    "satOn": true,
+    "satType": "Tape"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -8.93,
+    "generatedDb": -2.2,
+    "latencySamples48k": 67
+  }
+}

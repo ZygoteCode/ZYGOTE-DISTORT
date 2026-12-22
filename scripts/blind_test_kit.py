@@ -200,7 +200,7 @@ def drive_spec(contender: dict, style: dict) -> dict:
     return style.get("drive", contender.get("drive"))
 
 
-def render(contender: dict, style: dict, drive: float, wav_in: Path, wav_out: Path, report: Path) -> dict:
+def render(contender: dict, style: dict, drive: float, wav_in: Path, wav_out: Path, report: Path, extra: dict | None = None) -> dict:
     """style: {"set": {name: value}, "text": {name: text}, "drive": {"param", "lo", "hi"}} (the last
     two optional). zdist_render takes natural units and choice names; the host tools take
     normalised values (--set) or the plugin's own text (--settext)."""
@@ -214,6 +214,8 @@ def render(contender: dict, style: dict, drive: float, wav_in: Path, wav_out: Pa
     for k, v in style.get("text", {}).items():
         cmd += ["--settext", "%s=%s" % (k, v)]
     cmd += ["--set", "%s=%s" % (drive_spec(contender, style)["param"], drive)]
+    for k, v in (extra or {}).items():
+        cmd += ["--set", "%s=%s" % (k, v)]
     t0 = time.perf_counter()
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
@@ -223,33 +225,49 @@ def render(contender: dict, style: dict, drive: float, wav_in: Path, wav_out: Pa
     return rep
 
 
-def calibrate(contender, style, x, work: Path, target_db: float, steps: int = 11) -> tuple[float, float]:
-    """Drive (in the contender's own units) whose non-linear level on x is closest to target."""
-    lo, hi = drive_spec(contender, style)["lo"], drive_spec(contender, style)["hi"]
+def calibrate(contender, style, x, work: Path, target_db: float, steps: int = 11) -> tuple[float, float, dict]:
+    """Drive (in the contender's own units) whose non-linear level on x is closest to target.
+    When even the lowest drive distorts more than the target and the contender names a fallback
+    (e.g. its input gain), the drive stays at its lowest and the fallback is calibrated instead;
+    its value comes back in the third element (extra settings)."""
     wav_in = work / "cal_in.wav"
     write_wav(wav_in, x)
-    cache = {}
 
-    def level(d):
-        if d not in cache:
-            out = work / "cal_out.wav"
-            render(contender, style, d, wav_in, out, work / "cal.json")
-            y, _ = read_wav(out)
-            cache[d] = nonlinear_db(x, align(x, y))
-        return cache[d]
+    def search(lo, hi, measure):
+        cache = {}
 
-    if level(hi) < target_db:
-        return hi, level(hi)
-    if level(lo) > target_db:
-        return lo, level(lo)
-    for _ in range(steps):
-        mid = 0.5 * (lo + hi)
-        if level(mid) < target_db:
-            lo = mid
-        else:
-            hi = mid
-    best = min(cache, key=lambda d: abs(cache[d] - target_db))
-    return best, cache[best]
+        def level(v):
+            if v not in cache:
+                cache[v] = measure(v)
+            return cache[v]
+
+        if level(hi) < target_db:
+            return hi, level(hi), cache
+        if level(lo) > target_db:
+            return lo, level(lo), cache
+        a, b = lo, hi
+        for _ in range(steps):
+            mid = 0.5 * (a + b)
+            if level(mid) < target_db:
+                a = mid
+            else:
+                b = mid
+        best = min(cache, key=lambda v: abs(cache[v] - target_db))
+        return best, cache[best], cache
+
+    def measure(drive, extra=None):
+        out = work / "cal_out.wav"
+        render(contender, style, drive, wav_in, out, work / "cal.json", extra)
+        y, _ = read_wav(out)
+        return nonlinear_db(x, align(x, y))
+
+    spec = drive_spec(contender, style)
+    drive, achieved, _ = search(spec["lo"], spec["hi"], measure)
+    fb = style.get("fallback", contender.get("fallback"))
+    if achieved > target_db + 0.5 and drive == spec["lo"] and fb:
+        v, achieved, _ = search(fb["lo"], fb["hi"], lambda g: measure (spec["lo"], {fb["param"]: g}))
+        return spec["lo"], achieved, {fb["param"]: v}
+    return drive, achieved, {}
 
 
 PLAYER = r"""<!DOCTYPE html>
@@ -342,10 +360,10 @@ def kit(args) -> int:
         for ci, con in enumerate(cfg["contenders"]):
             style = con["styles"][trial["category"]]
             cal_x = x[: int(cfg.get("calibration_seconds", 3.5) * FS)]
-            drive, achieved = calibrate(con, style, cal_x, work, target)
+            drive, achieved, extra = calibrate(con, style, cal_x, work, target)
             wav_in, wav_out = work / "in.wav", work / "out.wav"
             write_wav(wav_in, x)
-            rep = render(con, style, drive, wav_in, wav_out, work / "out.json")
+            rep = render(con, style, drive, wav_in, wav_out, work / "out.json", extra)
             y, _ = read_wav(wav_out)
             y = align(x, y)
             lufs = integrated_lufs(y)
@@ -359,14 +377,15 @@ def kit(args) -> int:
             tone_res = {}
             for tname, sig in tones.items():
                 write_wav(work / "tone.wav", sig)
-                render(con, style, drive, work / "tone.wav", work / "tone_out.wav", work / "tone.json")
+                render(con, style, drive, work / "tone.wav", work / "tone_out.wav", work / "tone.json", extra)
                 ty, _ = read_wav(work / "tone_out.wav")
                 tone_res[tname] = tone_analysis(ty, k1 if tname == "1k" else k5, n)
             objective.append({"trial": tid, "material": trial["material"], "category": trial["category"], "contender": con["name"],
                               "drive": drive, "nonlinear_db": nonlinear_db(x, y), "thd_1k": tone_res["1k"][0],
                               "inharmonic_5k": tone_res["5k"][1], "latency": rep.get("latency", 0),
-                              "render_rt": rep["seconds"] / (len(x) / FS), "settings": rep.get("parameters", {})})
-            print("%s %-10s %-24s drive %.3f  non-linear %.1f dB" % (tid, trial["category"], con["name"], drive, achieved), flush=True)
+                              "render_rt": rep["seconds"] / (len(x) / FS), "settings": rep.get("parameters", {}), "extra": extra})
+            print("%s %-10s %-24s drive %.3f %s non-linear %.1f dB" % (tid, trial["category"], con["name"], drive,
+                                                                       ("(+ %s)" % extra) if extra else "", achieved), flush=True)
         samples.sort(key=lambda s: s["label"])
         trials.append({"id": tid, "material": trial["material"], "category": trial["category"], "reference": ref_name, "samples": samples})
     (out / "player.html").write_text(PLAYER.replace("__TRIALS__", json.dumps(trials)), encoding="utf-8")
@@ -385,6 +404,41 @@ def kit(args) -> int:
     (out / "objective.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "objective.json").write_text(json.dumps(objective, indent=1), encoding="utf-8")
     print("wrote", out / "player.html")
+    return 0
+
+
+def lag_of(x: np.ndarray, y: np.ndarray, max_lag: int = 8192) -> int:
+    """Delay of y against x in samples (peak of the cross-correlation of the mono sums)."""
+    a, b = x.mean(axis=1), y.mean(axis=1)
+    n = min(len(a), len(b))
+    size = 1 << int(math.ceil(math.log2(2 * n)))
+    corr = np.fft.irfft(np.fft.rfft(b[:n], size) * np.conj(np.fft.rfft(a[:n], size)), size)
+    lags = np.concatenate([corr[:max_lag], corr[-max_lag:]])
+    k = int(np.argmax(np.abs(lags)))
+    return k if k < max_lag else k - 2 * max_lag
+
+
+def delays(args) -> int:
+    """True delay of every contender at its lowest drive: the delay it reports to the host plus
+    what is left in its output after that compensation (filters it does not report)."""
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    work = Path(tempfile.mkdtemp(prefix="zdist_delay_"))
+    rng = np.random.default_rng(5)
+    x = np.stack([rng.normal(0, 0.05, 2 * FS)] * 2, axis=1)
+    write_wav(work / "noise.wav", x)
+    print("| Contender | Character | Reported (samples) | Unreported (samples) | True delay (samples) | True delay (ms) |")
+    print("|---|---|---:|---:|---:|---:|")
+    for con in cfg["contenders"]:
+        for cat, style in con["styles"].items():
+            spec = drive_spec(con, style)
+            rep = render(con, style, spec["lo"], work / "noise.wav", work / "out.wav", work / "r.json")
+            y, _ = read_wav(work / "out.wav")
+            lag = lag_of(x, y)
+            reported = int(rep.get("latency", 0))
+            # zdist_render leaves its latency in the file; the host tools remove the reported part.
+            true = lag if con["kind"] == "zdist" else reported + lag
+            unreported = true - reported
+            print("| %s | %s | %d | %d | %d | %.2f |" % (con["name"], cat, reported, unreported, true, 1000.0 * true / FS), flush=True)
     return 0
 
 
@@ -426,11 +480,13 @@ def main() -> int:
     k = sub.add_parser("kit")
     k.add_argument("--config", required=True)
     k.add_argument("--out", required=True)
+    d = sub.add_parser("delays")
+    d.add_argument("--config", required=True)
     a = sub.add_parser("analyse")
     a.add_argument("--key", required=True)
     a.add_argument("--ratings", required=True)
     args = ap.parse_args()
-    return kit(args) if args.cmd == "kit" else analyse(args)
+    return {"kit": kit, "delays": delays, "analyse": analyse}[args.cmd](args)
 
 
 if __name__ == "__main__":

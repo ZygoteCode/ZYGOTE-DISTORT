@@ -92,7 +92,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 bool isExcludedFromPresets (const juce::String& id)
 {
-    return id == "bypass" || id == "monitor" || id == "monitorModule" || id == "multithreading" || id == "offlineQuality";
+    return id == "bypass" || id == "monitor" || id == "monitorModule" || id == "multithreading" || id == "offlineQuality" || id == "zeroLatency";
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)

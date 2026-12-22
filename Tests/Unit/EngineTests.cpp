@@ -929,6 +929,185 @@ TEST_CASE ("Max Quality Offline: identical unless asked; when asked, more oversa
     REQUIRE (aOff < aRt - 10.0);
 }
 
+TEST_CASE ("Zero Latency: no delay, the linear part lines up with the dry signal, same character", "[engine][latency]")
+{
+    // Delay of y against x: the peak of their cross-correlation (lags -16 .. 160).
+    auto lagOf = [] (const std::vector<float>& x, const std::vector<float>& y) {
+        int best = 0;
+        double bestC = -1.0;
+        for (int lag = -16; lag <= 160; ++lag)
+        {
+            double c = 0.0;
+            for (std::size_t i = 200; i + 200 < x.size(); ++i)
+                c += (double) x[i] * (double) y[(std::size_t) ((int) i + lag)];
+            if (std::abs (c) > bestC)
+            {
+                bestC = std::abs (c);
+                best = lag;
+            }
+        }
+        return best;
+    };
+    auto corr = [] (const std::vector<float>& a, const std::vector<float>& b, int shift) {
+        double ab = 0.0, aa = 0.0, bb = 0.0;
+        for (std::size_t i = 4096; i + 4096 < a.size(); ++i)
+        {
+            const double u = a[i], v = b[i + (std::size_t) shift];
+            ab += u * v;
+            aa += u * u;
+            bb += v * v;
+        }
+        return ab / std::sqrt (aa * bb + 1.0e-30);
+    };
+    const auto x = noiseSignal (48000, 11, 0.1);
+    struct Case { const char* name; EngineParams p; };
+    std::vector<Case> cases;
+    auto add = [&] (const char* name, auto&& f) {
+        EngineParams p;
+        p.distortion.common.enabled = p.driver.common.enabled = p.exciter.common.enabled = p.saturator.common.enabled = false;
+        f (p);
+        cases.push_back ({ name, p });
+    };
+    add ("distortion tube", [] (EngineParams& p) { p.distortion.common.enabled = true; p.distortion.type = DistortionType::TubeInspired; p.distortion.common.driveDb = 12.0; });
+    add ("distortion multi-stage", [] (EngineParams& p) { p.distortion.common.enabled = true; p.distortion.type = DistortionType::MultiStage; p.distortion.common.driveDb = 9.0; });
+    add ("distortion diode", [] (EngineParams& p) { p.distortion.common.enabled = true; p.distortion.type = DistortionType::DiodeClipper; p.distortion.common.driveDb = 9.0; });
+    add ("driver", [] (EngineParams& p) { p.driver.common.enabled = true; p.driver.common.driveDb = 9.0; });
+    add ("exciter", [] (EngineParams& p) { p.exciter.common.enabled = true; });
+    add ("saturator tape", [] (EngineParams& p) { p.saturator.common.enabled = true; p.saturator.type = SaturatorType::Tape; p.saturator.common.driveDb = 9.0; });
+    add ("saturator transformer", [] (EngineParams& p) { p.saturator.common.enabled = true; p.saturator.type = SaturatorType::Transformer; p.saturator.common.driveDb = 9.0; });
+    add ("all four, ADAA 2", [] (EngineParams& p) {
+        p.distortion.common.enabled = p.driver.common.enabled = p.exciter.common.enabled = p.saturator.common.enabled = true;
+        p.adaaOrder = 2;
+    });
+    add ("all four, no ADAA, cabinet", [] (EngineParams& p) {
+        p.distortion.common.enabled = p.driver.common.enabled = p.exciter.common.enabled = p.saturator.common.enabled = true;
+        p.antialias = false;
+        p.cabinetModel = 3;
+    });
+    for (auto& c : cases)
+    {
+        auto std0 = makeEngine (c.p);
+        const int L = std0->getLatencySamples();
+        const auto yStd = render (*std0, x, 512);
+        c.p.zeroLatency = true;
+        auto zero = makeEngine (c.p);
+        REQUIRE (zero->getLatencySamples() == 0);
+        const auto yZero = render (*zero, x, 512);
+        // The zero-latency output is the standard one without its compensated delay: the same
+        // correlation peak (filters that belong to the sound keep theirs), L samples earlier.
+        const int lag = lagOf (x[0], yZero[0]), lagStd = lagOf (x[0], yStd[0]);
+        const double r = corr (yZero[0], yStd[0], L);
+        WARN (c.name << ": standard latency " << L << " (peak at " << lagStd << "), zero latency: peak at " << lag
+                     << ", correlation with the standard output " << r);
+        REQUIRE (lag == lagStd - L);
+        // White noise is the worst case for the price of the mode (Auto runs at 1x: aliasing and
+        // the top octave that the oversampling filters remove): the character stays the same.
+        REQUIRE (r > 0.95);
+    }
+    // Effects that need time by nature keep it (and report it).
+    EngineParams sp;
+    sp.distortion.common.enabled = true;
+    sp.distortion.type = DistortionType::FftSpectral;
+    sp.zeroLatency = true;
+    REQUIRE (makeEngine (sp)->getLatencySamples() > 0);
+    // Explicit oversampling: minimum-phase filters, still no reported delay.
+    EngineParams op;
+    op.distortion.common.enabled = true;
+    op.distortion.common.oversampling = 2; // 4x
+    op.zeroLatency = true;
+    REQUIRE (makeEngine (op)->getLatencySamples() == 0);
+    // Without oversampling the shapers' ADAA still lowers the aliasing.
+    EngineParams ap;
+    ap.distortion.common.enabled = true;
+    ap.distortion.common.driveDb = 24.0;
+    ap.distortion.type = DistortionType::HardClip;
+    ap.zeroLatency = true;
+    const auto tone = sineSignal (49152, 2321, 16384, 0.5);
+    auto aliasDb = [] (const std::vector<float>& y) {
+        const std::vector<double> v (y.begin() + 32768, y.begin() + 49152);
+        return analyseTone (v.data(), v.size(), 2321).inharmonicDb();
+    };
+    const double withAdaa = aliasDb (render (*makeEngine (ap), tone, 512)[0]);
+    ap.antialias = false;
+    const double without = aliasDb (render (*makeEngine (ap), tone, 512)[0]);
+    WARN ("zero latency, hard clip at 1x: aliasing " << withAdaa << " dB with ADAA, " << without << " dB without");
+    REQUIRE (withAdaa < without - 6.0);
+}
+
+TEST_CASE ("Explicit oversampling: the processing rate stays at or below 32 x 48 kHz", "[engine][oversampling]")
+{
+    EngineParams p;
+    p.saturator.common.enabled = false;
+    p.distortion.common.enabled = true;
+    for (int choice : { 4, 5, 6 }) // 8x, 16x, 32x
+        for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+        {
+            p.distortion.common.oversampling = choice;
+            auto e = std::make_unique<ZhiaEngine>();
+            e->setParameters (p);
+            e->prepare (fs, 512, 2);
+            const int asked = 1 << (choice - 1);
+            const int got = e->oversamplingFactor (ModuleId::Distortion, 0);
+            CAPTURE (fs, asked, got);
+            REQUIRE (got <= asked);
+            REQUIRE (fs * got <= 32.0 * 48000.0 * 1.0001);
+            REQUIRE ((got == asked || fs * got * 2.0 > 32.0 * 48000.0)); // capped only when needed
+            if (fs <= 48000.0)
+                REQUIRE (got == asked);
+        }
+}
+
+TEST_CASE ("Zero Latency switched while running: the latency follows both ways", "[engine][latency]")
+{
+    EngineParams p;
+    p.saturator.common.driveDb = 12.0;
+    auto e = makeEngine (p);
+    const auto x = noiseSignal (24000, 3, 0.1);
+    render (*e, x, 256);
+    const int standard = e->getLatencySamples();
+    REQUIRE (standard > 0);
+    p.zeroLatency = true;
+    e->setParameters (p);
+    render (*e, x, 256);
+    CHECK (e->getLatencySamples() == 0);
+    p.zeroLatency = false;
+    e->setParameters (p);
+    render (*e, x, 256);
+    CHECK (e->getLatencySamples() == standard);
+}
+
+TEST_CASE ("Zero-latency cabinet: the same response, 32 samples earlier", "[engine][cabinet][latency]")
+{
+    for (int model : { 1, 3, 5 })
+    {
+        Cabinet a, b;
+        a.prepare (kFs);
+        b.prepare (kFs);
+        b.setZeroLatency (true);
+        a.setModel (model);
+        b.setModel (model);
+        double worst = 0.0, peak = 0.0;
+        std::vector<double> ha (6000), hb (6000);
+        for (int n = 0; n < 6000; ++n)
+        {
+            double ya = n == 0 ? 1.0 : 0.0, ra = ya, yb = ya, rb = ya;
+            a.process (0, ya, ra);
+            b.process (1, yb, rb);
+            ha[(std::size_t) n] = ya;
+            hb[(std::size_t) n] = yb;
+            REQUIRE (ra == ya);
+            REQUIRE (rb == yb);
+        }
+        for (int n = 0; n + Cabinet::latency() < 6000; ++n)
+        {
+            worst = std::max (worst, std::abs (hb[(std::size_t) n] - ha[(std::size_t) (n + Cabinet::latency())]));
+            peak = std::max (peak, std::abs (ha[(std::size_t) (n + Cabinet::latency())]));
+        }
+        REQUIRE (peak > 0.01);
+        REQUIRE (worst < 1.0e-9 * peak);
+    }
+}
+
 TEST_CASE ("True peak: inter-sample peaks of a sine at fs/4 sampled 45 degrees off its crests", "[engine][meters]")
 {
     TruePeakMeter tp;

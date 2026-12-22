@@ -30,12 +30,17 @@ public:
     static int autoStagesFor (DriverMode m, double baseRate) noexcept;
 
 protected:
-    int coreDepth() const noexcept override { return 5; }
+    int coreDepth() const noexcept override { return zeroDelay ? 0 : 5; }
     void beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept override;
     void pre (int ch, double* x, int nRate, int path) noexcept override;
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
-    int coreDelayUsed() const noexcept override { return (triode || powerAmp) ? 0 : stageCount + (fluxStage ? 1 : 0); }
+    int coreDelayUsed() const noexcept override { return (zeroDelay || triode || powerAmp) ? 0 : stageCount + (fluxStage ? 1 : 0); }
+    void applyZeroDelay() noexcept override
+    {
+        sStage.zeroDelay = zeroDelay;
+        sFlux.zeroDelay = zeroDelay;
+    }
     double coreLinearSample (int ch, double x, int i, int path) noexcept override;
     void post (int ch, double* x, int nRate, int path) noexcept override;
     void prepareModule() noexcept override;

@@ -193,6 +193,54 @@ TEST_CASE ("Bypass outputs the input delayed by the reported latency", "[plugin]
     CHECK (err < 1.0e-6);
 }
 
+TEST_CASE ("Zero Latency: the host is told 0 samples, also after switching while playing", "[plugin][latency]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const double fs = 48000.0;
+    const auto in = makeMaterial (2, 48000, fs, 5);
+    // Enabled before playback.
+    {
+        ZygoteDistortProcessor p;
+        setParam (p, "satDrive", 12.0f);
+        setParam (p, "zeroLatency", 1.0f);
+        p.setPlayConfigDetails (2, 2, fs, 256);
+        p.prepareToPlay (fs, 256);
+        const auto out = processInBlocks (p, in, 256);
+        CHECK (p.getLatencySamples() == 0);
+        CHECK (p.getMeters().latency.load() == 0);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < out.getNumSamples(); ++i)
+                REQUIRE (std::isfinite (out.getSample (c, i)));
+    }
+    // Switched on while playing: the structural crossfade brings the latency to 0; switched off,
+    // the standard latency returns. Bypass then outputs the input undelayed. (While playing, the
+    // audio thread publishes the latency and the message thread's timer tells the host: no message
+    // loop runs here, so the published value is checked.)
+    {
+        ZygoteDistortProcessor p;
+        setParam (p, "satDrive", 12.0f);
+        p.setPlayConfigDetails (2, 2, fs, 256);
+        p.prepareToPlay (fs, 256);
+        processInBlocks (p, in, 256);
+        const int standard = p.getLatencySamples();
+        REQUIRE (standard > 0);
+        setParam (p, "zeroLatency", 1.0f);
+        processInBlocks (p, in, 256);
+        CHECK (p.getMeters().latency.load() == 0);
+        setParam (p, "bypass", 1.0f);
+        const auto out = processInBlocks (p, in, 256);
+        double err = 0.0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 24000; i < in.getNumSamples(); ++i)
+                err = std::max (err, (double) std::abs (out.getSample (c, i) - in.getSample (c, i)));
+        CHECK (err < 1.0e-6);
+        setParam (p, "bypass", 0.0f);
+        setParam (p, "zeroLatency", 0.0f);
+        processInBlocks (p, in, 256);
+        CHECK (p.getMeters().latency.load() == standard);
+    }
+}
+
 TEST_CASE ("Mono processing works", "[plugin]")
 {
     juce::ScopedJuceInitialiser_GUI juce;

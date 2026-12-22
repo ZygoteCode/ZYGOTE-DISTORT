@@ -50,6 +50,7 @@ void ExciterModule::setParameters (const ExciterParams& p) noexcept
     sOdd.type = ShapeType::Tanh;
     for (auto* st : { &sLow, &sHigh, &sRect, &sOdd })
         st->version = HarmonicShaper::nextVersion();
+    applyZeroDelay();
     orderMix = clamp01 (p.order + band.orderBias);
     configureFilters();
 }
@@ -185,8 +186,8 @@ double ExciterModule::core (int c, double x, int i) noexcept
         const double r1 = s.rectifier.process (band, sRect);
         s.odd.process (r1, sOdd);
         res = s.rectifier.lastResidual() + s.odd.lastResidual();
-        sDelayed = s.sPrev2;
-        xDelayed = s.xPrev2;
+        sDelayed = zeroDelay ? band : s.sPrev2;
+        xDelayed = zeroDelay ? x : s.xPrev2;
     }
     else
     {
@@ -195,8 +196,8 @@ double ExciterModule::core (int c, double x, int i) noexcept
         s.lowOrder.process (band, sLow);
         s.highOrder.process (band, sHigh);
         res = (1.0 - orderMix) * s.lowOrder.lastResidual() + orderMix * s.highOrder.lastResidual();
-        sDelayed = s.sPrev;
-        xDelayed = s.xPrev;
+        sDelayed = zeroDelay ? band : s.sPrev;
+        xDelayed = zeroDelay ? x : s.xPrev;
     }
     // Remove the component of the residual that is proportional to the band signal itself (the
     // gain change of the fundamental): what remains are harmonics and intermodulation products.

@@ -28,7 +28,10 @@ public:
     static int autoStagesAt48k (DistortionType t) noexcept;
     static int autoStagesFor (DistortionType t, double baseRate) noexcept;
     /** Core depth of an algorithm at the module rate: 4, or the STFT frame (+ margin) for FFT Spectral. */
-    static int depthFor (DistortionType t) noexcept { return t == DistortionType::FftSpectral ? kSpectralDepth : 4; }
+    static int depthFor (DistortionType t, bool zero = false) noexcept
+    {
+        return t == DistortionType::FftSpectral ? kSpectralDepth : (zero ? 0 : 4);
+    }
 
     static constexpr int kSpectralFrame = 1024; // STFT frame (latency), hop = frame / 4
     static constexpr int kSpectralDepth = kSpectralFrame + 4;
@@ -57,6 +60,7 @@ protected:
     bool companding = false;
     double muLaw = 128.0, muNorm = 1.0;
     int coreDelayUsed() const noexcept override;
+    void applyZeroDelay() noexcept override;
     double coreLinearSample (int ch, double x, int i, int path) noexcept override;
     void post (int ch, double* x, int nRate, int path) noexcept override;
     void allocateModule() override;

@@ -3,6 +3,97 @@
 All notable changes to ZYGOTE DISTORT are documented in this file. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-22
+
+Third release: physical circuit models, a perceptual ZHIA that knows what it is processing, a
+modulation matrix with tempo sync, a step sequencer and MIDI, A/B/C morphing, bands on several
+cores, a Zero Latency mode, second-order antialiasing, true per-module and per-band analysis and
+the missing meters. 295 factory presets. Windows x64, VST3 and Standalone. Every 0.2.0 factory
+preset renders bit-identically (worst null against 0.2.0: -338 dB) with the same latency.
+
+### Added
+
+- **Circuit models**, solved per sample by bracketed Newton iterations. They start from the
+  previous solution and restart from a closed-form Wright-omega estimate after a jump of the input.
+  Roots are exact to 1e-15 V. Auto oversampling: 16x for the op-amp clipper and the fuzz, 4x for the
+  diode clipper and the power amp. Models:
+  - Distortion **Diode Clipper (WDF)**: a diode pair against the input resistor, as a wave
+    digital filter.
+  - Distortion **Op-Amp Clipper (WDF)**: an op-amp gain stage with diodes in the feedback loop.
+  - Distortion **Transistor Fuzz**: two common-emitter stages solved together (the second loads
+    the first).
+  - Driver **Power Amp (Sag)**: a push-pull stage with negative feedback (new Feedback control) and
+    a supply that sags with the average current draw, screen sag included.
+  - Saturator **Transformer (Hysteresis)**: a Jiles-Atherton core driven by the flux, so low
+    frequencies saturate first, with the loop's memory.
+- **ZHIA perception**:
+  - **Masking model** (Bark bands, spreading function, tonality, threshold in quiet, forward
+    masking). With **Masking** on, the harmonic budget counts only what rises above the masked
+    threshold, i.e. what is heard.
+  - **Source recognition**: Vocal, Drums, Bass, Instrument or Mix, from 21 features. Held-out
+    accuracy: 90.8 % on MUSDB18 previews, 89.9 % on dry vocals. The **Auto (Source)** budget
+    profile follows the recognised source.
+- **Modulation**:
+  - an 8-slot matrix (source, destination among 211 parameters, amount);
+  - a second LFO; both LFOs sync to the host tempo (16 divisions, dotted and triplet);
+  - a 16-step sequencer with glide;
+  - MIDI gate, velocity and note sources, and retrigger. The plugin now accepts MIDI input.
+- **Morph A-B-C**: the comparison slots become morph snapshots, blended continuously and
+  automatable.
+- **Multithreading**: bands are processed on up to three worker threads, with output identical to
+  one thread. With 8 bands x 4 modules the processing thread now needs about 40 % of a core at
+  48 kHz instead of about 120 %.
+- **Zero Latency** mode:
+  - nothing is delayed for compensation: the curves work on the current sample, Auto oversampling
+    is off (ADAA keeps the aliasing down), explicit factors use minimum-phase filters, and the
+    output ceiling and the cabinet have no delay (the cabinet's first 32 taps run in direct form);
+  - 0 samples reported, and the output is the standard output exactly without its compensated
+    delay;
+  - effects that need time by nature keep it and report it: FFT Spectral, tape wow and flutter,
+    linear-phase crossovers.
+- **Linear Phase (Low Latency)** crossover: about 6 ms instead of 21 ms.
+- **Max Quality Offline**: while the host bounces, Auto oversampling rises by two stages (4x) and
+  High filters become Ultra.
+- **Second-order ADAA** for 16 curves (polylogarithm and closed-form second antiderivatives), as
+  an option (ADAA Order). Example: Hard Clip aliasing at Auto oversampling drops from -75 to
+  -101 dB.
+- **Analysis and meters**:
+  - true spectrum per module and per band on a read-only tap: monitoring no longer changes what
+    you hear;
+  - true-peak meter (BS.1770, 4x below 60 kHz) and integrated loudness (LUFS-I, gated, resettable);
+  - oscilloscope and transfer-curve views.
+- **Editor**:
+  - MATRIX page (sources, destinations, amounts, the drawable step sequencer);
+  - Simple / Advanced mode;
+  - built-in guide (F1).
+- **Tools**:
+  - `zdist_host_render` renders audio through any VST3 plugin;
+  - `scripts/blind_test_kit.py` builds blind listening tests. Each contender is calibrated to the
+    same non-linear level, aligned and loudness-matched, and the kit includes a MUSHRA-style
+    player, the statistics of the ratings and a true-delay table;
+  - `scripts/measure.py` measures aliasing for every algorithm;
+  - `scripts/regression.py` checks the factory presets against a baseline.
+- 17 presets for the new features (295 in total).
+
+### Changed
+
+- Explicit oversampling never runs above 1.536 MHz (32x at 48 kHz). At 44.1 / 48 kHz nothing
+  changes. At 96 kHz, 32x runs at 16x; at 176.4 / 192 kHz, 16x and 32x run at 8x: the same
+  processing rate for a quarter of the CPU.
+- Source recognition and the analysis run decimated at high sample rates (lighter at 96-192 kHz).
+- Frequencies below 10 Hz are shown with two decimals.
+
+### Fixed
+
+- The curve identities shared by all plugin instances are now taken atomically (several
+  instances on different host threads could receive the same number).
+
+### Upgrade notes
+
+- The type and mode lists grew (Distortion, Driver, Saturator, crossover slope, budget profile).
+  Sessions and presets recall exactly; host **automation** of those list parameters, written
+  with 0.2.0, stores positions normalised to the old list length, so check it after the update.
+
 ## [0.2.0] - 2026-12-21
 
 Second release: a new engine core (shared, per-band and per-algorithm oversampling, graph

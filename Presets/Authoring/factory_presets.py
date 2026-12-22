@@ -76,7 +76,29 @@ CHOICES = {
     "lfoShape": ["Sine", "Triangle", "Square", "Saw", "Random"],
     "envSource": ["Input", "Side-chain"],
     "cabModel": ["Off", "Open 1x12", "Closed 2x12", "Vintage 4x12", "Bright 1x10", "Dark Room", "User IR"],
+    "adaaOrder": ["First", "Second"],
 }
+CHOICES["budgetProfile"] = CHOICES["budgetProfile"] + ["Auto (Source)"]
+# Tempo divisions, modulation sources and destinations (destinations: the frozen list of the engine).
+DIVISIONS = ["4 Bars", "2 Bars", "1 Bar", "1/2", "1/2 D", "1/2 T", "1/4", "1/4 D", "1/4 T", "1/8", "1/8 D", "1/8 T",
+             "1/16", "1/16 D", "1/16 T", "1/32"]
+MOD_SOURCES = ["None", "LFO 1", "LFO 2", "Envelope", "Sequencer", "Velocity", "Gate", "Note"]
+
+
+def _mod_destinations() -> list[str]:
+    text = (ROOT / "Source" / "DSP" / "Engine" / "Modulation.cpp").read_text(encoding="utf-8")
+    block = text[text.index("static const std::vector<std::string> ids {"):]
+    block = block[:block.index("};")]
+    return ["None"] + re.findall(r'"([A-Za-z0-9]+)"', block)
+
+
+MOD_DESTS = _mod_destinations()
+for k in ("lfoDivision", "lfo2Division", "seqDivision"):
+    CHOICES[k] = DIVISIONS
+CHOICES["lfo2Shape"] = CHOICES["lfoShape"]
+for k in range(1, 9):
+    CHOICES["mod%dSource" % k] = MOD_SOURCES
+    CHOICES["mod%dDest" % k] = MOD_DESTS
 for k in range(1, 9):
     CHOICES["b%dStereo" % k] = ["Global", "L/R", "M/S"]
 for p in ("dist", "drv", "exc", "sat"):
@@ -225,6 +247,21 @@ def DYN(amount: float, attack: float = 0.0, sustain: float = 0.0, low: float = 0
 
 def MS(**kw) -> dict:
     return {"stereoMode": "Mid/Side", **kw}
+
+
+def MOD(slot: int, source: str, dest: str, amount: float) -> dict:
+    """One slot of the modulation matrix (amount: -1 .. 1 of the destination's range)."""
+    assert source in MOD_SOURCES and dest in MOD_DESTS, (source, dest)
+    return {"mod%dSource" % slot: source, "mod%dDest" % slot: dest, "mod%dAmount" % slot: amount}
+
+
+def SEQ(steps: list[float], division: str = "1/16", glide: float = 0.0) -> dict:
+    """Step sequencer pattern (values -1 .. 1), synchronised to the host tempo."""
+    assert 1 <= len(steps) <= 16 and division in DIVISIONS
+    out = {"seqSteps": len(steps), "seqDivision": division, "seqGlide": glide}
+    for k, v in enumerate(steps):
+        out["seq%d" % (k + 1)] = v
+    return out
 
 
 def merge(*parts: dict) -> dict:
@@ -997,6 +1034,87 @@ add("Multi-Module", [
 
 # ---------------------------------------------------------------------------------------------
 #  Synthetic reference material (deterministic)
+
+# ---------------------------------------------------------------------------------------------
+#  0.3.0: circuit models, perceptual ZHIA, tempo modulation, second-order ADAA, low-latency
+#  linear phase
+# ---------------------------------------------------------------------------------------------
+add("Guitars", [
+    ("Diode Pedal Drive", "Moderate", "Diode clipper solved as a wave digital filter (two diodes against the input resistor), into a closed 2x12.",
+     "Pedal-style overdrive whose clipping follows the diode current, not a fixed curve.",
+     merge(DIST("Diode Clipper (WDF)", 18, mix=1.0), {"cabModel": "Closed 2x12"})),
+    ("Op-Amp Distortion", "Strong", "Op-amp gain stage with diodes in the feedback loop (WDF), into a vintage 4x12.",
+     "Tight, compressed distortion that keeps the attack.",
+     merge(DIST("Op-Amp Clipper (WDF)", 24), {"cabModel": "Vintage 4x12"})),
+    ("Two-Transistor Fuzz", "Extreme", "Two common-emitter transistor stages solved together (the second loads the first), into an open 1x12.",
+     "Thick, sputtering fuzz that cleans up when the input drops.",
+     merge(DIST("Transistor Fuzz", 30), {"cabModel": "Open 1x12"})),
+    ("Sagging Power Amp", "Strong", "Push-pull power amplifier with negative feedback and a sagging supply: loud passages compress and thicken.",
+     "Amp-like bloom and sag on chords; transients stay alive.",
+     merge(DRV("Power Amp (Sag)", 12, sag=0.6, feedback=0.3), {"cabModel": "Vintage 4x12"})),
+])
+add("Bass", [
+    ("Fuzz Bass Blend", "Strong", "Transistor fuzz blended at 60 %; the low end below 120 Hz stays clean.",
+     "Gritty upper harmonics over a solid fundamental.",
+     merge(DIST("Transistor Fuzz", 24, mix=0.6), {"lowPreserve": 120})),
+    ("Hysteresis Bass Iron", "Moderate", "Transformer core with magnetic hysteresis: low frequencies saturate first, with the loop's phase memory.",
+     "Rounder, heavier low end with soft harmonic density.",
+     SAT("Transformer Hysteresis", 8)),
+])
+add("Piano & Keys", [
+    ("Combo Amp Keys", "Moderate", "Power-amp sag on keys: the supply droops on loud chords.",
+     "Electric-piano bark that grows with the playing dynamics.",
+     DRV("Power Amp (Sag)", 6, sag=0.5, feedback=0.4)),
+])
+add("Mix Bus", [
+    ("Hysteresis Iron Bus", "Subtle", "Transformer hysteresis at low drive on the bus.",
+     "Gentle low-end weight and cohesion.",
+     SAT("Transformer Hysteresis", 3)),
+    ("Perceptual Bus Glue", "Subtle", "Console saturation whose harmonic budget follows the recognised source and the masking model: only harmonics that would be heard count.",
+     "Denser mix without audible distortion; the budget adapts to the material.",
+     merge(SAT("Console", 4), ZHIA("Adaptive", -30, "Auto (Source)"), {"zhiaMasking": True})),
+])
+add("Vocals", [
+    ("Unmasked Vocal Grit", "Moderate", "Tube saturation with the perceptual budget: the masking model limits the harmonics that would be audible above the voice.",
+     "Present, gritty vocal that does not turn harsh.",
+     merge(SAT("Tube", 8), ZHIA("Adaptive", -26, "Auto (Source)", "Guard"), {"zhiaMasking": True})),
+])
+add("Mastering", [
+    ("Perceptual Mastering Air", "Subtle", "Mastering exciter with the masking-aware budget, second-order antialiasing.",
+     "Open top end without added harshness or aliasing.",
+     merge(EXC("Mastering", 0.25), ZHIA("Conservative", -34, "Auto (Source)"), {"zhiaMasking": True, "adaaOrder": "Second"})),
+])
+add("Drums", [
+    ("Alias-Free Clipper", "Moderate", "Hard clipper with second-order antiderivative antialiasing at automatic oversampling.",
+     "Louder, flatter peaks with very low aliasing.",
+     merge(DIST("Hard Clip", 6, ceiling=-0.3), {"adaaOrder": "Second"})),
+])
+add("Creative", [
+    ("Tempo Tremolo Fuzz", "Strong", "Transistor fuzz whose mix follows a tempo-synced sine LFO (1/8).",
+     "Rhythmic pulsing fuzz locked to the song tempo.",
+     merge(DIST("Transistor Fuzz", 24), {"lfoSync": True, "lfoDivision": "1/8", "lfoShape": "Sine"}, MOD(1, "LFO 1", "distMix", -0.8))),
+    ("Step Sequenced Drive", "Strong", "Sixteen-step sequencer on the distortion drive, sixteenth notes with a little glide.",
+     "Gated, rhythmic distortion pattern synchronised to the host.",
+     merge(DIST("Tube-Inspired", 18), SEQ([1, -1, 0.5, -1, 1, -0.5, 0.2, -1, 1, -1, 0.6, -1, 0.8, 0.2, -0.5, -1], "1/16", 0.15),
+           MOD(1, "Sequencer", "distDrive", 0.6))),
+    ("Envelope Swell Saturation", "Moderate", "Input envelope opens the saturator drive: louder passages saturate more.",
+     "Dynamic saturation that breathes with the performance.",
+     merge(SAT("Tape", 4), MOD(1, "Envelope", "satDrive", 0.5))),
+    ("Dual LFO Wobble Drive", "Extreme", "LFO 1 (1/4, triangle) on the driver drive and LFO 2 (1/16 dotted, square) on its output, both tempo-synced.",
+     "Polyrhythmic wobble distortion.",
+     merge(DRV("Heavy", 12), {"lfoSync": True, "lfoDivision": "1/4", "lfoShape": "Triangle", "lfo2Sync": True,
+                              "lfo2Division": "1/16 D", "lfo2Shape": "Square"},
+           MOD(1, "LFO 1", "drvDrive", 0.5), MOD(2, "LFO 2", "drvMix", -0.4))),
+])
+add("Multi-Module", [
+    ("Low-Latency Linear Bands", "Moderate", "Three linear-phase bands with the low-latency crossover (about 6 ms instead of 21): tape on the lows, tube on the mids, air on the highs.",
+     "Phase-coherent multiband saturation with a short latency.",
+     merge(SAT("Tape", 6), DIST("Tube-Inspired", 6, mix=0.5), EXC("Air", 0.3),
+           BANDS(3, [200, 3000], "Linear Phase (Low Latency)",
+                 b1=dict(mods=["Saturator"]), b2=dict(mods=["Distortion"]), b3=dict(mods=["Exciter"])))),
+])
+
+
 # ---------------------------------------------------------------------------------------------
 def _fft_band(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
     spec = np.fft.rfft(x)

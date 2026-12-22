@@ -23,7 +23,8 @@ int DistortionModule::autoStagesAt48k (DistortionType t) noexcept
             return 2; // exponential junctions, gently filtered by the RC: 4x 48 kHz
         case DistortionType::OpAmpClipper:
         case DistortionType::TransistorFuzz:
-            return 3; // hard junction clipping with gain and no antiderivative: 8x 48 kHz
+            return 4; // hard junction clipping with gain and no antiderivative: 16x 48 kHz (the
+                      // solvers' warm starts make it cheaper than 8x was before them)
         case DistortionType::HardClip:
         case DistortionType::Foldback:
         case DistortionType::Wavefold:
@@ -73,6 +74,8 @@ bool DistortionModule::isShaperType() const noexcept
 
 int DistortionModule::coreDelayUsed() const noexcept
 {
+    if (zeroDelay)
+        return spectralActive() ? kSpectralFrame : 0; // shapers and ceiling without delay
     // Every path ends with the ceiling shaper (one sample).
     if (spectralActive())
         return kSpectralFrame + 1;
@@ -179,6 +182,7 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
     sPre.compensation = compensation;
     for (auto* st : { &sMain, &sDense, &sCeil, &sStage, &sPre })
         st->version = HarmonicShaper::nextVersion();
+    applyZeroDelay();
 
     thresholdLin = dbToAmplitude (std::clamp (p.thresholdDb, -36.0, 12.0));
     companding = t == DistortionType::Quantization;
@@ -214,6 +218,12 @@ void DistortionModule::setParameters (const DistortionParams& p) noexcept
             l.lp2.setup (FilterType::LowPass, lpHz, 0.707, 0.0, osRate);
         }
     }
+}
+
+void DistortionModule::applyZeroDelay() noexcept
+{
+    for (auto* st : { &sMain, &sDense, &sCeil, &sStage, &sPre })
+        st->zeroDelay = zeroDelay;
 }
 
 void DistortionModule::configureCircuits() noexcept
@@ -264,7 +274,7 @@ void DistortionModule::allocateModule()
 
 void DistortionModule::prepareModule() noexcept
 {
-    configuredDepth = depthFor (params.type);
+    configuredDepth = depthFor (params.type, zeroDelay);
     circuitRate = 0.0; // the circuits are reconfigured for the new rate
     chebAttack = std::exp (-1.0 / (0.0005 * osRate));
     chebRelease = std::exp (-1.0 / (0.150 * osRate));

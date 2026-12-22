@@ -183,9 +183,17 @@ Caricare un preset reimposta tutti i parametri (bypass e monitor esclusi) e il r
 ## 11. Latenza e CPU
 
 La latenza dipende dall'oversampling dei moduli attivi e dalla qualità dei filtri ed è comunicata
-all'host (compensazione automatica). Con *Low Latency* e oversampling basso si riduce. Le
-configurazioni più pesanti (molte bande × quattro moduli, oversampling 32x) richiedono molta CPU:
-vedere `MEASUREMENTS.md`.
+all'host (compensazione automatica). Con *Low Latency* e oversampling basso si riduce; con **Zero
+Latency** (scheda OUTPUT / QUALITY) è nulla: le curve lavorano sul campione corrente, l'oversampling
+Auto si spegne (l'ADAA tiene basso l'aliasing), i fattori scelti a mano usano filtri a fase minima,
+soffitto d'uscita e cabinet non ritardano. Restano, dichiarati all'host, solo i ritardi che fanno parte
+dell'effetto: distorsione *FFT Spectral*, wow e flutter del nastro, crossover a fase lineare. Il prezzo è
+l'oversampling: sorgenti brillanti molto spinte producono più aliasing che in modalità standard.
+
+L'oversampling scelto a mano non supera mai 1.536 MHz (32x a 48 kHz): a 44.1 e 48 kHz non cambia nulla,
+a 96 kHz il 32x lavora a 16x, a 176.4 e 192 kHz 16x e 32x lavorano a 8x (stessa frequenza di
+elaborazione, un quarto della CPU). Le configurazioni più pesanti (molte bande × quattro moduli)
+richiedono molta CPU: con Multithreading le bande si dividono tra più core. Vedere `MEASUREMENTS.md`.
 
 ## 12. Limiti noti
 
@@ -245,6 +253,11 @@ vedere `MEASUREMENTS.md`.
   letture per ripartire) e *TP* (true peak in dBTP).
 - **SIMPLE / ADVANCED** (header): Simple mostra solo l'essenziale dei quattro motori in una pagina.
   **GUIDE** (o F1) apre la guida integrata. Ctrl+0 apre la decima scheda.
+- **Zero Latency** (scheda OUTPUT / QUALITY): latenza nulla, vedere il capitolo 11.
+- **Oversampling ad alte frequenze di campionamento**: il fattore scelto a mano non supera 1.536 MHz di
+  elaborazione (capitolo 11).
 - **Kit di confronto** (`scripts/blind_test_kit.py`): prepara un test d'ascolto alla cieca contro altri
   plugin installati sulla stessa macchina, con distorsione e loudness pareggiate (vedere
   `MEASUREMENT_PROTOCOL.md`).
+- 17 preset nuovi per modelli a circuito, ZHIA percettivo, modulazione a tempo, sequencer, ADAA del
+  secondo ordine e crossover lineare a bassa latenza (295 in tutto).

@@ -64,17 +64,20 @@ namespace
 
     /** Core depth (latency at the module rate) of a module with these parameters (must match the
         module's coreDepth() once configured with the same parameters and stages). */
-    int depthOf (const EngineParams& p, ModuleId m, int stages, double fs) noexcept
+    int depthOf (const EngineParams& p, ModuleId m, int stages, double fs, bool zero) noexcept
     {
         switch (m)
         {
-            case ModuleId::Distortion: return DistortionModule::depthFor (p.distortion.type);
-            case ModuleId::Driver:     return 5;
-            case ModuleId::Exciter:    return 2;
+            case ModuleId::Distortion: return DistortionModule::depthFor (p.distortion.type, zero);
+            case ModuleId::Driver:     return zero ? 0 : 5;
+            case ModuleId::Exciter:    return zero ? 0 : 2;
             default:
-                return SaturatorModule::depthFor (p.saturator.type, p.saturator.wow > 0.0 || p.saturator.flutter > 0.0, stages, fs);
+                return SaturatorModule::depthFor (p.saturator.type, p.saturator.wow > 0.0 || p.saturator.flutter > 0.0, stages, fs, zero);
         }
     }
+
+    /** Delay of the output ceiling (one sample; none in Zero Latency mode). */
+    int outputDelay (bool zero) noexcept { return zero ? 0 : 1; }
 
     /** Sorted crossover frequencies, at least 10 % apart, inside (20 Hz, 0.45 fs). */
     std::array<double, 7> sanitisedCrossovers (const EngineParams& p, double fs) noexcept
@@ -134,7 +137,7 @@ namespace
             std::array<int, kNumModules> depth {};
             for (int k = 0; k < g.count; ++k)
                 depth[(std::size_t) k] = c.depth[(std::size_t) b][(std::size_t) g.ids[(std::size_t) k]];
-            g.latency = ModuleGroup::latencyFor (depth.data(), g.count, g.stages, q, g.parallel);
+            g.latency = ModuleGroup::latencyFor (depth.data(), g.count, g.stages, q, g.parallel, c.zero);
         };
         // One chain: consecutive eligible modules of the same kind (oversampled or not) share a
         // group, at the highest rate among them; 1x algorithms keep their own group (their
@@ -250,13 +253,24 @@ ZhiaEngine::ZhiaEngine()
     (void) modDestinationTableIndex(); // resolved here, not on the audio thread
 }
 
+int ZhiaEngine::maxStagesAt (double baseRate) noexcept
+{
+    // The processing rate never exceeds 32 x 48 kHz = 1.536 MHz: beyond it no harmonic that could
+    // fold back into the audio band is left, only cost. At 44.1 / 48 kHz every factor stays (32x
+    // included); at 96 kHz 32x runs at 16x, at 192 kHz 16x and 32x run at 8x (same rate).
+    int s = 0;
+    while (s < Oversampler::kMaxStages && baseRate * (double) (2 << s) <= kMaxProcessingRate * 1.0001)
+        ++s;
+    return s;
+}
+
 int ZhiaEngine::stagesFor (const EngineParams& p, ModuleId m, int band) const noexcept
 {
     if (m == ModuleId::Distortion && p.distortion.type == DistortionType::FftSpectral)
         return 0; // spectral processing works on bins: no oversampling
     const int choice = commonOf (p, (int) m).oversampling;
     if (choice >= 1)
-        return std::clamp (choice - 1, 0, Oversampler::kMaxStages);
+        return std::clamp (choice - 1, 0, maxStagesAt (fs));
     return std::min (autoStagesOf (p, m, fs), bandLimitStages (p, band, fs));
 }
 
@@ -279,8 +293,12 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
     for (int m = 0; m < kNumModules; ++m)
         c.lane[(std::size_t) m] = p.lane[(std::size_t) m] != 0 ? 1 : 0;
     c.enabled = { p.distortion.common.enabled, p.driver.common.enabled, p.exciter.common.enabled, p.saturator.common.enabled };
-    c.quality = std::clamp (p.oversamplingQuality, 0, (int) OversamplingQuality::Count - 1);
-    if (offlineBoost && c.quality == (int) OversamplingQuality::High)
+    c.zero = p.zeroLatency;
+    // Zero Latency: minimum-phase filters (no compensated delay), Auto oversampling off (the
+    // shapers' ADAA keeps the aliasing down), no offline boost (the latency must not change).
+    const bool boost = offlineBoost && ! c.zero;
+    c.quality = c.zero ? (int) OversamplingQuality::MinimumPhase : std::clamp (p.oversamplingQuality, 0, (int) OversamplingQuality::Count - 1);
+    if (boost && c.quality == (int) OversamplingQuality::High)
         c.quality = (int) OversamplingQuality::Ultra; // offline: the longest filters
     c.bands = std::clamp (p.bands, 1, kMaxBands);
     c.crossoverType = std::clamp (p.crossoverType, 0, (int) CrossoverType::Count - 1);
@@ -293,11 +311,13 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
         {
             c.use[(std::size_t) b][(std::size_t) m] = p.band[(std::size_t) b].useModule[(std::size_t) m];
             c.stages[(std::size_t) b][(std::size_t) m] = c.enabled[(std::size_t) m] ? stagesFor (p, (ModuleId) m, b) : 0;
+            if (c.zero && commonOf (p, m).oversampling == 0)
+                c.stages[(std::size_t) b][(std::size_t) m] = 0;
             // Offline at maximum quality: Auto oversampling two stages (4x) higher where it
             // oversamples at all (an explicit factor is the user's choice and stays).
-            if (offlineBoost && commonOf (p, m).oversampling == 0 && c.stages[(std::size_t) b][(std::size_t) m] > 0)
+            if (boost && commonOf (p, m).oversampling == 0 && c.stages[(std::size_t) b][(std::size_t) m] > 0)
                 c.stages[(std::size_t) b][(std::size_t) m] = std::min (c.stages[(std::size_t) b][(std::size_t) m] + 2, Oversampler::kMaxStages);
-            c.depth[(std::size_t) b][(std::size_t) m] = depthOf (p, (ModuleId) m, c.stages[(std::size_t) b][(std::size_t) m], fs);
+            c.depth[(std::size_t) b][(std::size_t) m] = depthOf (p, (ModuleId) m, c.stages[(std::size_t) b][(std::size_t) m], fs, c.zero);
         }
         c.bandStereo[(std::size_t) b] = (int) p.band[(std::size_t) b].stereo < (int) BandStereo::Count ? p.band[(std::size_t) b].stereo
                                                                                                          : BandStereo::Global;
@@ -312,7 +332,7 @@ int ZhiaEngine::slotLatency (const Config& c) const noexcept
     int l = 0;
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, bandLatency (c, b));
-    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latency() : 0);
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latencyFor (c.zero) : 0);
 }
 
 int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
@@ -322,7 +342,8 @@ int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
     for (int b = 0; b < c.bands; ++b)
         l = std::max (l, planBand (c, p, b).latency);
     // + the linear-phase crossover, + the output ceiling's one-sample delay
-    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latency() : 0) + 1;
+    return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latencyFor (c.zero) : 0)
+           + outputDelay (c.zero);
 }
 
 //==================================================================================================
@@ -414,7 +435,8 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     updateModuleParameters();
     active = 0;
     applyConfig (slots[0], configFor (params));
-    latency = slots[0].chain + 1;
+    latency = slots[0].chain + outputDelay (slots[0].cfg.zero);
+    ceilingSettings.zeroDelay = slots[0].cfg.zero;
     phase = Phase::Steady;
     hasRequest = false;
     reset();
@@ -570,7 +592,7 @@ void ZhiaEngine::buildBand (Slot& s, int b) noexcept
         for (int k = 0; k < spec.count; ++k)
             mods[(std::size_t) k] = bg.module[(std::size_t) spec.ids[(std::size_t) k]];
         bg.groups[(std::size_t) g].configure (mods.data(), spec.ids.data(), spec.count, spec.stages, (OversamplingQuality) s.cfg.quality,
-                                              spec.parallel);
+                                              spec.parallel, s.cfg.zero);
         bg.groupLane[(std::size_t) g] = spec.lane;
         for (int c = 0; c < kMaxChannels; ++c)
             bg.monPass[(std::size_t) g][(std::size_t) c].setDelay (spec.latency);
@@ -604,8 +626,9 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
     }
     // The bands leave the splitter xover samples late (linear phase); they are aligned to the
     // slowest band, and the dry paths to the whole slot.
-    const int cab = c.cabinet != 0 ? Cabinet::latency() : 0;
+    const int cab = c.cabinet != 0 ? Cabinet::latencyFor (c.zero) : 0;
     s.chain = chain + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + cab;
+    s.cabinet.setZeroLatency (c.zero);
     s.cabinet.setModel (c.cabinet);
     for (int b = 0; b < c.bands; ++b)
     {
@@ -620,7 +643,7 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
     for (int ch = 0; ch < kMaxChannels; ++ch)
     {
         s.dryMix[(std::size_t) ch].setDelay (s.chain);
-        s.dryBypass[(std::size_t) ch].setDelay (s.chain + 1);
+        s.dryBypass[(std::size_t) ch].setDelay (s.chain + outputDelay (c.zero));
         s.transientDelay[(std::size_t) ch].setDelay (s.chain);
         s.ctlTransient[(std::size_t) ch].setDelay (s.chain - chain - cab);
         s.ctlDrive[(std::size_t) ch].setDelay (s.chain - chain - cab);
@@ -678,7 +701,7 @@ void ZhiaEngine::startTransitionIfNeeded() noexcept
     phase = Phase::PreRoll;
     phaseLeft = next.chain + (int) std::lround (kPreRollExtraS * fs);
     fadePos = 0;
-    latency = next.chain + 1;
+    latency = next.chain + outputDelay (next.cfg.zero);
     meters.latency = latency;
 }
 
@@ -1873,6 +1896,8 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
                 slots[(std::size_t) active].valid = false;
                 active = 1 - active;
                 phase = Phase::Steady;
+                // The shared output ceiling follows the slot that is now heard alone.
+                ceilingSettings.zeroDelay = slots[(std::size_t) active].cfg.zero;
             }
         }
     }
@@ -1971,7 +1996,8 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
                 }
                 slots[(std::size_t) (1 - active)].valid = false;
                 phase = Phase::Steady;
-                latency = slots[(std::size_t) active].chain + 1;
+                latency = slots[(std::size_t) active].chain + outputDelay (slots[(std::size_t) active].cfg.zero);
+                ceilingSettings.zeroDelay = slots[(std::size_t) active].cfg.zero;
                 meters.latency = latency;
                 structState = 1;
             }

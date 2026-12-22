@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Diode Pedal Drive",
+  "category": "Guitars",
+  "description": "Diode clipper solved as a wave digital filter (two diodes against the input resistor), into a closed 2x12.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Pedal-style overdrive whose clipping follows the diode current, not a fixed curve.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Closed 2x12",
+    "distDrive": 18,
+    "distMix": 1,
+    "distOn": true,
+    "distType": "Diode Clipper (WDF)",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -8.63,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -9.19,
+    "generatedDb": -9.7,
+    "latencySamples48k": 106
+  }
+}

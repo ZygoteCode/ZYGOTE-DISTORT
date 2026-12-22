@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Op-Amp Distortion",
+  "category": "Guitars",
+  "description": "Op-amp gain stage with diodes in the feedback loop (WDF), into a vintage 4x12.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Tight, compressed distortion that keeps the attack.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Vintage 4x12",
+    "distDrive": 24,
+    "distOn": true,
+    "distType": "Op-Amp Clipper (WDF)",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.09,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -10.09,
+    "generatedDb": -5.0,
+    "latencySamples48k": 110
+  }
+}

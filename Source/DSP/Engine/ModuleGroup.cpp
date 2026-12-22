@@ -50,14 +50,14 @@ void ModuleGroup::reset() noexcept
     }
 }
 
-int ModuleGroup::latencyFor (const int* depths, int n, int st, OversamplingQuality q, bool par) noexcept
+int ModuleGroup::latencyFor (const int* depths, int n, int st, OversamplingQuality q, bool par, bool zero) noexcept
 {
     int d = 0;
     for (int k = 0; k < n; ++k)
         d = par ? std::max (d, depths[k]) : d + depths[k];
     const int f = 1 << std::clamp (st, 0, Oversampler::kMaxStages);
     const int padded = (d + f - 1) / f * f;
-    return Oversampler::latencyFor (st, q) + padded / f;
+    return (zero ? 0 : Oversampler::latencyFor (st, q)) + padded / f;
 }
 
 bool ModuleGroup::contains (ModuleId id) const noexcept
@@ -68,7 +68,7 @@ bool ModuleGroup::contains (ModuleId id) const noexcept
     return false;
 }
 
-void ModuleGroup::configure (ModuleBase* const* m, const ModuleId* id, int n, int st, OversamplingQuality q, bool par) noexcept
+void ModuleGroup::configure (ModuleBase* const* m, const ModuleId* id, int n, int st, OversamplingQuality q, bool par, bool zero) noexcept
 {
     count = std::clamp (n, 0, kMaxMembers);
     stages = std::clamp (st, 0, Oversampler::kMaxStages);
@@ -80,6 +80,7 @@ void ModuleGroup::configure (ModuleBase* const* m, const ModuleId* id, int n, in
     {
         members[(std::size_t) k] = m[k];
         ids[(std::size_t) k] = id[k];
+        members[(std::size_t) k]->setZeroLatency (zero);
         members[(std::size_t) k]->setStages (stages);
         depths[(std::size_t) k] = members[(std::size_t) k]->latencyAtRate();
     }
@@ -87,7 +88,7 @@ void ModuleGroup::configure (ModuleBase* const* m, const ModuleId* id, int n, in
     for (int k = 0; k < count; ++k)
         depth = parallel ? std::max (depth, depths[(std::size_t) k]) : depth + depths[(std::size_t) k];
     pad = (depth + factor - 1) / factor * factor - depth;
-    latency = latencyFor (depths.data(), count, stages, quality, parallel);
+    latency = latencyFor (depths.data(), count, stages, quality, parallel, zero);
     for (int c = 0; c < kMaxChannels; ++c)
     {
         os[(std::size_t) c].configure (stages, quality);

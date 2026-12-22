@@ -32,7 +32,14 @@ namespace zygote::distort::dsp
     two consecutive averages: an average over two intervals, centred exactly one sample back. The linear part is delayed by exactly one sample,
     so the whole output has an integer delay of 1 sample whether ADAA is on or off, and the linear
     part keeps a flat magnitude (plain first-order ADAA would low-pass it and delay it by half a
-    sample). Ill-conditioned intervals (|v_n - v_n-1| < eps) use the residual at the midpoint. */
+    sample). Ill-conditioned intervals (|v_n - v_n-1| < eps) use the residual at the midpoint.
+
+    Zero delay (Settings::zeroDelay, the engine's Zero Latency mode): the linear part is the
+    current sample, so the stage has no delay at all; with ADAA the residual is the plain
+    first-order average of the last interval (centred half a sample back; second order: one
+    sample back), without it the curve is evaluated at the current sample. A dry/wet mix then
+    lines up exactly (the linear parts coincide) and only the generated part keeps that
+    fraction of a sample. */
 class HarmonicShaper
 {
 public:
@@ -52,6 +59,7 @@ public:
         double compensation = 0.5;   // k
         bool antialias = true;
         int adaaOrder = 1;           // 2: second-order ADAA where the curve has a closed-form F2
+        bool zeroDelay = false;      // linear part at the current sample (no delay, see above)
         /** Identity of (type, params): the owner gives every rebuilt curve a new number (see
             nextVersion()), so the shaper detects a curve change without comparing parameters. */
         unsigned version = 0;
@@ -76,7 +84,8 @@ public:
         cacheValid = false;
     }
 
-    /** One sample at the processing (oversampled) rate; output delayed by exactly one sample.
+    /** One sample at the processing (oversampled) rate; output delayed by exactly one sample
+        (none with Settings::zeroDelay).
 
         ADAA runs on the absolute curve arguments w+ = b + v and w- = b - v: the interval average
         of f along each trajectory is (F(w_n) - F(w_n-1)) / (w_n - w_n-1), which stays exact when
@@ -100,7 +109,8 @@ public:
             primed2 = false;
         }
         double fRef, sRef;
-        if (b == bPrev)
+        const bool plainNow = s.zeroDelay && ! s.antialias;
+        if (b == bPrev || plainNow)
         {
             if (! (b == cachedBias))
             {
@@ -180,14 +190,25 @@ public:
                                                                                : shapeValue (s.type, 0.5 * (wm + wmPrev), p);
             const double eAvg = 0.5 * (avgP + avgM) - fRef;
             const double oAvg = 0.5 * (avgP - avgM) - sRef * 0.5 * (v + vPrev);
-            eRes = 0.5 * (eAvg + eAvgPrev);
-            oRes = 0.5 * (oAvg + oAvgPrev);
+            eRes = s.zeroDelay ? eAvg : 0.5 * (eAvg + eAvgPrev);
+            oRes = s.zeroDelay ? oAvg : 0.5 * (oAvg + oAvgPrev);
             eAvgPrev = eAvg;
             oAvgPrev = oAvg;
             wpPrev = wp;
             wmPrev = wm;
             FpPrev = Fp;
             FmPrev = Fm;
+        }
+        else if (plainNow)
+        {
+            // Zero delay without ADAA: the curve at the current sample.
+            primed2 = false;
+            const bool sym = symmetric && b == 0.0;
+            const double fp = shapeValue (s.type, b + v, p);
+            const double fm = sym ? -fp : shapeValue (s.type, b - v, p);
+            eRes = sym ? 0.0 : 0.5 * (fp + fm) - fRef;
+            oRes = 0.5 * (fp - fm) - sRef * v;
+            primed = false;
         }
         else
         {
@@ -207,7 +228,7 @@ public:
             compGain = std::pow (std::max (g, 1.0e-6), -s.compensation);
         }
         residual = compGain * (s.evenGain * eRes + s.oddGain * oRes) / nrm;
-        const double y = compGain * sRef * vPrev / nrm + residual;
+        const double y = compGain * sRef * (s.zeroDelay ? v : vPrev) / nrm + residual;
         xPrev = x;
         vPrev2 = vPrev;
         vPrev = v;

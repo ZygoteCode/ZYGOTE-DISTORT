@@ -24,6 +24,8 @@ int SaturatorModule::autoStagesFor (SaturatorType t, double baseRate) noexcept
 
 int SaturatorModule::coreDelayUsed() const noexcept
 {
+    if (zeroDelay)
+        return 0; // every curve without delay (the wow / flutter line is the post delay)
     if (params.type == SaturatorType::TapeHysteresis || params.type == SaturatorType::TransformerHysteresis)
         return 0; // the magnetisation follows the field within the sample
     return params.type == SaturatorType::MultiStage ? stagesUsed : 1;
@@ -188,6 +190,7 @@ void SaturatorModule::setParameters (const SaturatorParams& p) noexcept
     sStage = sMain;
     for (auto* st : { &sMain, &sSoft, &sDense, &sStage })
         st->version = HarmonicShaper::nextVersion();
+    applyZeroDelay();
     // Multi-Stage always cascades: two stages, three with Density above 50 %.
     stagesUsed = p.type == SaturatorType::MultiStage ? 2 + (int) std::lround (clamp01 (p.density)) : 1;
 
@@ -261,7 +264,7 @@ void SaturatorModule::prepareModule() noexcept
     lastOs = lastFs = 0.0;
     wowOn = params.type == SaturatorType::TapeHysteresis && (params.wow > 0.0 || params.flutter > 0.0);
     wowDelay = wowCentre (stages, fs);
-    configuredDepth = depthFor (params.type, wowOn, stages, fs);
+    configuredDepth = depthFor (params.type, wowOn, stages, fs, zeroDelay);
     jaA = -1.0; // force the calibration
     setParameters (params);
 }
@@ -419,7 +422,7 @@ double SaturatorModule::core (int c, double x, int i) noexcept
             const double r = s.main.lastResidual();
             const double back = (r - fluxPole * s.residualPrev) / fluxCoeff;
             s.residualPrev = r;
-            y = std::pow (g, -compensation) * (g * s.xPrev + back);
+            y = std::pow (g, -compensation) * (g * (zeroDelay ? in : s.xPrev) + back);
             s.xPrev = in;
             break;
         }

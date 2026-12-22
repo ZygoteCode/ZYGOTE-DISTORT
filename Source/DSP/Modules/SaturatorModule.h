@@ -32,9 +32,9 @@ public:
     /** Transformer saturation acts on the low frequencies: 1x. Everything else: about 2x 48 kHz. */
     static int autoStagesFor (SaturatorType t, double baseRate) noexcept;
     /** Core depth at the module rate: 3, plus the wow / flutter centre delay when active. */
-    static int depthFor (SaturatorType t, bool wowFlutter, int stages, double baseRate) noexcept
+    static int depthFor (SaturatorType t, bool wowFlutter, int stages, double baseRate, bool zero = false) noexcept
     {
-        return 3 + (t == SaturatorType::TapeHysteresis && wowFlutter ? wowCentre (stages, baseRate) : 0);
+        return (zero ? 0 : 3) + (t == SaturatorType::TapeHysteresis && wowFlutter ? wowCentre (stages, baseRate) : 0);
     }
     static int wowCentre (int stages, double baseRate) noexcept
     {
@@ -52,6 +52,11 @@ protected:
     double core (int ch, double x, int i) noexcept override;
     void coreBlock (int channel, double* buf, int n) noexcept override;
     int coreDelayUsed() const noexcept override;
+    void applyZeroDelay() noexcept override
+    {
+        for (auto* st : { &sMain, &sSoft, &sDense, &sStage })
+            st->zeroDelay = zeroDelay;
+    }
     double coreLinearSample (int ch, double x, int i, int path) noexcept override;
     void post (int ch, double* x, int nRate, int path) noexcept override;
     void prepareModule() noexcept override;

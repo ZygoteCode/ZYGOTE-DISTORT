@@ -1,0 +1,43 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Tempo Tremolo Fuzz",
+  "category": "Creative",
+  "description": "Transistor fuzz whose mix follows a tempo-synced sine LFO (1/8).",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Rhythmic pulsing fuzz locked to the song tempo.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distDrive": 24,
+    "distOn": true,
+    "distType": "Transistor Fuzz",
+    "drvOn": false,
+    "excOn": false,
+    "lfoDivision": "1/8",
+    "lfoShape": "Sine",
+    "lfoSync": true,
+    "mod1Amount": -0.8,
+    "mod1Dest": "distMix",
+    "mod1Source": "LFO 1",
+    "outputGain": -3.92,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -7.51,
+    "generatedDb": -5.2,
+    "latencySamples48k": 78
+  }
+}

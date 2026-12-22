@@ -701,6 +701,35 @@ DistortionModule& makeDistortion (DistortionModule& m, DistortionType t, double 
 }
 } // namespace
 
+TEST_CASE ("Circuit solvers: Wright omega start, exact roots", "[modules][circuits]")
+{
+    // w + ln w = x across the range the solvers use.
+    for (double x = -40.0; x <= 400.0; x += 0.37)
+    {
+        const double w = circuit::wrightOmega (x);
+        REQUIRE (w > 0.0);
+        REQUIRE (std::abs (w + std::log (w) - x) < 1.0e-12 * std::max (1.0, std::abs (x)));
+    }
+    // The diode pair's root matches a bisection to 1e-12 V, symmetric and asymmetric.
+    for (double vr : { 1.752 * circuit::kVt, 3.0 * 1.752 * circuit::kVt })
+    {
+        circuit::DiodePair d;
+        d.vr = vr;
+        for (double r0 : { 100.0, 2200.0, 47000.0 })
+            for (double a = -12.0; a <= 12.0; a += 0.0137)
+            {
+                double lo = std::min (0.0, a), hi = std::max (0.0, a);
+                for (int k = 0; k < 200; ++k)
+                {
+                    const double m = 0.5 * (lo + hi);
+                    (m + r0 * d.current (m) - a > 0.0 ? hi : lo) = m;
+                }
+                const double v = d.solve (a, r0, 0.0);
+                REQUIRE (std::abs (v - 0.5 * (lo + hi)) < 1.0e-12);
+            }
+    }
+}
+
 TEST_CASE ("Diode clipper: symmetric pair gives odd harmonics, asymmetric adds even ones", "[modules][circuits]")
 {
     DistortionModule a, b;

@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Hysteresis Bass Iron",
+  "category": "Bass",
+  "description": "Transformer core with magnetic hysteresis: low frequencies saturate first, with the loop's phase memory.",
+  "intendedSource": "DI or amplified bass guitar, or synth bass.",
+  "intendedResult": "Rounder, heavier low end with soft harmonic density.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Low-frequency harmonics can mask the kick; check the low end on full-range monitors.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.5,
+    "satDrive": 8,
+    "satOn": true,
+    "satType": "Transformer Hysteresis"
+  },
+  "calibration": {
+    "material": "synthetic bass reference (48 kHz, 6 s)",
+    "inputLufs": -19.93,
+    "outputLufs": -19.93,
+    "outputPeakDb": -10.91,
+    "generatedDb": -9.2,
+    "latencySamples48k": 67
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Two-Transistor Fuzz",
+  "category": "Guitars",
+  "description": "Two common-emitter transistor stages solved together (the second loads the first), into an open 1x12.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Thick, sputtering fuzz that cleans up when the input drops.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Open 1x12",
+    "distDrive": 30,
+    "distOn": true,
+    "distType": "Transistor Fuzz",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.93,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar reference (48 kHz, 6 s)",
+    "inputLufs": -18.23,
+    "outputLufs": -18.23,
+    "outputPeakDb": -10.05,
+    "generatedDb": -2.4,
+    "latencySamples48k": 110
+  }
+}

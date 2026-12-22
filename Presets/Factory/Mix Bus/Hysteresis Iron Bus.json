@@ -1,0 +1,37 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Hysteresis Iron Bus",
+  "category": "Mix Bus",
+  "description": "Transformer hysteresis at low drive on the bus.",
+  "intendedSource": "Full mix or a subgroup before the master chain.",
+  "intendedResult": "Gentle low-end weight and cohesion.",
+  "intensity": "Subtle",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Subtle by design; level-matched comparisons (AUTO GAIN or A/B) are needed to judge it.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.14,
+    "satDrive": 3,
+    "satOn": true,
+    "satType": "Transformer Hysteresis"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -2.21,
+    "generatedDb": -18.5,
+    "latencySamples48k": 67
+  }
+}

@@ -122,6 +122,8 @@ void Cabinet::prepare (double sampleRate)
         }
     scratch.assign ((std::size_t) maxTaps, 0.0);
     user.assign ((std::size_t) maxTaps, 0.0);
+    appliedTaps = nullptr; // the buffers may have moved
+    appliedCount = 0;
     const int m = model;
     model = -1;
     setModel (m);
@@ -133,13 +135,39 @@ void Cabinet::reset() noexcept
     for (auto& c : conv)
         for (auto& p : c)
             p.reset();
+    for (auto& c : lines)
+        for (auto& l : c)
+            l = HeadLine {};
 }
 
 void Cabinet::apply (const double* taps, int n) noexcept
 {
+    appliedTaps = taps;
+    appliedCount = n;
+    if (zero)
+    {
+        // Head (first kHead taps) in direct form, tail through the partitions: their block
+        // latency (kHead) is exactly the tail's offset, so the sum is the whole response, undelayed.
+        const int h = std::clamp (n, 0, kHead);
+        head.fill (0.0);
+        std::copy (taps, taps + h, head.begin());
+        for (auto& c : conv)
+            for (auto& p : c)
+                p.setFilter (0, taps + h, n - h);
+        return;
+    }
     for (auto& c : conv)
         for (auto& p : c)
             p.setFilter (0, taps, n);
+}
+
+void Cabinet::setZeroLatency (bool on) noexcept
+{
+    if (on == zero)
+        return;
+    zero = on;
+    if (appliedTaps != nullptr)
+        apply (appliedTaps, appliedCount);
 }
 
 void Cabinet::setModel (int m) noexcept
@@ -156,8 +184,7 @@ void Cabinet::setModel (int m) noexcept
             apply (user.data(), userTaps);
         else
         {
-            const double unit = 1.0;
-            apply (&unit, 1); // no file loaded yet: a pure (block) delay
+            apply (kUnitTap, 1); // no file loaded yet: a pure (block) delay
         }
         return;
     }

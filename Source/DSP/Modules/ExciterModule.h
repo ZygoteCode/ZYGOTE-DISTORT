@@ -30,7 +30,7 @@ public:
     [[nodiscard]] double adaptiveGain() const noexcept { return lastAdaptive; }
 
 protected:
-    int coreDepth() const noexcept override { return 2; }
+    int coreDepth() const noexcept override { return zeroDelay ? 0 : 2; }
     void beginBlock (const double* const* io, int numChannels, int n, int stride, const ModuleControl& ctl) noexcept override;
     void pre (int, double*, int, int) noexcept override {}
     double core (int ch, double x, int i) noexcept override;
@@ -42,7 +42,12 @@ protected:
     };
     /** Characteristic generation band and harmonic character of a mode (at shift 0, width 1). */
     static ModeBand bandFor (ExciterMode m) noexcept;
-    int coreDelayUsed() const noexcept override { return params.mode == ExciterMode::LowEndHarmonics ? 2 : 1; }
+    int coreDelayUsed() const noexcept override { return zeroDelay ? 0 : (params.mode == ExciterMode::LowEndHarmonics ? 2 : 1); }
+    void applyZeroDelay() noexcept override
+    {
+        for (auto* st : { &sLow, &sHigh, &sRect, &sOdd })
+            st->zeroDelay = zeroDelay;
+    }
     /** The exciter's linear reference is its dry input: the generated part is all it adds. */
     double coreLinearSample (int, double x, int, int) noexcept override { return x; }
     void post (int, double*, int, int) noexcept override {}

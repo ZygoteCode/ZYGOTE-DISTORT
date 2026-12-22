@@ -15,6 +15,24 @@ namespace circuit
 {
     constexpr double kVt = 0.025852; // thermal voltage at 300 K
 
+    /** Wright omega function, w + ln w = x (w = W(e^x)): starting from e^x (x < -2), the cubic of
+        D'Angelo, Gabrielli and Turchet (DAFx-19) or x - ln x (x >= 8), Newton steps on
+        w + ln w = x until the step is below 1e-15 relative. Used only to restart a solver after a
+        jump of its input, so its cost does not matter. */
+    inline double wrightOmega (double x) noexcept
+    {
+        constexpr double a = -1.314293149877800e-3, b = 4.775931364975583e-2, c = 3.631952663804445e-1, d = 6.313183464296682e-1;
+        double w = x < -2.0 ? std::exp (x) : (x < 8.0 ? d + x * (c + x * (b + x * a)) : x - std::log (x));
+        for (int it = 0; it < 12; ++it)
+        {
+            const double step = (w + std::log (w) - x) * w / (1.0 + w);
+            w -= step;
+            if (std::abs (step) <= 1.0e-15 * w)
+                break;
+        }
+        return w;
+    }
+
     /** Antiparallel diode pair: i = Is (exp(v / Vf) - exp(-v / Vr)); Vr = Vf * reverseCount. */
     struct DiodePair
     {
@@ -24,28 +42,49 @@ namespace circuit
         {
             return is * (std::exp (std::min (v / vf, 80.0)) / vf + std::exp (std::min (-v / vr, 80.0)) / vr);
         }
+        /** Starting point for solve(): the conducting diode alone, v + r0 Is exp(v / Vf) = a, has
+            the closed form v = a - Vf w(ln(r0 Is / Vf) + a / Vf) (Wright omega; mirrored for a < 0).
+            The other diode only adds a tiny current, which the Newton steps then account for. */
+        double estimate (double a, double r0) const noexcept
+        {
+            if (a >= 0.0)
+                return a - vf * wrightOmega (std::log (r0 * is / vf) + a / vf);
+            return a + vr * wrightOmega (std::log (r0 * is / vr) - a / vr);
+        }
         /** Root of a parallel-adaptor tree: incident wave a, port resistance r0. Solves
-            v + r0 i(v) = a (monotone: bracketed Newton between 0 and a) and returns v. */
+            v + r0 i(v) = a (monotone: bracketed Newton between 0 and a) and returns v. Starts from
+            the caller's guess (normally the previous solution). A far guess (a jump of the input) shows
+            as a first step larger than half a diode voltage scale, or one that leaves the bracket:
+            then it restarts once from the closed-form estimate (from a guess beyond the root, deep in
+            conduction, Newton would creep by about Vf per step). The exponentials are shared by the
+            residual and its slope. */
         double solve (double a, double r0, double guess) const noexcept
         {
             double lo = std::min (0.0, a), hi = std::max (0.0, a);
             double v = std::clamp (guess, lo, hi);
+            bool restarted = false;
             for (int it = 0; it < 40; ++it)
             {
-                const double f = v + r0 * current (v) - a;
+                const double ep = std::exp (std::min (v / vf, 80.0)), en = std::exp (std::min (-v / vr, 80.0));
+                const double f = v + r0 * is * (ep - en) - a;
                 if (f > 0.0)
                     hi = v;
                 else
                     lo = v;
-                const double df = 1.0 + r0 * slope (v);
+                const double df = 1.0 + r0 * is * (ep / vf + en / vr);
                 double next = v - f / df;
+                // Converged first (at the root the step can round to zero and sit on a bracket edge).
+                // Newton converges quadratically: after a step below 1e-9 V the remaining error is
+                // about step^2 / (2 Vf), below 1e-16 V, so no confirming iteration is needed.
+                if (std::abs (next - v) < 1.0e-9)
+                    return next;
+                if (! restarted && ((it == 0 && std::abs (next - v) > 0.5 * std::min (vf, vr)) || ! (next > lo && next < hi)))
+                {
+                    restarted = true;
+                    next = estimate (a, r0);
+                }
                 if (! (next > lo && next < hi))
                     next = 0.5 * (lo + hi); // keep the bracket
-                if (std::abs (next - v) < 1.0e-12)
-                {
-                    v = next;
-                    break;
-                }
                 v = next;
             }
             return v;
@@ -101,6 +140,8 @@ public:
     double process (double x) noexcept
     {
         const double a = gr * (kIn * x) + (1.0 - gr) * z;
+        // The previous solution is the guess: an extrapolated one overshoots into the diodes'
+        // exponential region at the corners of hard clipping (slower here, unlike the op-amp).
         v = diodes.solve (a, r0, v);
         z = 2.0 * v - z;
         return v / kIn;
@@ -153,7 +194,7 @@ public:
     }
     void reset() noexcept
     {
-        z = zl = vf = 0.0;
+        z = zl = vf = vfPrev = 0.0;
         yg.reset();
         ygLin.reset();
     }
@@ -164,7 +205,9 @@ public:
         const double vin = x * inScale;
         const double ig = yg.process (vin);
         const double a = gf * (ig * rf) + (1.0 - gf) * z;
-        vf = diodes.solve (a, r0, vf);
+        const double guess = 2.0 * vf - vfPrev; // linear extrapolation of the last two solutions
+        vfPrev = vf;
+        vf = diodes.solve (a, r0, guess);
         z = 2.0 * vf - z;
         const double out = vin + vf;
         return kRail * std::tanh (out / kRail) * norm / inScale;
@@ -181,7 +224,8 @@ public:
 
 private:
     static constexpr double kRg = 4700.0, kCg = 47.0e-9, kCf = 51.0e-12, kRail = 4.5;
-    double fs = 48000.0, rf = 100.0e3, rcf = 1.0, r0 = 1.0, gf = 0.5, z = 0.0, zl = 0.0, vf = 0.0, norm = 1.0, inScale = 0.01, linK = 1.0;
+    double fs = 48000.0, rf = 100.0e3, rcf = 1.0, r0 = 1.0, gf = 0.5, z = 0.0, zl = 0.0, vf = 0.0, vfPrev = 0.0, norm = 1.0, inScale = 0.01,
+           linK = 1.0;
     circuit::FirstOrder yg, ygLin;
     circuit::DiodePair diodes;
 };
@@ -252,7 +296,7 @@ public:
         for (int s = 0; s < 2; ++s)
         {
             auto& st = stage[s];
-            st.vb = st.vbDc;
+            st.vb = st.vbPrev = st.vbDc;
             // Capacitor at rest: its voltage is the input's DC (0, or the previous collector) minus the base.
             st.vcap = (s == 0 ? 0.0 : stage[0].vcDc) - st.vbDc;
             st.icap = 0.0;
@@ -272,14 +316,19 @@ public:
 private:
     struct Stage
     {
-        double gc = 0.0, rc = 10.0e3, vth = 0.9, vb = 0.6, vcap = 0.0, icap = 0.0;
+        double gc = 0.0, rc = 10.0e3, vth = 0.9, vb = 0.6, vbPrev = 0.6, vcap = 0.0, icap = 0.0;
         double vbDc = 0.6, icDc = 0.3e-3, vcDc = 4.5, gm = 0.01, rin = 2.0e3;
     };
 
-    /** Base node: G (E - Vb) - Ihist + (Vth - Vb) / Rth - Ib(Vb) = 0 (monotone in Vb). */
-    double solveBase (const Stage& st, double g, double e, double ihist) const noexcept
+    /** Base node: G (E - Vb) - Ihist + (Vth - Vb) / Rth - Ib(Vb) = 0 (monotone in Vb), by
+        bracketed Newton from the guess (the previous solution, extrapolated). When a step leaves
+        the bracket (a jump of the input) it restarts once from the closed form: with
+        Gt = G + 1 / Rth the equation reads Vb + c exp(Vb / Vt) = k, c = Is / (beta Gt),
+        k = (G E - Ihist + Vth / Rth) / Gt, whose root is k - Vt w(ln(c / Vt) + k / Vt) (Wright omega). */
+    double solveBase (const Stage& st, double g, double e, double ihist, double guess) const noexcept
     {
-        double lo = -6.0, hi = 1.2, vb = std::clamp (st.vb, lo, hi);
+        double lo = -6.0, hi = 1.2, vb = std::clamp (guess, lo, hi);
+        bool restarted = false;
         for (int it = 0; it < 40; ++it)
         {
             const double ib = kIs / kBeta * std::exp (std::min (vb / kVt, 60.0));
@@ -290,10 +339,17 @@ private:
                 hi = vb;
             const double df = -g - 1.0 / kRth - ib / kVt;
             double next = vb - f / df;
+            if (std::abs (next - vb) < 1.0e-9)
+                return next; // converged (quadratic; checked before the bracket: see DiodePair::solve)
+            if (! restarted && ((it == 0 && std::abs (next - vb) > 0.5 * kVt) || ! (next > lo && next < hi)))
+            {
+                restarted = true;
+                const double gt = g + 1.0 / kRth;
+                const double k = (g * e - ihist + st.vth / kRth) / gt, c = kIs / (kBeta * gt);
+                next = k - kVt * circuit::wrightOmega (std::log (c / kVt) + k / kVt);
+            }
             if (! (next > lo && next < hi))
                 next = 0.5 * (lo + hi);
-            if (std::abs (next - vb) < 1.0e-12)
-                return next;
             vb = next;
         }
         return vb;
@@ -305,7 +361,9 @@ private:
         auto& s2 = stage[1];
         // Stage 1: the input drives C1 directly (trapezoidal: i = Gc v - Ihist, Ihist = Gc v[n-1] + i[n-1]).
         const double ih1 = s1.gc * s1.vcap + s1.icap;
-        s1.vb = solveBase (s1, s1.gc, x, ih1);
+        const double guess1 = 2.0 * s1.vb - s1.vbPrev; // linear extrapolation of the last two solutions
+        s1.vbPrev = s1.vb;
+        s1.vb = solveBase (s1, s1.gc, x, ih1, guess1);
         s1.vcap = x - s1.vb;
         s1.icap = s1.gc * s1.vcap - ih1;
         const double ic1 = kIs * std::exp (std::min (s1.vb / kVt, 60.0));
@@ -315,13 +373,15 @@ private:
         const double den = 1.0 + s1.rc * s2.gc;
         const double A = (kVcc - s1.rc * ic1 + s1.rc * ih2) / den, B = s1.rc * s2.gc / den;
         const double g2 = s2.gc * (1.0 - B);
-        s2.vb = solveBase (s2, g2, A / (1.0 - B), ih2);
+        const double guess2 = 2.0 * s2.vb - s2.vbPrev;
+        s2.vbPrev = s2.vb;
+        s2.vb = solveBase (s2, g2, A / (1.0 - B), ih2, guess2);
         double vc1 = A + B * s2.vb;
         if (vc1 < kVsat)
         {
             // The first transistor saturates: its collector holds Vsat whatever C2 draws.
             vc1 = kVsat;
-            s2.vb = solveBase (s2, s2.gc, kVsat, ih2);
+            s2.vb = solveBase (s2, s2.gc, kVsat, ih2, s2.vb);
         }
         s2.vcap = vc1 - s2.vb;
         s2.icap = s2.gc * s2.vcap - ih2;
@@ -392,9 +452,9 @@ public:
                 lo = v;
             const double dr = 1.0 + fb * (1.0 - t * t) * (d1 + d2) / slope;
             double next = v - r / dr;
-            if (! (next > lo && next < hi))
+            const bool done = std::abs (next - v) < 1.0e-9; // quadratic convergence; before the bracket (DiodePair::solve)
+            if (! done && ! (next > lo && next < hi))
                 next = 0.5 * (lo + hi);
-            const bool done = std::abs (next - v) < 1.0e-13;
             v = next;
             if (done)
                 break;
@@ -415,10 +475,11 @@ private:
     {
         constexpr double w = 0.05;
         const double t = (b + u) / w;
-        const double sp = t > 30.0 ? t * w : w * std::log1p (std::exp (t));
+        const double et = std::exp (std::min (t, 30.0)); // shared by softplus and its slope
+        const double sp = t > 30.0 ? t * w : w * std::log1p (et);
         const double root = std::sqrt (sp);
         if (slopeOut != nullptr)
-            *slopeOut = 1.5 * root / (1.0 + std::exp (-t));
+            *slopeOut = t > 30.0 ? 1.5 * root : 1.5 * root * et / (1.0 + et);
         return sp * root;
     }
     static constexpr double kScale = 0.4;  // unity input: one half close to cut-off

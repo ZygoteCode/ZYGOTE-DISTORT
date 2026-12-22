@@ -1,0 +1,60 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Low-Latency Linear Bands",
+  "category": "Multi-Module",
+  "description": "Three linear-phase bands with the low-latency crossover (about 6 ms instead of 21): tape on the lows, tube on the mids, air on the highs.",
+  "intendedSource": "Any source; demonstrates the routing, multiband and ZHIA features.",
+  "intendedResult": "Phase-coherent multiband saturation with a short latency.",
+  "intensity": "Moderate",
+  "modules": [
+    "Distortion",
+    "Saturator",
+    "Exciter"
+  ],
+  "limitations": "Complex routing raises the CPU load and the latency (shown in the readout strip).",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "b1Dist": false,
+    "b1Drv": false,
+    "b1Exc": false,
+    "b1Sat": true,
+    "b2Dist": true,
+    "b2Drv": false,
+    "b2Exc": false,
+    "b2Sat": false,
+    "b3Dist": false,
+    "b3Drv": false,
+    "b3Exc": true,
+    "b3Sat": false,
+    "bands": 3,
+    "distDrive": 6,
+    "distMix": 0.5,
+    "distOn": true,
+    "distType": "Tube-Inspired",
+    "drvOn": false,
+    "excAmount": 0.3,
+    "excMode": "Air",
+    "excOn": true,
+    "outputGain": -1.85,
+    "satDrive": 6,
+    "satOn": true,
+    "satType": "Tape",
+    "xover1": 200,
+    "xover2": 3000,
+    "xoverSlope": "Linear Phase (Low Latency)"
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -3.8,
+    "generatedDb": -25.9,
+    "latencySamples48k": 354
+  }
+}

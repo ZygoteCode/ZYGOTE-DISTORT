@@ -173,6 +173,10 @@ public:
     /** Oversampling stages of a module in a band (resolves Auto with the algorithm and the band's
         upper edge). */
     [[nodiscard]] int stagesFor (const EngineParams& p, ModuleId m, int band) const noexcept;
+    /** Highest explicit oversampling stage count at a base rate: the processing rate stays at or
+        below kMaxProcessingRate (32x at 48 kHz). */
+    [[nodiscard]] static int maxStagesAt (double baseRate) noexcept;
+    static constexpr double kMaxProcessingRate = 32.0 * 48000.0;
     /** True while a structural transition is running. */
     [[nodiscard]] bool inTransition() const noexcept { return phase != Phase::Steady || structState != 0; }
 
@@ -193,6 +197,7 @@ private:
         SendPoint sendPoint = SendPoint::Pre;
         std::array<std::array<bool, kNumModules>, kMaxBands> use {};
         std::array<BandStereo, kMaxBands> bandStereo {};
+        bool zero = false;                     // Zero Latency mode
         bool operator== (const Config&) const = default;
     };
 

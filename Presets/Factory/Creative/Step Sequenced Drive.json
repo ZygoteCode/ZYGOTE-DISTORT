@@ -1,0 +1,61 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Step Sequenced Drive",
+  "category": "Creative",
+  "description": "Sixteen-step sequencer on the distortion drive, sixteenth notes with a little glide.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Gated, rhythmic distortion pattern synchronised to the host.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "ceiling": -0.3,
+    "ceilingOn": true,
+    "distDrive": 18,
+    "distOn": true,
+    "distType": "Tube-Inspired",
+    "drvOn": false,
+    "excOn": false,
+    "mod1Amount": 0.6,
+    "mod1Dest": "distDrive",
+    "mod1Source": "Sequencer",
+    "outputGain": -5.09,
+    "satOn": false,
+    "seq1": 1,
+    "seq10": -1,
+    "seq11": 0.6,
+    "seq12": -1,
+    "seq13": 0.8,
+    "seq14": 0.2,
+    "seq15": -0.5,
+    "seq16": -1,
+    "seq2": -1,
+    "seq3": 0.5,
+    "seq4": -1,
+    "seq5": 1,
+    "seq6": -0.5,
+    "seq7": 0.2,
+    "seq8": -1,
+    "seq9": 1,
+    "seqDivision": "1/16",
+    "seqGlide": 0.15,
+    "seqSteps": 16
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -0.81,
+    "generatedDb": 3.0,
+    "latencySamples48k": 67
+  }
+}

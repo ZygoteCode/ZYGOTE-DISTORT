@@ -1,0 +1,50 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Dual LFO Wobble Drive",
+  "category": "Creative",
+  "description": "LFO 1 (1/4, triangle) on the driver drive and LFO 2 (1/16 dotted, square) on its output, both tempo-synced.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Polyrhythmic wobble distortion.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "distOn": false,
+    "drvDrive": 12,
+    "drvMode": "Heavy",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "lfo2Division": "1/16 D",
+    "lfo2Shape": "Square",
+    "lfo2Sync": true,
+    "lfoDivision": "1/4",
+    "lfoShape": "Triangle",
+    "lfoSync": true,
+    "mod1Amount": 0.5,
+    "mod1Dest": "drvDrive",
+    "mod1Source": "LFO 1",
+    "mod2Amount": -0.4,
+    "mod2Dest": "drvMix",
+    "mod2Source": "LFO 2",
+    "outputGain": -10.15,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic mix reference (48 kHz, 6 s)",
+    "inputLufs": -16.26,
+    "outputLufs": -16.26,
+    "outputPeakDb": -3.76,
+    "generatedDb": 0.7,
+    "latencySamples48k": 75
+  }
+}
