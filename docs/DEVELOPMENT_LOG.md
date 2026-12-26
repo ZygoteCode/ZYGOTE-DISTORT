@@ -182,3 +182,14 @@ Rilascio 0.3.0, ultime correzioni:
 - **Solutori dei circuiti.** Un difetto latente: alla radice il passo di Newton può arrotondarsi a zero
   e cadere su un estremo dell'intervallo. La bisezione allora allontanava l'iterata, con rischio di un
   campione sbagliato e iterazioni sprecate. Ora la convergenza si controlla prima dell'intervallo.
+
+## 2026-12-26 — Studio sulle reti neurali
+
+Richiesta del committente: capire dove l'intelligenza artificiale alza davvero la qualità, senza implementare né addestrare.
+Quattro ricerche in rete (circuiti neurali, intermodulazione, assistenti, training veloce) e i calcoli su carta sono in
+`NEURAL_STUDY.md`, `NEURAL_MATHEMATICS.md` e nelle note di ricerca.
+
+- Idea più forte: dividere le note in 2-3 flussi distorti separatamente, con la parte lineare intoccabile.
+- Senza reti si possono già avere preset che si tarano sul materiale e un budget predittivo.
+- Bocciata prima di addestrare la separazione degli strumenti di un mix in tempo reale: circa 1.5 dB di guadagno previsto.
+- Tre prove numeriche locali sono state avviate per errore durante un training su questo PC e interrotte: nessun risultato.

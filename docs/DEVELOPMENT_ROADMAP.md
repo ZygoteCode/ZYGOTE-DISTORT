@@ -34,6 +34,12 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 - Versioni successive: EQ grafico 10/15/31 bande ed EQ dinamico, Harmonic Map, A/B/C, feedback di
   routing, filtri di oversampling a fase minima, ulteriori algoritmi, test d'ascolto.
 
+## Studio reti neurali (2026-12-26, solo carta)
+
+`NEURAL_STUDY.md` (idee, giudizi, cancelli prima del training) e `NEURAL_MATHEMATICS.md` (calcoli). Niente è implementato e nessun
+training parte senza ordine del committente. Ordine proposto: ADAPT e ZHIA predittivo (senza reti), ascolto alla cieca del tetto
+per gli accordi, assistente LISTEN, accordi puliti, lettore `.nam`, ampli completi.
+
 ## Criteri di accettazione (estratto dalla specifica, sezione 19)
 
 Nessun modulo è "completo" se non funziona da solo e in combinazione, se l'oversampling è solo
