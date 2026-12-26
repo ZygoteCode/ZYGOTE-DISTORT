@@ -239,9 +239,10 @@ situazione pulita, si può riaddestrare su dati liberi: è un modello minuscolo 
 
 ## 10. Ordine consigliato
 
-1. **ADAPT e ZHIA predittivo**: nessuna rete, beneficio per tutti.
-2. **Ascolto del tetto per Accordi puliti**: pochi minuti di calcolo, quando il PC è libero.
-3. **LISTEN**: usa la formula del punto 1.
+1. **Ascolto del tetto per Accordi puliti**, quando il PC è libero: costa poco e decide la sorte dell'idea più forte. Per giudicare su
+   chitarra vera serve GuitarSet (8.2 GB, da approvare).
+2. **ADAPT e ZHIA predittivo**: nessuna rete, beneficio per tutti.
+3. **LISTEN**: usa la formula del punto 2.
 4. **Accordi puliti**: prima l'algoritmo, poi, se serve, la rete.
 5. **Lettore `.nam`**.
 6. **Ampli completi** come progetto separato.

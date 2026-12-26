@@ -37,8 +37,8 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 ## Studio reti neurali (2026-12-26, solo carta)
 
 `NEURAL_STUDY.md` (idee, giudizi, cancelli prima del training) e `NEURAL_MATHEMATICS.md` (calcoli). Niente è implementato e nessun
-training parte senza ordine del committente. Ordine proposto: ADAPT e ZHIA predittivo (senza reti), ascolto alla cieca del tetto
-per gli accordi, assistente LISTEN, accordi puliti, lettore `.nam`, ampli completi.
+training parte senza ordine del committente. Ordine proposto: ascolto alla cieca del tetto per gli accordi, ADAPT e ZHIA predittivo
+(senza reti), assistente LISTEN, accordi puliti, lettore `.nam`, ampli completi.
 
 ## Criteri di accettazione (estratto dalla specifica, sezione 19)
 
