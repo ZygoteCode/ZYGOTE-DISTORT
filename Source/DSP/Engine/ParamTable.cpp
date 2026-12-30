@@ -397,6 +397,12 @@ namespace
                  [] (EngineParams& e, int i, float v) { e.band[(std::size_t) i].stereo = (BandStereo) idx (v); }, k);
         }
         B.b ("distChebLock", "Chebyshev Level Lock", D, false, [] (EngineParams& p, int, float v) { p.distortion.chebyshevLevelLock = on (v); });
+        // ---- Clean Chords, ADAPT (0.4.0) ------------------------------------------------------------
+        B.f ("chordAmount", "Clean Chords", "Chords", 0, 1, 0, "%", [] (EngineParams& p, int, float v) { p.chords.amount = v; });
+        B.c ("chordMode", "Clean Chords Mode", "Chords", { "Live", "Studio" }, 0, [] (EngineParams& p, int, float v) { p.chords.studio = idx (v) == 1; });
+        B.b ("chordFifths", "Split Fifths", "Chords", false, [] (EngineParams& p, int, float v) { p.chords.splitFifths = on (v); });
+        B.f ("adapt", "Adapt", "Global", -24, 24, 0, "dB", [] (EngineParams& p, int, float v) { p.adaptDb = v; });
+        B.f ("adaptTrim", "Adapt Trim", "Global", -12, 12, 0, "dB", [] (EngineParams& p, int, float v) { p.adaptTrimDb = v; });
         // Host-visible names must be unique (automation lists show names, not IDs): module-specific
         // parameters carry the module name ("Saturator Bias"); the editor shows the short form.
         for (auto& spec : B.t)

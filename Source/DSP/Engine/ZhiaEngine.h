@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DSP/Chords/ChordSplitter.h"
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/Smoothing.h"
 #include "DSP/Engine/BandWorkers.h"
@@ -20,6 +21,8 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 namespace zygote::distort::dsp
@@ -61,6 +64,18 @@ struct EngineMeters
     int seqStep = -1;
     int latency = 0;
     bool fading = false;               // a structural transition (crossfade or fade) is running
+    // Clean Chords: the notes the splitter hears and their streams, how far it is used now
+    // (trust x amount) and the generated level it leaves to the match.
+    struct ChordNote
+    {
+        float hz = 0.0f, energy = 0.0f;
+        int stream = 0;
+    };
+    bool chordsOn = false;
+    int chordNotes = 0;
+    ChordNote chordNote[ChordSplitter::kMaxNotes] {};
+    float chordTrust = 0.0f, chordMatchDb = 0.0f;
+    float adaptDb = 0.0f;              // gain of ADAPT now
 };
 
 /** ZHIA engine: the whole plugin signal path, independent of JUCE (docs/ARCHITECTURE.md).
@@ -145,6 +160,14 @@ public:
     /** Starts new integrated loudness measurements (input and output); any thread. */
     void resetIntegratedLoudness() noexcept { integratedReset.store (true, std::memory_order_relaxed); }
 
+    /** Clean Chords runs copies of the graph, one per stream and band. They are allocated when the
+        feature is first used: prepare() does it when the parameters ask for it; when it is switched
+        on while running, the engine keeps the plain sound until allocateChordGraphs() has been
+        called from any thread but the audio thread (poll chordGraphsMissing(), e.g. on a timer).
+        Offline renders allocate on the spot. */
+    [[nodiscard]] bool chordGraphsMissing() const noexcept { return chordBandsWanted.load (std::memory_order_relaxed) > chordBands.load (std::memory_order_relaxed); }
+    void allocateChordGraphs();
+
     /** Offline (non-real-time) rendering, as the host says; read at the next prepare(), where
         the Max Quality Offline setting then raises the Auto oversampling and the filter quality
         (the latency is reported again by prepare()). */
@@ -198,6 +221,7 @@ private:
         std::array<std::array<bool, kNumModules>, kMaxBands> use {};
         std::array<BandStereo, kMaxBands> bandStereo {};
         bool zero = false;                     // Zero Latency mode
+        int chords = 0;                        // Clean Chords: 0 off, 1 live, 2 studio (look-ahead)
         bool operator== (const Config&) const = default;
     };
 
@@ -228,6 +252,46 @@ private:
         double appliedFbTone = -1.0;
     };
 
+    /** Input and outputs of one band in the current sub-block (each band job owns its entry). */
+    struct BandIO
+    {
+        double in[kMaxChannels][kSubBlock] {}, w[kMaxChannels][kSubBlock] {}, t[kMaxChannels][kSubBlock] {}, m[kMaxChannels][kSubBlock] {};
+    };
+
+    /** Clean Chords of one slot (docs/ARCHITECTURE.md, Engine v4): the splitter, a copy of the band graphs
+        per stream, the level of every stream, the loudness match and the look-ahead delays. */
+    struct ChordGraph
+    {
+        static constexpr int kStreams = ChordSplitter::kStreams;
+        ChordSplitter splitter;
+        std::array<std::array<MultibandSplitter, kMaxChannels>, kStreams> bandSplit {};
+        std::array<std::array<std::unique_ptr<BandGraph>, kMaxBands>, kStreams> band {}; // the first chordBands bands exist
+        std::array<std::array<BandIO, kMaxBands>, kStreams> io {};
+        // Every stream drives the curves at the level of the whole signal: u_k / rho_k in, rho_k out,
+        // rho_k^2 = its share of the power (60 ms).
+        std::array<double, kStreams> power {};
+        double total = 0.0;
+        double rho[kStreams][kSubBlock] {}, trust[kSubBlock] {};
+        std::array<DelayLine, kStreams> rhoDelay {};
+        DelayLine trustDelay;
+        // The split generated part is matched in K-weighted loudness to the undivided one.
+        std::array<KWeighting, kMaxChannels> weighWhole {}, weighSplit {};
+        double loudWhole = 0.0, loudSplit = 0.0, match = 1.0;
+        // The copies run only while some partial is outside the first stream.
+        enum class Gate
+        {
+            Idle,
+            Warming,
+            Open,
+            Closing
+        } gate = Gate::Idle;
+        int gateCount = 0;
+        double opening = 0.0;
+        [[nodiscard]] bool running() const noexcept { return gate != Gate::Idle; }
+        // Studio: everything else that enters the slot waits for the look-ahead.
+        std::array<DelayLine, kMaxChannels> lookIn {}, lookDry {}, lookInput {}, lookTau {}, lookTransient {}, lookDrive {};
+    };
+
     struct Slot
     {
         Config cfg;
@@ -240,12 +304,11 @@ private:
         std::array<DelayLine, kMaxChannels> ctlTransient {}, ctlDrive {}; // controls aligned with linear-phase bands
         Cabinet cabinet;
         std::array<DelayLine, kMaxChannels> cabDryY {}, cabDryR {};       // uncabinet paths for the Cabinet Mix
-        // Per-band input and outputs of the current sub-block (each band job owns its entry).
-        struct BandIO
-        {
-            double in[kMaxChannels][kSubBlock] {}, w[kMaxChannels][kSubBlock] {}, t[kMaxChannels][kSubBlock] {}, m[kMaxChannels][kSubBlock] {};
-        };
         std::array<BandIO, kMaxBands> bandIo {};
+        std::unique_ptr<ChordGraph> chords;          // Clean Chords (exists once the feature has been used)
+        int look = 0;                                // its look-ahead, part of the slot latency
+        DelayLine adaptDelay;                        // ADAPT gain - 1, aligned with the slot output
+        [[nodiscard]] int latency() const noexcept { return chain + look; }
     };
     /** Context of the band jobs of one sub-block. */
     struct BandJobs
@@ -273,15 +336,29 @@ private:
     };
     using Block = double[kMaxChannels][kSubBlock];
 
-    Config configFor (const EngineParams& p) const noexcept;
+    /** planning: as if the graph copies of Clean Chords were there. */
+    Config configFor (const EngineParams& p, bool planning = false) const noexcept;
     int bandLatency (const Config& c, int b) const noexcept;
     int slotLatency (const Config& c) const noexcept;
     void applyConfig (Slot& s, const Config& c) noexcept;
-    void buildBand (Slot& s, int b) noexcept;
     void resetSlot (Slot& s) noexcept;
     void processSlot (Slot& s, const Block& in, const Block& x, const Block& u, const Block& tauIn, const ModuleControl& ctl, int C,
                       int n, SlotIO& io) noexcept;
-    void runBand (Slot& s, int b, double* const* w, double* const* t, double* const* mon, int C, int n, const ModuleControl& ctl) noexcept;
+    /** The slot itself; `now` is the graph input before the look-ahead of Clean Chords. */
+    void runSlot (Slot& s, const Block& now, const Block& in, const Block& x, const Block& u, const Block& tauIn, const ModuleControl& ctl, int C,
+                  int n, SlotIO& io) noexcept;
+    void runBand (Slot& s, BandGraph& bg, int b, double* const* w, double* const* t, double* const* mon, int C, int n, const ModuleControl& ctl) noexcept;
+    static void linkBand (BandGraph& b) noexcept;
+    void prepareBand (BandGraph& b);
+    static void resetBand (BandGraph& b) noexcept;
+    void configureBand (Slot& s, BandGraph& bg, int b, int chain) noexcept;
+    // Clean Chords (ZhiaEngineChords.cpp)
+    void addChordGraphs(); // with chordMutex held
+    void prepareChords (ChordGraph& g);
+    void applyChordConfig (Slot& s, int bandChain) noexcept;
+    static void resetChords (ChordGraph& g, int bands) noexcept;
+    void splitChords (Slot& s, const Block& in, int C, int n) noexcept;
+    void mergeChords (Slot& s, int C, int n) noexcept;
     void runLane (BandGraph& bg, int lane, double* const* w, double* const* t, double* const* mon, int C, int n,
                   const ModuleControl& ctl, int monModule) noexcept;
     void processSubBlock (const float* const* in, float* const* out, int offset, int n, int numChannels, const Tap* tap,
@@ -302,6 +379,15 @@ private:
     int latency = 1;
 
     std::array<Slot, 2> slots;
+    // Clean Chords: bands whose graph copies exist (written by allocateChordGraphs(), read once per
+    // segment by the audio thread) and bands the parameters ask for.
+    std::atomic<int> chordBands { 0 }, chordBandsWanted { 0 };
+    std::mutex chordMutex;
+    int chordBandsSeen = 0;
+    bool forceChordUpdate = false, atSegmentStart = true;
+    SmoothedValue chordSm, adaptSm;
+    double chordAmount[kSubBlock] {}, adaptGain[kSubBlock] {};
+    double aRho = 0.0, aMatch = 0.0;
     int active = 0;
     Phase phase = Phase::Steady;
     int phaseLeft = 0, fadeLength = 1, fadePos = 0;

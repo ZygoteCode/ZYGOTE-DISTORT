@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Studio Chord Distortion",
+  "category": "Guitars",
+  "description": "Op-amp and diode stage into a vintage 4x12, Clean Chords in Studio mode (85 ms of look-ahead).",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Dense rhythm guitars whose chords stay clear from the first instant of the attack.",
+  "intensity": "Strong",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Vintage 4x12",
+    "chordAmount": 1,
+    "chordMode": "Studio",
+    "distDrive": 22,
+    "distOn": true,
+    "distType": "Op-Amp Clipper (WDF)",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -1.63,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -9.28,
+    "generatedDb": -5.9,
+    "latencySamples48k": 4206
+  }
+}

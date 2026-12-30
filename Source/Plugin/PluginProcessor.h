@@ -3,13 +3,18 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "DSP/Engine/ZhiaEngine.h"
+#include "Plugin/Handover.h"
+#include "Plugin/AssistService.h"
 #include "Plugin/HarmonicAnalyzer.h"
+#include "Plugin/InputCapture.h"
 #include "Plugin/ParameterLayout.h"
 #include "Presets/PresetManager.h"
 
 #include <array>
 #include <atomic>
+#include <limits>
 #include <memory>
+#include <optional>
 
 namespace zygote::distort
 {
@@ -42,6 +47,15 @@ struct MeterState
     std::atomic<int> seqStep { -1 };
     std::atomic<int> latency { 0 }, numChannels { 2 };
     std::atomic<bool> fading { false };
+
+    // Clean Chords: recognised notes (frequency, stream, share of the energy) and trust; ADAPT gain.
+    std::atomic<bool> chordsOn { false };
+    std::atomic<int> chordNotes { 0 };
+    std::array<std::atomic<float>, dsp::ChordSplitter::kMaxNotes> chordHz {}, chordEnergy {};
+    std::array<std::atomic<int>, dsp::ChordSplitter::kMaxNotes> chordStream {};
+    std::atomic<float> chordTrust {}, adaptDb {};
+    // Generated level over the last seconds of signal (not a number before any): stored in presets.
+    std::atomic<double> generatedLongDb { std::numeric_limits<double>::quiet_NaN() };
 
     static void raise (std::atomic<float>& a, float v) noexcept
     {
@@ -173,6 +187,42 @@ public:
     bool loadCabinetIr (const juce::File& file);
     juce::String getCabinetIrName() const;
 
+    /** ADAPT (message thread): while it is on, every loaded preset is set to distort the signal
+        playing now as much as it distorted the material it was made on. */
+    enum class AdaptState
+    {
+        Off,
+        NoTarget,   // the current setting has no known amount (no preset, or one without calibration)
+        Hearing,    // waiting for a few seconds of signal
+        Measuring,
+        Done,
+        NotPossible // this preset cannot do on this signal what it did on its own
+    };
+    void setAdaptEnabled (bool on);
+    [[nodiscard]] bool isAdaptEnabled() const { return (bool) state.state.getProperty ("adaptOn", false); }
+    void readapt(); // once more, on what is playing now
+    [[nodiscard]] AdaptState getAdaptState() const noexcept { return adaptState; }
+
+    /** LISTEN (message thread). The proposals are heard through audition(), which replaces the
+        settings the audio thread uses without touching a parameter; keep() writes the chosen one
+        as a single undo step. */
+    InputCapture& getCapture() noexcept { return capture; }
+    AssistService& getAssist();
+    [[nodiscard]] dsp::assist::Setting currentSetting() const;
+    void audition (const dsp::assist::Setting* setting); // nullptr: back to the plug-in's own settings
+    [[nodiscard]] bool isAuditioning() const noexcept { return auditioned.get() != nullptr; }
+    void keep (const dsp::assist::Proposal& proposal);
+    /** Plays an excerpt over and over in place of the input (nullptr: the input again). */
+    void setLoop (std::shared_ptr<const dsp::assist::Excerpt> excerpt);
+    [[nodiscard]] bool isLooping() const noexcept { return looped.get() != nullptr; }
+    /** The learned taste, shared by every instance through Documents/ZYGOTE DISTORT/taste.json. */
+    dsp::assist::TasteModel& getTaste();
+    void saveTaste();
+
+    /** Message-thread work of the timer: latency, graph copies of Clean Chords, ADAPT (public for
+        the tests, which have no message loop). */
+    void serviceNow() { timerCallback(); }
+
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -180,7 +230,7 @@ private:
     juce::AudioProcessorEditor* createEditor() override;
     void runEngine (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool forceBypass) noexcept;
     void publishMorphSnapshots();
-    void publishMeters() noexcept;
+    void publishMeters (int numSamples) noexcept;
     void timerCallback() override;
     void routingFromState();
     void applySnapshot (const juce::ValueTree& snapshot);
@@ -188,6 +238,9 @@ private:
     void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property) override;
     void valueTreeRedirected (juce::ValueTree& tree) override;
     void submitCabinetIr();
+    void presetApplied (const presets::PresetInfo& info);
+    void beginAdapt();
+    void setPlain (const char* id, float value);
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState state;
@@ -208,6 +261,21 @@ private:
     std::vector<float> irSource;          // the loaded file, mono, at irSourceRate
     double irSourceRate = 0.0;
     std::vector<float> irAtRate;          // resampled to the engine rate (message thread)
+
+    InputCapture capture;
+    std::unique_ptr<AssistService> assist;
+    AdaptState adaptState = AdaptState::Off;
+    std::optional<dsp::assist::TasteModel> taste;
+    struct Override
+    {
+        dsp::EngineParams params;
+        std::vector<float> values;
+    };
+    Handover<Override> auditioned;             // LISTEN: the setting that is heard instead of the parameters
+    Handover<dsp::assist::Excerpt> looped;     // LISTEN: the take that is heard instead of the input
+    std::size_t loopPosition = 0;         // audio thread
+    double longGenerated = 0.0, longReference = 0.0; // audio thread
+    std::atomic<bool> restartLong { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZygoteDistortProcessor)
 };

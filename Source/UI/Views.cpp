@@ -962,13 +962,18 @@ void ZhiaStatusView::paint (juce::Graphics& g)
             line << ", trim " << juce::String (state.gainDb[(std::size_t) worst], 1) << " dB";
         lines.add (line);
     }
-    if (state.transient != dsp::TransientMode::Off)
     {
-        static const char* tn[] = { "Off", "Preserve", "Balanced", "Punch", "Aggressive", "Destroy" };
-        lines.add (juce::String ("Transient integrity: ") + tn[juce::jlimit (0, 5, (int) state.transient)]);
+        juce::StringArray parts; // one line for both
+        if (state.transient != dsp::TransientMode::Off)
+        {
+            static const char* tn[] = { "Off", "Preserve", "Balanced", "Punch", "Aggressive", "Destroy" };
+            parts.add (juce::String ("Transient integrity: ") + tn[juce::jlimit (0, 5, (int) state.transient)]);
+        }
+        if (state.exciterOn)
+            parts.add ("Exciter adaptive: " + juce::String (juce::roundToInt (100.0f * state.exciterAdaptive)) + " %");
+        if (! parts.isEmpty())
+            lines.add (parts.joinIntoString ("   "));
     }
-    if (state.exciterOn)
-        lines.add ("Exciter adaptive excitation: " + juce::String (juce::roundToInt (100.0f * state.exciterAdaptive)) + " %");
     {
         static const char* const sources[] = { "Vocal", "Drums", "Bass", "Instrument", "Mix" };
         juce::String line = state.source >= 0 && state.source < 5
@@ -977,6 +982,30 @@ void ZhiaStatusView::paint (juce::Graphics& g)
         if (state.maskingOn && state.maskedShare >= 0.0f)
             line << "   Masked: " << juce::roundToInt (100.0f * state.maskedShare) << " % of the generated energy";
         lines.add (line);
+    }
+    if (state.chordsOn)
+    {
+        // Notes by stream, lowest first: "C3 G3 | E4".
+        juce::StringArray streams;
+        for (int k = 0; k < dsp::ChordSplitter::kStreams; ++k)
+        {
+            std::vector<float> f;
+            for (const auto& n : state.chord)
+                if (n.stream == k)
+                    f.push_back (n.hz);
+            std::sort (f.begin(), f.end());
+            juce::StringArray notes;
+            for (float hz : f)
+            {
+                static const char* const letters[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+                const int midi = juce::roundToInt (69.0f + 12.0f * std::log2 (hz / 440.0f));
+                notes.add (juce::String (letters[((midi % 12) + 12) % 12]) + juce::String (midi / 12 - 1));
+            }
+            if (! notes.isEmpty())
+                streams.add (notes.joinIntoString (" "));
+        }
+        lines.add ("Clean Chords: " + (streams.isEmpty() ? juce::String ("listening...") : streams.joinIntoString ("  |  "))
+                   + (streams.size() > 1 ? "   " + juce::String (juce::roundToInt (100.0f * state.chordTrust)) + " %" : juce::String()));
     }
     g.setColour (c::textPrimary);
     // As many lines as there are: they share the height (at most 15 px each).

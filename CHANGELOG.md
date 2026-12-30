@@ -3,6 +3,47 @@
 All notable changes to ZYGOTE DISTORT are documented in this file. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-30
+
+Fourth release: chords that stay clean under distortion, presets that fit any signal, and an
+assistant that listens to your sound and proposes settings for it. No neural networks: all three are
+documented signal processing. 307 factory presets. Windows x64, VST3 and Standalone. With the new
+features off, every earlier factory preset renders bit-identically, with the same latency.
+
+### Added
+
+- **Clean Chords** (knob on the main row). Distorting a chord as a whole creates notes that are not
+  in it: the mud. Clean Chords recognises the notes and distorts the clashing ones apart (up to
+  three groups). Octaves, fifths and fourths stay together, so power chords keep their growl.
+  - Resonators with one common prediction error, one per partial, up to 100. The groups always add
+    up to the input exactly, and the clean part of the signal never goes through the separation.
+  - Same loudness and same amount of distortion with and without it. Single notes are not changed.
+  - **Live** adds no latency. **Studio** looks 85 ms ahead (reported to the host) and is ready at the
+    attack. **Split Fifths** separates fifths and fourths too.
+  - Attacks, noise and anything it does not recognise use the normal distortion.
+  - The ZHIA status shows the notes and their groups, for example `C3 G3 | E4  92 %`.
+- **ADAPT** (switch on the main row): every preset distorts your signal as much as it distorted the
+  sound it was made on. It measures the preset on your signal with the plug-in's own engine, in the
+  background, once per preset, and then never moves by itself. The clean part of the sound and its
+  loudness do not change. User presets saved while playing remember their amount too.
+- **LISTEN** (button on the main row, Ctrl+L): choose a goal (Warmth, Grit, Density, Presence, Destroy,
+  or a recording as Reference), play for eight seconds and compare four settings made for your sound
+  with your own, all at the same loudness.
+  - 36 starting points from the four engines, each set to the goal's amount on your signal and
+    measured with the real engine: audible distortion, brightness, warmth, roughness, density.
+  - It learns your taste from your answers to "which one is better". The answers stay on your
+    computer (`Documents\ZYGOTE DISTORT\taste.json`, numbers only) and can be deleted.
+  - Nothing changes before KEEP, and KEEP is one undo step. MORE LIKE THIS searches around a proposal,
+    LOOP MY TAKE repeats your recording while you compare.
+- 12 factory presets for chords: guitars, keys, synths and stacked vocals (307 in total).
+- `zdist_assist`: ADAPT and LISTEN on audio files, from the command line.
+
+### Changed
+
+- The preset name is readable at every window size. Undo, redo, the guide and the interface scale moved
+  to the toolbar; OS Filter and ADAA moved to the OUTPUT / QUALITY page.
+- Hosts no longer list 2080 "MIDI CC" parameters that did nothing: only the plug-in's own 418 are left.
+
 ## [0.3.0] - 2026-12-22
 
 Third release: physical circuit models, a perceptual ZHIA that knows what it is processing, a

@@ -452,6 +452,138 @@ Fattore esplicito `2^s` alla frequenza `fs`: `s ≤ s_max(fs)`, con `s_max` il m
 ripiegarsi sotto 20 kHz ha ampiezza rilevante (la parte che ripiega dovrebbe superare 1.5 MHz), quindi
 il tetto toglie solo costo.
 
+## 11. Clean Chords (v0.4.0, `Chords/ChordSplitter.*`, `Engine/ZhiaEngineChords.cpp`)
+
+**Il problema.** Una curva vede la somma delle note. Con quattro note pari livello circa il 94 % dell'energia di terzo ordine è
+intermodulazione (`NEURAL_MATHEMATICS.md` 1): suoni che nell'accordo non ci sono.
+
+**Uscita.** Con `x` ingresso, `T` risposta lineare della catena, `d` parte generata, `u_k` i tre flussi:
+
+```
+y = T(x) + (1 − c) d(x) + c · m · Σ_k ρ_k d(u_k / ρ_k)        Σ_k u_k = x
+c = manopola · fiducia · apertura
+```
+
+- `T(x)` viene sempre dal segnale intero: la parte lineare non passa mai dal separatore. Con `Harmonics` a 0 % l'uscita è la stessa
+  con e senza la funzione (provato: errore sotto 1e-6).
+- `ρ_k² = P_k / P`, quota di potenza del flusso su 60 ms, minimo 0.01. Ogni flusso colpisce la curva al livello del segnale intero:
+  la manopola non abbassa la distorsione. Anche sag, bias dinamico e compressori lavorano così allo stesso punto.
+- `m`: pareggio della loudness (pesatura K, 400 ms) fra la parte generata divisa e quella intera, entro ±6 dB.
+
+### 11.1 Il banco di risonatori
+
+```
+e[n]   = x[n] − Σ_q Re(r_q z_q[n−1])          r_q = e^{jω_q}
+z_q[n] = r_q z_q[n−1] + g_q e[n]              u_1, u_2 = Σ_q m_kq Re z_q ,   u_0 = x − u_1 − u_2
+```
+
+Tutti i risonatori condividono l'errore. Ognuno ha guadagno infinito nell'anello sulla propria frequenza, quindi a regime l'errore lì è
+nullo: `Re z_q` vale 1 sulla propria parziale e **0 su quelle di tutti gli altri**, a qualunque distanza. Un filtro stretto normale lascia
+invece passare le parziali vicine.
+
+- **Somma esatta.** `u_0` è definito per differenza: i flussi sommano all'ingresso qualunque sia la decisione (provato: 1e-14).
+- **Nessuna latenza.** La stima costa tempo, il suono no.
+- **Non può esplodere.** Con ingresso nullo `V = Σ|z_q|²/g_q` cala a ogni campione: `ΔV = −e² (2 − Σ g_q) ≤ 0`, perché le rotazioni sono unitarie
+  e `Σ g_q` resta molto sotto 2.
+- **Banda.** `g = 2πB/f_s`, costante di tempo `1/(πB)`. `B` è 0.7 volte la distanza dal vicino, fra 12 e 60 Hz. Per una coppia isolata la
+  risposta più rapida senza oscillazione è `B = Δf`.
+- **Frequenza.** Rivelatore di fase `θ = −Σ e·Im z / (|z|²/2)` su 32 campioni; `ω += 0.6 (πB/f_s)² · 32 · θ`. Una nota che si muove (vibrato, bending)
+  chiede una banda maggiore: `B ≥ 1.6 √(2π h s / 0.15) / π`, con `s` = velocità misurata della fondamentale in Hz/s.
+
+### 11.2 Le decisioni
+
+Ogni 10.7 ms, su un segnale decimato a circa 24 kHz: spettro di 170 ms (separa le parziali vicine) e degli ultimi 85 ms (cosa suona adesso).
+
+1. **Picchi**: parabola sui logaritmi, 55 dB sotto il più forte.
+2. **Note**: la candidata con il punteggio migliore `Σ_h 0.84^{h−1} √a_h − buchi` toglie dai picchi ciò che spiega, poi si ricomincia. I buchi nelle prime
+   cinque armoniche costano: senza questa regola un accordo Do-Mi-Sol sarebbe scambiato per le armoniche 4, 5, 6 di un Do due ottave sotto.
+   Fondamentale e inarmonicità (`f_h = h f_0 (1 + B h²/2)`) si affinano parziale dopo parziale.
+3. **Gruppi**: si provano tutte le assegnazioni (al più 3⁷) e si tiene quella di costo minimo: conflitti rimasti dentro un flusso, più il costo di
+   spostare ciò che già suona, di lasciare il primo flusso e di separare note che condividono parziali. Conflitto 0 per unisoni, ottave, quinte e
+   quarte: i loro prodotti cadono sulla serie di un suono comune più grave. Tutti gli altri intervalli valgono 1.
+4. **Parziali quasi coincidenti** di note diverse (per esempio la quinta armonica del Do e la quarta del Mi, 5 Hz di distanza): lo spettro vede un picco
+   solo, ma le due note ne prevedono la posizione esatta. Due risonatori con quelle frequenze le separano grazie all'errore comune.
+
+### 11.3 Fiducia
+
+`fiducia = S(1 − E[e²]/E[x²]; 0.35, 0.80)`, medie di 4 ms, discesa 2 ms, salita 20 ms. È la quota di segnale che i risonatori prevedono. Su attacchi,
+rumore e note non ancora riconosciute scende a zero e si sente la distorsione di sempre. La funzione non può quindi fare peggio di oggi dove non
+capisce il segnale.
+
+Le copie della catena girano solo quando qualche parziale è fuori dal primo flusso. Una nota sola passa identica al bit.
+
+### 11.4 Studio
+
+Tutto ciò che entra nella catena aspetta 85.3 ms, il separatore no: le decisioni arrivano in tempo per l'attacco. La latenza è dichiarata all'host. In
+Zero Latency vale sempre Live.
+
+## 12. ADAPT (v0.4.0, `Assist/Adapt.*`)
+
+```
+y = g⁻¹ · catena(g · x) · t
+```
+
+`g` è il guadagno davanti alla catena, `g⁻¹` lo segue (allineato alla latenza): la parte lineare non cambia, cambia solo quanto si distorce. `t` riporta la
+loudness a quella dell'ingresso.
+
+- **Obiettivo**: `G(g) = G_preset`, con `G` = energia generata su energia del riferimento lineare e `G_preset` = il valore misurato quando il preset è stato
+  creato (`calibration.generatedDb`; per i preset dell'utente, quello degli ultimi secondi prima del salvataggio).
+- **Prima stima**, immediata: `g₀ = −20 LUFS − loudness`, il livello a cui i preset di fabbrica sono stati tarati.
+- **Soluzione**: secante dentro un intervallo sulla `G` vera, misurata con il motore sui 3 secondi più energici. Di solito bastano tre rese.
+- Se il preset non può arrivare a 12 dB dall'obiettivo (per esempio lavora solo sui lati e la traccia è mono) non si tocca nulla.
+
+Un preset contiene più moduli, bande, circuiti con memoria e controlli automatici: una formula sulla sola curva non basta. Il motore stesso è la formula esatta.
+
+## 13. LISTEN (v0.4.0, `Assist/Listen.*`, `Assist/TasteModel.*`, `Assist/Probe.*`)
+
+### 13.1 Dalla forma d'onda alla prima stima
+
+Per una curva senza memoria basta l'istogramma `p(a)` delle ampiezze (320 classi da mezzo dB):
+
+```
+G(g) = 10 log10 ( E[(f(ga) − f'(b) g a − media)²] / E[(f'(b) g a)²] )
+```
+
+Il drive che dà la quantità voluta si trova così senza elaborare audio. Il motore lo corregge poi in due o tre rese da 1.6 s.
+
+### 13.2 Cinque coordinate
+
+| Coordinata | Misura | Un'unità |
+|---|---|---:|
+| quantità | energia generata **udibile** (sopra la soglia di mascheramento) sul riferimento | 6 dB |
+| alto | quota di quella energia sopra 2.5 kHz | 5 dB |
+| basso | quota sotto 500 Hz | 6 dB |
+| ruvidità | modello di Vassilakis sui 24 picchi più forti, uscita meno riferimento | 0.06 |
+| densità | fattore di cresta tolto | 2 dB |
+
+Tutte sono relative all'obiettivo scelto: 0 è l'idea dell'obiettivo.
+
+### 13.3 Scelta
+
+36 ricette di partenza, dai quattro motori. Ognuna è portata alla quantità udibile dell'obiettivo (a turno un po' meno e un po' più) con al massimo cinque rese:
+secante dentro un intervallo, passi di 9 dB al più, perché il livello udibile sale ripido quando esce dal mascheramento. Chi resta oltre 10 dB sotto la quantità
+chiesta non ha materia su cui lavorare in quel suono e non viene proposto.
+
+Punteggio = `−Σ w_j z_j²` (peso per coordinata) più il gusto imparato. Le quattro proposte si scelgono una alla volta con una penalità per quelle già vicine a una
+scelta. Poi ciascuna è portata alla loudness dell'ingresso sugli 8 secondi interi.
+
+**Con un riferimento.** Quanto è distorto un disco non si ricava in modo affidabile dal disco. Misurato su sei materiali e sei gradi di distorsione: fattore di
+cresta, curtosi, pendenza e piattezza dello spettro cambiano fra una voce e una chitarra più di quanto li cambi la distorsione. Le proposte sono quindi quattro
+quantità (−26, −18, −11, −5 dB udibili), dalla leggera alla pesante, ciascuna con la ricetta più vicina al disco per equilibrio tonale (bande di Bark a gruppi di
+cinque, differenze limitate a 12 dB) e per fattore di cresta.
+
+### 13.4 Il gusto
+
+`h(z)` è un processo gaussiano con nucleo `exp(−|z−z'|²/2·1.6²) + 0.35² z·z'`: una zona preferita e una direzione ("sempre un po' più scuro"). Una risposta "a è meglio
+di b" ha probabilità `Φ((h(a) − h(b) − m) / (√2 · 0.7))`, con `m = 0` per "meglio" e `m = 1` per "molto meglio". Lavorando sulle differenze `δ_i = h(a_i) − h(b_i)` ogni risposta guarda una
+sola variabile: la verosimiglianza è separabile e l'approssimazione di Laplace si risolve con pochi passi di Newton (Cholesky di `I + W^½ K W^½`). Al massimo 120
+risposte, le più vecchie si dimenticano. Il contributo al punteggio è `2 h / (1 + σ)`: conta quanto è certo.
+
+Il gusto non riordina soltanto: il massimo di "accordo con l'obiettivo + gusto" su una griglia di quantità e brillantezza sposta il punto cercato. Chi trova tutto
+troppo distorto riceve proposte meno distorte; chi preferisce armoniche brillanti le riceve con l'EQ armonica inclinata (6.5 dB per unità).
+
+Le coordinate sono relative all'obiettivo, quindi ciò che si impara chiedendo calore vale anche quando si chiede grinta. Nessuna rete, nessun training.
+
 ## Aggiunte v0.2.0
 
 **Oversampling IIR a fase minima.** Mezza banda polifase H(z) = 0.5 (A0(z²) + z⁻¹ A1(z²)), sezioni

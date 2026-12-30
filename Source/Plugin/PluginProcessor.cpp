@@ -72,7 +72,8 @@ ZygoteDistortProcessor::~ZygoteDistortProcessor()
 {
     stopTimer();
     state.state.removeListener (this);
-    analyzer.reset(); // stops its thread before the processor goes away
+    assist.reset();   // stop the background threads before the processor goes away
+    analyzer.reset();
 }
 
 bool ZygoteDistortProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -98,6 +99,21 @@ void ZygoteDistortProcessor::timerCallback()
     const int latency = meters.latency.load (std::memory_order_relaxed);
     if (latency != getLatencySamples())
         setLatencySamples (latency);
+    auditioned.tidy();
+    looped.tidy();
+    // Clean Chords switched on while playing: its graph copies are allocated here.
+    if (engine->chordGraphsMissing())
+        engine->allocateChordGraphs();
+    // ADAPT: measure once there is something to measure on, then set its two parameters.
+    if (adaptState == AdaptState::Hearing && capture.seconds() >= 2.0)
+        beginAdapt();
+    if (adaptState == AdaptState::Measuring && assist != nullptr)
+        if (const auto r = assist->takeAdapt())
+        {
+            setPlain ("adapt", r->ok ? (float) r->adaptDb : 0.0f);
+            setPlain ("adaptTrim", r->ok ? (float) r->trimDb : 0.0f);
+            adaptState = r->ok ? AdaptState::Done : AdaptState::NotPossible;
+        }
 }
 
 void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
@@ -106,6 +122,10 @@ void ZygoteDistortProcessor::prepareToPlay (double sampleRate, int maximumExpect
     const int block = juce::jmax (32, maximumExpectedSamplesPerBlock);
     for (auto& t : tapBuf)
         t.assign ((std::size_t) block, 0.0f);
+    capture.prepare (sampleRate);
+    looped.set (nullptr); // an excerpt has the rate it was recorded at
+    looped.tidyAll();
+    auditioned.tidyAll();
     engineParams.order = decodeOrderCode (orderCode.load());
     engineParams.lane = decodeLaneCode (laneCode.load());
     reader.read (engineParams);
@@ -144,10 +164,18 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const 
     engineParams.order = decodeOrderCode (orderCode.load (std::memory_order_relaxed));
     engineParams.lane = decodeLaneCode (laneCode.load (std::memory_order_relaxed));
     reader.read (engineParams);
+    const std::vector<float>* values = &reader.lastValues();
+    if (const auto* o = auditioned.get()) // LISTEN plays a proposal
+    {
+        const bool bypassed = engineParams.bypass;
+        engineParams = o->params;
+        engineParams.bypass = bypassed;
+        values = &o->values;
+    }
     if (forceBypass)
         engineParams.bypass = true;
     // The values are the base of the modulation matrix and of the morph.
-    engine->setParameterValues (reader.lastValues().data(), (int) reader.lastValues().size());
+    engine->setParameterValues (values->data(), (int) values->size());
     engine->setParameters (engineParams);
     // Host transport (tempo-synchronised LFOs and sequencer).
     bool playing = false;
@@ -165,6 +193,19 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const 
     const int channels = juce::jlimit (1, 2, numIn);
     meters.numChannels.store (channels, std::memory_order_relaxed);
     float* const* io = buffer.getArrayOfWritePointers();
+    if (const auto* loop = looped.get(); loop != nullptr && loop->size() > 0)
+    {
+        // The recorded take in place of the input.
+        const auto size = (std::size_t) loop->size();
+        for (int i = 0; i < numSamples; ++i)
+        {
+            loopPosition = loopPosition + 1 < size ? loopPosition + 1 : 0;
+            for (int c = 0; c < channels; ++c)
+                io[c][i] = loop->data[(std::size_t) juce::jmin (c, loop->channels - 1)][loopPosition];
+        }
+    }
+    else
+        capture.push (io, channels, numSamples);
     const int cap = (int) tapBuf[0].size();
     dsp::ZhiaEngine::Tap tap;
     tap.input = { tapBuf[0].data(), tapBuf[1].data() };
@@ -195,8 +236,10 @@ void ZygoteDistortProcessor::runEngine (juce::AudioBuffer<float>& buffer, const 
         }
         engine->process (ptr, channels, n, &tap, scChannels > 0 ? sc : nullptr, scChannels);
         taps.push (src, n);
-        publishMeters();
+        publishMeters (n);
     }
+    auditioned.blockDone();
+    looped.blockDone();
 }
 
 void ZygoteDistortProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -215,7 +258,7 @@ void ZygoteDistortProcessor::processBlockBypassed (juce::AudioBuffer<float>& buf
     midi.clear();
 }
 
-void ZygoteDistortProcessor::publishMeters() noexcept
+void ZygoteDistortProcessor::publishMeters (int numSamples) noexcept
 {
     const auto& m = engine->getMeters();
     constexpr auto relaxed = std::memory_order_relaxed;
@@ -272,6 +315,26 @@ void ZygoteDistortProcessor::publishMeters() noexcept
     meters.seqStep.store (m.seqStep, relaxed);
     meters.latency.store (m.latency, relaxed);
     meters.fading.store (m.fading, relaxed);
+    meters.chordsOn.store (m.chordsOn, relaxed);
+    for (int k = 0; k < m.chordNotes; ++k)
+    {
+        meters.chordHz[(std::size_t) k].store (m.chordNote[k].hz, relaxed);
+        meters.chordEnergy[(std::size_t) k].store (m.chordNote[k].energy, relaxed);
+        meters.chordStream[(std::size_t) k].store (m.chordNote[k].stream, relaxed);
+    }
+    meters.chordNotes.store (m.chordNotes, relaxed);
+    meters.chordTrust.store (m.chordTrust, relaxed);
+    meters.adaptDb.store (m.adaptDb, relaxed);
+    // Generated level over about six seconds of signal.
+    if (restartLong.exchange (false, relaxed))
+        longGenerated = longReference = 0.0;
+    if (m.referenceEnergy > 1.0e-6 * numSamples)
+    {
+        const double keepShare = std::exp (-(double) numSamples / (6.0 * juce::jmax (1.0, currentRate.load (relaxed))));
+        longGenerated = keepShare * longGenerated + m.generatedEnergy;
+        longReference = keepShare * longReference + m.referenceEnergy;
+        meters.generatedLongDb.store (10.0 * std::log10 (juce::jmax (longGenerated, 1.0e-12 * longReference) / longReference), relaxed);
+    }
 }
 
 //==================================================================================================
@@ -349,6 +412,23 @@ void ZygoteDistortProcessor::getStateInformation (juce::MemoryBlock& destData)
         copyXmlToBinary (*xml, destData);
 }
 
+namespace
+{
+    /** A session of an older version does not know the newer parameters: they are at their defaults,
+        not at whatever this instance was set to before. */
+    void addMissingParameters (juce::ValueTree& tree)
+    {
+        for (const auto& spec : dsp::paramTable())
+            if (! tree.getChildWithProperty ("id", juce::String (spec.id)).isValid())
+            {
+                juce::ValueTree child ("PARAM");
+                child.setProperty ("id", juce::String (spec.id), nullptr);
+                child.setProperty ("value", spec.def, nullptr);
+                tree.appendChild (child, nullptr);
+            }
+    }
+}
+
 void ZygoteDistortProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
@@ -368,16 +448,21 @@ void ZygoteDistortProcessor::setStateInformation (const void* data, int sizeInBy
                     const int k = (int) child.getProperty ("slot", -1);
                     child.removeProperty ("slot", nullptr);
                     if (k >= 0 && k < kNumSlots && k != abActive)
+                    {
+                        addMissingParameters (child);
                         abSlots[(std::size_t) k] = child;
+                    }
                 }
                 tree.removeChild (slots, nullptr);
             }
+            addMissingParameters (tree);
             state.replaceState (tree);
             routingFromState();
             const auto path = state.state.getProperty ("cabIrPath").toString();
             if (path.isNotEmpty() && juce::File::isAbsolutePath (path))
                 loadCabinetIr (juce::File (path));
             publishMorphSnapshots();
+            adaptState = isAdaptEnabled() ? AdaptState::Done : AdaptState::Off; // its values came with the parameters
         }
 }
 
@@ -555,7 +640,217 @@ presets::PresetManager& ZygoteDistortProcessor::getPresetManager()
             dsp::decodeLanes (lanes.toStdString(), l);
             setRouting (o, l);
         }, [this] { return std::make_pair (juce::String (dsp::encodeOrder (getOrder())), juce::String (dsp::encodeLanes (getLanes()))); });
+    if (! presetManager->onApplied)
+    {
+        presetManager->onApplied = [this] (const presets::PresetInfo& info) { presetApplied (info); };
+        presetManager->measuredGeneratedDb = [this] { return meters.generatedLongDb.load (std::memory_order_relaxed); };
+    }
     return *presetManager;
+}
+
+//==================================================================================================
+AssistService& ZygoteDistortProcessor::getAssist()
+{
+    if (assist == nullptr)
+        assist = std::make_unique<AssistService>();
+    return *assist;
+}
+
+void ZygoteDistortProcessor::setPlain (const char* id, float value)
+{
+    if (auto* p = state.getParameter (id); p != nullptr && std::abs (p->convertFrom0to1 (p->getValue()) - value) > 1.0e-4f)
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    }
+}
+
+void ZygoteDistortProcessor::presetApplied (const presets::PresetInfo& info)
+{
+    restartLong.store (true, std::memory_order_relaxed);
+    state.state.setProperty ("adaptTarget", info.generatedDb, nullptr);
+    if (isAdaptEnabled())
+        readapt();
+}
+
+void ZygoteDistortProcessor::setAdaptEnabled (bool on)
+{
+    state.state.setProperty ("adaptOn", on, nullptr);
+    if (on)
+    {
+        readapt();
+        return;
+    }
+    if (assist != nullptr && adaptState == AdaptState::Measuring)
+        assist->cancel();
+    adaptState = AdaptState::Off;
+    setPlain ("adapt", 0.0f);
+    setPlain ("adaptTrim", 0.0f);
+}
+
+void ZygoteDistortProcessor::readapt()
+{
+    const double target = state.state.getProperty ("adaptTarget", std::numeric_limits<double>::quiet_NaN());
+    if (! std::isfinite (target))
+    {
+        setPlain ("adapt", 0.0f);
+        setPlain ("adaptTrim", 0.0f);
+        adaptState = AdaptState::NoTarget;
+        return;
+    }
+    adaptState = AdaptState::Hearing;
+    if (capture.seconds() >= 2.0)
+        beginAdapt();
+}
+
+void ZygoteDistortProcessor::beginAdapt()
+{
+    // At once: the loudness the presets are made at. A moment later: what the engine measures.
+    auto excerpt = capture.copy (5.0);
+    auto setting = currentSetting();
+    const float* x[2] = { excerpt.data[0].data(), excerpt.channels > 1 ? excerpt.data[1].data() : nullptr };
+    const double lufs = dsp::assist::integratedLufs (x, excerpt.channels, excerpt.size(), excerpt.sampleRate);
+    setPlain ("adapt", (float) dsp::assist::guessAdaptDb (lufs + setting.get ("inputGain")));
+    getAssist().adapt (std::move (setting), std::move (excerpt), state.state.getProperty ("adaptTarget"));
+    adaptState = AdaptState::Measuring;
+}
+
+dsp::assist::Setting ZygoteDistortProcessor::currentSetting() const
+{
+    dsp::assist::Setting s;
+    dsp::EngineParams unused;
+    guiReader.read (unused);
+    s.values = guiReader.lastValues();
+    s.order = getOrder();
+    s.lanes = getLanes();
+    return s;
+}
+
+void ZygoteDistortProcessor::audition (const dsp::assist::Setting* setting)
+{
+    if (setting == nullptr)
+    {
+        auditioned.set (nullptr);
+        return;
+    }
+    // The switches of the session (threads, Zero Latency, monitor ...) stay as they are.
+    auto s = *setting;
+    const auto now = currentSetting();
+    const auto& table = dsp::paramTable();
+    for (std::size_t k = 0; k < table.size(); ++k)
+        if (params::isExcludedFromPresets (juce::String (table[k].id)) && table[k].id != "adapt" && table[k].id != "adaptTrim")
+            s.values[k] = now.values[k];
+    auto o = std::make_shared<Override>();
+    o->params = dsp::paramsFromValues (s.values);
+    o->params.order = s.order;
+    o->params.lane = s.lanes;
+    o->values = std::move (s.values);
+    auditioned.set (std::move (o));
+}
+
+void ZygoteDistortProcessor::keep (const dsp::assist::Proposal& proposal)
+{
+    undoManager.beginNewTransaction ("LISTEN: " + juce::String (proposal.name));
+    const auto& table = dsp::paramTable();
+    for (std::size_t k = 0; k < table.size() && k < proposal.setting.values.size(); ++k)
+        if (const juce::String id (table[k].id); ! params::isExcludedFromPresets (id) || id == "adapt" || id == "adaptTrim")
+            setPlain (table[k].id.c_str(), proposal.setting.values[k]);
+    setRouting (proposal.setting.order, proposal.setting.lanes);
+    state.state.setProperty ("presetName", juce::String (proposal.name) + " (LISTEN)", nullptr);
+    // Its amount is already right for this signal; ADAPT can bring it to another one.
+    state.state.setProperty ("adaptTarget", proposal.measure.generatedDb, nullptr);
+    if (isAdaptEnabled())
+        adaptState = AdaptState::Done;
+    undoManager.beginNewTransaction();
+    audition (nullptr);
+}
+
+void ZygoteDistortProcessor::setLoop (std::shared_ptr<const dsp::assist::Excerpt> excerpt)
+{
+    if (excerpt == nullptr || excerpt->size() < 2048)
+    {
+        looped.set (nullptr);
+        return;
+    }
+    // Seam: the end fades into the beginning.
+    auto loop = std::make_shared<dsp::assist::Excerpt> (*excerpt);
+    const int fade = juce::jmin (loop->size() / 4, (int) (0.03 * loop->sampleRate)), body = loop->size() - fade;
+    for (int c = 0; c < loop->channels; ++c)
+    {
+        auto& d = loop->data[(std::size_t) c];
+        for (int i = 0; i < fade; ++i)
+        {
+            const float t = (float) i / (float) fade;
+            d[(std::size_t) i] = std::sqrt (t) * d[(std::size_t) i] + std::sqrt (1.0f - t) * d[(std::size_t) (body + i)];
+        }
+        d.resize ((std::size_t) body);
+    }
+    looped.set (std::move (loop));
+}
+
+namespace
+{
+    juce::File tasteFile() { return presets::PresetManager::getRootDirectory().getChildFile ("taste.json"); }
+}
+
+dsp::assist::TasteModel& ZygoteDistortProcessor::getTaste()
+{
+    if (! taste.has_value())
+        taste.emplace();
+    // Other instances write the file too: read it every time LISTEN needs it.
+    std::vector<dsp::assist::TasteModel::Answer> answers;
+    juce::var root;
+    if (const auto f = tasteFile(); f.existsAsFile() && juce::JSON::parse (f.loadFileAsString(), root).wasOk())
+        if (const auto* list = root["answers"].getArray())
+            for (const auto& item : *list)
+            {
+                dsp::assist::TasteModel::Answer a;
+                const auto *b = item["better"].getArray(), *w = item["worse"].getArray();
+                if (b == nullptr || w == nullptr || b->size() != dsp::assist::TasteModel::kDims || w->size() != dsp::assist::TasteModel::kDims)
+                    continue;
+                bool finite = true;
+                for (int k = 0; k < dsp::assist::TasteModel::kDims; ++k)
+                {
+                    a.better[(std::size_t) k] = (double) b->getReference (k);
+                    a.worse[(std::size_t) k] = (double) w->getReference (k);
+                    finite = finite && std::isfinite (a.better[(std::size_t) k]) && std::isfinite (a.worse[(std::size_t) k]);
+                }
+                a.strength = juce::jlimit (0.25, 4.0, (double) item.getProperty ("strength", 1.0));
+                if (finite)
+                    answers.push_back (a);
+            }
+    taste->setAnswers (std::move (answers));
+    return *taste;
+}
+
+void ZygoteDistortProcessor::saveTaste()
+{
+    if (! taste.has_value())
+        return;
+    juce::Array<juce::var> list;
+    for (const auto& a : taste->answers())
+    {
+        auto point = [] (const dsp::assist::TasteModel::Point& p) {
+            juce::Array<juce::var> v;
+            for (double x : p)
+                v.add (std::round (x * 1000.0) / 1000.0);
+            return juce::var (v);
+        };
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("better", point (a.better));
+        o->setProperty ("worse", point (a.worse));
+        o->setProperty ("strength", a.strength);
+        list.add (juce::var (o));
+    }
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("schema", "zygote-distort-taste");
+    root->setProperty ("version", 1);
+    root->setProperty ("coordinates", "amount, top, bottom, roughness, density (relative to the goal)");
+    root->setProperty ("answers", list);
+    const auto f = tasteFile();
+    if (f.getParentDirectory().createDirectory().wasOk())
+        f.replaceWithText (juce::JSON::toString (juce::var (root), false));
 }
 
 HarmonicAnalyzer& ZygoteDistortProcessor::getAnalyzer()

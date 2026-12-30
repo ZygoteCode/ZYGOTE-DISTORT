@@ -14,6 +14,8 @@ add_executable(zdist_tests
     Unit/FilterTests.cpp
     Unit/PerceptionTests.cpp
     Unit/ModulationTests.cpp
+    Unit/ChordTests.cpp
+    Unit/AssistTests.cpp
 )
 target_include_directories(zdist_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zdist_tests PRIVATE zdist_dsp Catch2::Catch2WithMain)
@@ -28,6 +30,7 @@ if (ZYGOTE_BUILD_PLUGIN AND TARGET zdist_plugin_shared)
     add_executable(zdist_plugin_tests
         Integration/PluginTests.cpp
         Integration/PresetTests.cpp
+        Integration/AssistPluginTests.cpp
     )
     target_link_libraries(zdist_plugin_tests PRIVATE zdist_plugin_shared Catch2::Catch2WithMain)
     set_target_properties(zdist_plugin_tests PROPERTIES FOLDER "ZYGOTE/Tests")

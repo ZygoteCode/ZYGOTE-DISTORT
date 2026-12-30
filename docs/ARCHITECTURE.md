@@ -15,11 +15,14 @@ Source/
     Nonlinear/    17 curve con antiderivata chiusa, HarmonicShaper (HGE)
     Modules/      ModuleBase + Distortion, Driver, Exciter, Saturator
     ZHIA/         K-weighting, loudness, transienti, descrittori, budget, conflitti
+    Chords/       divisione degli accordi in flussi (Clean Chords): risonatori, note, gruppi
+    Assist/       misure sul motore vero, ADAPT, LISTEN, modello del gusto
     Engine/       EngineParams, ParamTable, ZhiaEngine (intero percorso del segnale)
-  Plugin/         processore JUCE, layout parametri, analizzatore armonico (HVE)
+  Plugin/         processore JUCE, layout parametri, analizzatore armonico (HVE), cattura e assistente
   Presets/        PresetManager (JSON versionato, preset di fabbrica incorporati)
   UI/             tema, look-and-feel, controlli, meter, viste, barra preset (stile ZYGOTE COMP)
-Tools/            zdist_render (render offline), zdist_perf (CPU), zdist_ui_snapshot (GUI -> PNG)
+Tools/            zdist_render (render offline), zdist_assist (ADAPT e LISTEN su file), zdist_perf (CPU),
+                  zdist_ui_snapshot (GUI -> PNG)
 Tests/            Catch2: unit DSP, integrazione plugin, host VST3 reale
 Presets/          Factory/ (JSON generati), Authoring/factory_presets.py (ricette e calibrazione)
 scripts/          build.ps1, fetch_dependencies.ps1, measure.py, package_release.ps1
@@ -266,3 +269,42 @@ Matematica in `DSP_MATHEMATICS.md` 10.1.
 
 **Tetto dell'oversampling.** `ZhiaEngine::maxStagesAt (fs)` limita i fattori espliciti a 1.536 MHz di
 elaborazione (`DSP_MATHEMATICS.md` 10.2); l'Auto era già limitato per algoritmo e per banda.
+
+## Engine v4 (v0.4.0)
+
+**Clean Chords.** Il separatore (`Chords/ChordSplitter`) lavora sul segnale di lavoro, dopo pre-EQ e modalità
+stereo e prima dello split in bande. Produce tre flussi che sommano all'ingresso. Ogni banda ha un grafo
+principale, che elabora il segnale intero come sempre, e fino a tre copie (una per flusso), con gli stessi
+parametri e lo stato proprio. `splitChords()` riempie i flussi a ogni sotto-blocco da 32 campioni,
+`mergeChords()` sostituisce la sola parte generata, prima di EQ armonico, conflitti e Low Preserve. Tutto ciò
+che segue (budget, monitor, mix, auto gain) vede quindi un segnale solo, come prima.
+
+- **Le copie si allocano fuori dal thread audio.** `chordGraphsMissing()` dice al timer del processore che la
+  funzione è accesa e le copie mancano; `allocateChordGraphs()` le crea e le passa con un flag atomico. Chi non
+  usa la funzione non paga memoria.
+- **Le copie girano solo quando serve**: finché c'è almeno una parziale fuori dal primo flusso, più il tempo
+  della latenza. Note singole, voci e batterie non costano più di prima, a parte l'analisi.
+- **Studio** è un ritardo intero davanti alla catena, parte della latenza dichiarata e della configurazione
+  strutturale (dissolvenza tra i due slot). In Zero Latency vale sempre Live.
+- **Thread**: i lavori per `BandWorkers` sono bande × (1 + flussi).
+- A funzione spenta il percorso è quello della 0.3.0, bit per bit (278 preset verificati).
+
+**ADAPT.** `adapt` è un guadagno davanti alla catena con l'inverso, ritardato della latenza, dopo la chain;
+`adaptTrim` si somma all'uscita. Sono parametri normali: si salvano nella sessione, si possono automatizzare,
+non entrano nei preset, nel morph e nella matrice.
+
+**Assistente.** `Plugin/InputCapture` è un anello senza lock scritto dal thread audio: ingresso prima di ogni
+elaborazione, solo quando c'è segnale. `Plugin/AssistService` è un thread a priorità bassa che tiene un lavoro
+alla volta: una richiesta nuova sostituisce quella in corso. Le misure usano istanze di `ZhiaEngine` proprie,
+create quando c'è un lavoro e distrutte alla fine. Il thread audio non aspetta mai.
+
+**Audizione.** LISTEN fa sentire una proposta senza toccare i parametri: il processore passa al thread audio un
+insieme completo di valori, che prende il posto di quelli dell'host finché il pannello è aperto. KEEP scrive i
+parametri in un solo passo di annullamento. La ripresa in loop sostituisce l'ingresso allo stesso modo.
+
+**Gusto.** `Documents/ZYGOTE DISTORT/taste.json`: al massimo 120 risposte, cinque numeri per ogni suono
+confrontato. Nessun audio, niente in rete.
+
+**Parametri "MIDI CC".** Il wrapper VST3 di JUCE aggiungeva 2080 parametri finti (130 controller × 16 canali). Il
+plugin non ascolta i controller, quindi `JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0` li toglie: nelle liste
+dell'host restano solo quelli veri.

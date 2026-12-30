@@ -45,6 +45,8 @@ Definizioni:
 | ModuleTests | null del gemello (< −60 dB; Driver < −50 dB); bypass esatto e ritardato; uscita solo dispari con pari < −100 dB; comportamento dipendente dalla frequenza (Transformer); Exciter (fondamentale invariata, livelli H2/H3); sag del Driver |
 | EngineTests | nessun modulo = ritardo di un campione; latenza = misura per ogni topologia; output bit-identico per blocchi 1/32/512/casuali; zero allocazioni nel processo; NaN/Inf/1e30 → uscita finita; multibanda piatta (1-8 bande, LR4/LR8); M/S trasparente; monitor Harmonics e Harmonics = 0; budget; auto gain (entro 0.25 LU, misurato 0.001 LU); cambi strutturali |
 | ParamTableTests | ID e nomi unici, default nei range, mappatura per ID, codifica ordine/corsie |
+| ChordTests (v0.4.0) | i flussi sommano all'ingresso (1e-13) con qualunque decisione; note, gruppi e fiducia su accordi, note singole, rumore e silenzio; stessi bit con SSE2 e AVX2, a blocchi e con i thread; Live 0 campioni in più, Studio come dichiarato; parte lineare intatta; meno prodotti dissonanti a pari loudness; nessuna allocazione nel processo |
+| AssistTests (v0.4.0) | ricerca del livello su curve monotone, sature e piatte; ADAPT su segnali piano e forte; istogramma contro motore; misure indipendenti dalla storia della sonda; ricette valide; proposte diverse, a pari loudness, uguali con uno o due thread; il gusto sposta quantità e tono; riferimento; annullamento |
 | ModuleTests (distinti) | ogni coppia di algoritmi di ogni motore differisce di più di −50 dB su materiale misto (418 confronti) |
 
 ## 4. Verifiche del plugin (`Tests/Integration`)
@@ -53,6 +55,7 @@ Definizioni:
 |---|---|
 | PluginTests | layout mono/stereo, rifiuto di layout non corrispondenti; ogni parametro della tabella è un parametro host con nome e default corretti; round-trip dello stato con routing; elaborazione finita a 44.1/48/96 kHz con latenza riportata = latenza del motore; indipendenza dalla dimensione del blocco a livello di processore; bypass = ingresso ritardato della latenza; mono; aggiornamento della latenza dopo un cambio strutturale |
 | PresetTests | salvataggio/caricamento preset utente con routing (cartella temporanea); ogni preset di fabbrica si carica, ha i metadati, produce uscita finita con livello plausibile |
+| AssistPluginTests (v0.4.0) | la cattura salta il silenzio; ADAPT al caricamento di un preset, stato della sessione, spegnimento; livello generato salvato nei preset utente; l'audizione non tocca i parametri, KEEP è un solo passo di annullamento; loop della ripresa; file del gusto condiviso e robusto; Clean Chords acceso a sessione in corso |
 | Vst3HostTests | il bundle `.vst3` compilato viene caricato con il codice di hosting VST3 di JUCE: identità (nome, produttore, categoria), elaborazione a 44.1/48/96/192 kHz, latenza, parametro di bypass, salvataggio/ripristino dello stato |
 
 ## 5. Preset (QC)
@@ -100,6 +103,10 @@ deterministico di 12 s (batteria, basso e accordi, sweep, rumore rosa) e ne salv
 e le latenze cambiate. Prima di ogni commit di DSP: null peggiore sotto −100 dB e nessuna latenza cambiata
 (per la v0.3.0 il null peggiore è −338 dB: identico al bit).
 
+**v0.4.0.** Funzioni nuove spente: 278 preset con lo stesso null (−338 dB) e la stessa latenza; i 17 preset nati con la 0.3.0 e 64
+impostazioni casuali (45 parametri alla volta su 413) resi con i due VST3 completi, 0.3.0 e 0.4.0: uscite uguali bit per bit.
+Identificativo del plugin, ordine e nomi dei 413 parametri precedenti invariati.
+
 ## 7ter. Test d'ascolto alla cieca (v0.3.0)
 
 `scripts/blind_test_kit.py kit --config <config.json> --out <cartella>`:
@@ -127,6 +134,16 @@ al 95 % per concorrente, quante volte ogni concorrente ha superato ZYGOTE DISTOR
 dei segni a due code. Il kit gira solo sulla macchina che possiede i plugin: le uscite dei prodotti di terzi
 non entrano nel repository.
 
+## 7quater. Clean Chords e ADAPT (v0.4.0)
+
+`scripts/measure_v04.py` usa solo materiale sintetico e il motore vero.
+
+- **Accordi**: 8 accordi tenuti (dente di sega, corde pizzicate, organo, piano) attraverso cinque distorsioni, senza Clean
+  Chords, in Live e in Studio. Cifra: energia dei prodotti lontani da ogni armonica delle note (più di 10 Hz e 0.6 %, da 25 Hz a
+  2.5 kHz) su energia delle armoniche. Per quinte e quarte conta come consonante la serie del suono comune più grave.
+- **ADAPT**: preset di fabbrica su materiali per cui non sono nati, anche 12 dB più piano. Cifra: livello generato meno
+  quello misurato alla nascita del preset.
+
 ## 8. Non ancora eseguito
 
 - pluginval: richiede il download dello strumento (da autorizzare); il test di hosting VST3 reale
@@ -141,5 +158,6 @@ non entrano nel repository.
 .\scripts\build.ps1                                   # build Release + tutti i test (ctest)
 python scripts\measure.py --render build\release\Tools\zdist_render.exe --perf build\release\Tools\zdist_perf.exe
 python Presets\Authoring\factory_presets.py --render build\release\Tools\zdist_render.exe
+python scripts\measure_v04.py --tools build\release\Tools
 build\release\Tools\zdist_ui_snapshot.exe ui.png 1200 820 saturator
 ```

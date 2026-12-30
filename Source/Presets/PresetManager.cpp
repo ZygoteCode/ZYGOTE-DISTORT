@@ -93,6 +93,8 @@ juce::Result PresetManager::parse (const juce::String& text, PresetInfo& info, j
     info.lanes = root["routing"]["lanes"].toString();
     if (info.category.isEmpty())
         info.category = "User";
+    if (const auto level = root["calibration"]["generatedDb"]; level.isDouble() || level.isInt())
+        info.generatedDb = (double) level;
     parameters = root["parameters"];
     return juce::Result::ok();
 }
@@ -195,6 +197,8 @@ juce::Result PresetManager::applyJson (const juce::String& text, const juce::Str
         applyRouting (info.order.isNotEmpty() ? info.order : juce::String ("1,0,3,2"),
                       info.lanes.isNotEmpty() ? info.lanes : juce::String ("0,0,1,1"));
     setCurrentName (displayName.isNotEmpty() ? displayName : info.name);
+    if (onApplied)
+        onApplied (info);
     return juce::Result::ok();
 }
 
@@ -276,6 +280,13 @@ juce::String PresetManager::captureCurrent (const juce::String& name, const juce
         root->setProperty ("routing", juce::var (r));
     }
     root->setProperty ("parameters", juce::var (parameters));
+    if (const double level = measuredGeneratedDb ? measuredGeneratedDb() : std::numeric_limits<double>::quiet_NaN(); std::isfinite (level))
+    {
+        auto* calibration = new juce::DynamicObject();
+        calibration->setProperty ("material", "the signal the preset was saved on");
+        calibration->setProperty ("generatedDb", std::round (level * 10.0) / 10.0);
+        root->setProperty ("calibration", juce::var (calibration));
+    }
     return juce::JSON::toString (juce::var (root), false);
 }
 

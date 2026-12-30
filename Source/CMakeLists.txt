@@ -21,6 +21,7 @@ target_sources(zdist_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/Plugin/PluginEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Plugin/ParameterLayout.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HarmonicAnalyzer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Plugin/AssistService.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Presets/PresetManager.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/ZygoteLookAndFeel.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
@@ -29,6 +30,7 @@ target_sources(zdist_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/ModViews.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Panels.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/PresetBar.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/ListenPanel.cpp"
 )
 
 target_include_directories(zdist_plugin_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -38,6 +40,8 @@ target_compile_definitions(zdist_plugin_shared INTERFACE
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_MODAL_LOOPS_PERMITTED=0
+    # Only MIDI notes are used: without this the wrapper adds 2080 "MIDI CC" parameters to the host's list.
+    JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0
     ZYGOTE_VERSION_STRING="${PROJECT_VERSION}"
 )
 

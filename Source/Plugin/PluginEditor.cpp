@@ -68,13 +68,12 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
       intelligence (p.getValueTreeState(), "intelligence", "ZHIA"),
       monitor (p.getValueTreeState(), "monitor", "MONITOR"),
       topology (p.getValueTreeState(), "topology", "ROUTING"),
-      osQuality (p.getValueTreeState(), "osQuality", "OS FILTER"),
       stereoMode (p.getValueTreeState(), "stereoMode", "STEREO"),
-      adaa (p.getValueTreeState(), "adaa", "ADAA", ui::tooltipFor ("adaa")),
       inputGain (p.getValueTreeState(), "inputGain", "Input", c::metalLight, ui::tooltipFor ("inputGain")),
       outputGain (p.getValueTreeState(), "outputGain", "Output", c::metalLight, ui::tooltipFor ("outputGain")),
       globalDrive (p.getValueTreeState(), "globalDrive", "Global Drive", c::highlight, ui::tooltipFor ("globalDrive")),
       harmonics (p.getValueTreeState(), "harmonics", "Harmonics", c::generated, ui::tooltipFor ("harmonics")),
+      cleanChords (p.getValueTreeState(), "chordAmount", "Clean Chords", c::zhia, ui::tooltipFor ("chordAmount")),
       driveComp (p.getValueTreeState(), "driveComp", "Drive Comp", c::metalLight, ui::tooltipFor ("driveComp")),
       lowPreserve (p.getValueTreeState(), "lowPreserve", "Low Preserve", c::saturator, ui::tooltipFor ("lowPreserve")),
       mix (p.getValueTreeState(), "mix", "Mix", c::metalLight, ui::tooltipFor ("mix"))
@@ -100,14 +99,14 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
                                  "satLowSat", "satHighSat", "satDynamic", "satNoise", "satWow", "satFlutter" }),
         c::saturator);
     zhiaPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "budgetOn", "zhiaMasking", "budgetProfile", "conflictMode", "transientMode", "budget", "conflictThreshold",
+        vts, std::vector<juce::String> { "budgetOn", "zhiaMasking", "chordFifths", "budgetProfile", "conflictMode", "transientMode", "chordMode", "budget", "conflictThreshold",
                                          "dynamicsAmount", "attackDrive", "sustainDrive", "lowLevel", "peakGuard", "transientAmount" },
-        c::zhia);
+        c::zhia, std::vector<juce::String> { "Budget On", "Masking", "Split Fifths" });
     outputPage = std::make_unique<ui::ParamPage> (
-        vts, std::vector<juce::String> { "ceilingOn", "multithreading", "offlineQuality", "zeroLatency", "sendPoint", "monitorModule", "adaaOrder", "ceiling",
+        vts, std::vector<juce::String> { "ceilingOn", "multithreading", "offlineQuality", "zeroLatency", "adaa", "osQuality", "adaaOrder", "sendPoint", "monitorModule", "ceiling",
                                          "stereoLink", "harmonicSpread", "channelOffset", "laneBalance", "sendAmount", "returnAmount", "feedback",
                                          "feedbackDelay", "feedbackTone" },
-        c::metalLight, std::vector<juce::String> { "Ceiling On", "Threads", "Offline Max", "Zero Latency" }); // full names in the tooltips
+        c::metalLight, std::vector<juce::String> { "Ceiling On", "Threads", "Offline Max", "Zero Latency", "ADAA", "OS Filter" }); // full names in the tooltips
     matrixControls = std::make_unique<ui::ParamPage> (
         vts, std::vector<juce::String> { "lfoSync", "lfo2Sync", "modRetrigger", "morphOn", "lfoDivision", "lfo2Shape", "lfo2Division", "seqDivision",
                                          "lfo2Rate", "seqSteps", "seqGlide", "morph" },
@@ -144,6 +143,27 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     browser->onClose = [this] {
         browser->setVisible (false);
         grabKeyboardFocus();
+    };
+    listenPanel = std::make_unique<ui::ListenPanel> (p);
+    listenPanel->onClose = [this] {
+        listenPanel->setVisible (false);
+        grabKeyboardFocus();
+    };
+    listenButton.setTooltip ("Play eight seconds: LISTEN tries dozens of settings on your sound, at the same loudness, and proposes four. It learns your taste from your answers.");
+    listenButton.setColour (juce::TextButton::buttonColourId, c::accent.withAlpha (0.45f));
+    listenButton.setColour (juce::TextButton::textColourOffId, c::textPrimary);
+    listenButton.onClick = [this] { openListen(); };
+    adaptToggle.setTooltip ("While ADAPT is on, every preset is set to distort your signal as much as it distorted the sound it was made on, at the loudness of your input. "
+                            "It measures once per preset and then stays still.");
+    adaptToggle.onClick = [this] {
+        processor.setAdaptEnabled (adaptToggle.getToggleState());
+        updateAdapt();
+    };
+    adaptValue.setTooltip ("Measure again on what is playing now (another take, instrument or level).");
+    adaptValue.onClick = [this] {
+        if (processor.isAdaptEnabled())
+            processor.readapt();
+        updateAdapt();
     };
     loadIrButton.setTooltip ("Load a cabinet impulse response (WAV, AIFF, FLAC). It is resampled to the session rate; Cabinet switches to User IR.");
     loadIrButton.onClick = [this] {
@@ -294,6 +314,7 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
     guideButton.setTooltip ("Open the integrated guide (F1).");
     guideButton.onClick = [this] { openGuide(); };
     addChildComponent (*guide);
+    addChildComponent (*listenPanel);
 
     // Header buttons.
     for (int s = 0; s < 3; ++s)
@@ -346,9 +367,9 @@ ZygoteDistortEditor::ZygoteDistortEditor (ZygoteDistortProcessor& p)
 
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
              &presetBar, &abButtons[0], &abButtons[1], &abButtons[2], &abCopy, &undoButton, &redoButton, &bypass, &autoGain, &intelligence, &monitor, &topology,
-             &osQuality, &stereoMode, &adaa, &inputMeter, &outputMeter, &inputGain, &outputGain, &spectrum, &harmonicPanel,
-             &routingGraph, &moveLeft, &moveRight, &laneButton, &zhiaStatus, &readouts, &globalDrive, &harmonics, &driveComp,
-             &lowPreserve, &mix, &browseButton, &scaleButton, &historyButton, &modeButton, &guideButton })
+             &stereoMode, &inputMeter, &outputMeter, &inputGain, &outputGain, &spectrum, &harmonicPanel,
+             &routingGraph, &moveLeft, &moveRight, &laneButton, &zhiaStatus, &readouts, &globalDrive, &harmonics, &cleanChords, &driveComp,
+             &lowPreserve, &mix, &browseButton, &scaleButton, &historyButton, &modeButton, &guideButton, &listenButton, &adaptToggle, &adaptValue })
         addAndMakeVisible (comp);
     addChildComponent (*suggestions);
     addChildComponent (*browser);
@@ -378,6 +399,38 @@ void ZygoteDistortEditor::setSimpleMode (bool simple)
     modeButton.setButtonText (simple ? "SIMPLE" : "ADVANCED");
     updatePageVisibility();
     resized();
+}
+
+ui::ListenPanel& ZygoteDistortEditor::openListen()
+{
+    listenPanel->setBounds (getLocalBounds().reduced (getWidth() / 24, getHeight() / 14));
+    listenPanel->setVisible (true);
+    listenPanel->toFront (true);
+    listenPanel->open();
+    return *listenPanel;
+}
+
+void ZygoteDistortEditor::updateAdapt()
+{
+    using State = ZygoteDistortProcessor::AdaptState;
+    adaptToggle.setToggleState (processor.isAdaptEnabled(), juce::dontSendNotification);
+    juce::String text;
+    switch (processor.getAdaptState())
+    {
+        case State::Off:         text = "off"; break;
+        case State::NoTarget:    text = "load a preset"; break;
+        case State::Hearing:     text = "play now..."; break;
+        case State::Measuring:   text = "measuring..."; break;
+        case State::NotPossible: text = "not for this one"; break;
+        case State::Done:
+        {
+            const float db = rawValue ("adapt");
+            text = (db >= 0.05f ? "+" : "") + juce::String (db, 1) + " dB";
+            break;
+        }
+    }
+    adaptValue.setButtonText (text);
+    adaptValue.setEnabled (processor.isAdaptEnabled());
 }
 
 void ZygoteDistortEditor::openGuide()
@@ -554,6 +607,11 @@ bool ZygoteDistortEditor::keyPressed (const juce::KeyPress& key)
         openBrowser();
         return true;
     }
+    if (mods.isCommandDown() && key.getKeyCode() == 'L')
+    {
+        openListen();
+        return true;
+    }
     if (mods.isCommandDown() && key.getKeyCode() >= '1' && key.getKeyCode() <= '9') // Ctrl+1..9: pages
     {
         showPage ((Page) juce::jlimit (0, (int) Page::Count - 1, key.getKeyCode() - '1'));
@@ -606,32 +664,28 @@ void ZygoteDistortEditor::resized()
 
     headerArea = r.removeFromTop (px (56.0f));
     {
+        // Presets take what the fixed controls leave: the name must always be readable.
         auto h = headerArea.reduced (px (14.0f), px (12.0f));
-        bypass.setBounds (h.removeFromRight (px (100.0f)));
-        h.removeFromRight (px (8.0f));
-        autoGain.setBounds (h.removeFromRight (px (118.0f)));
-        h.removeFromRight (px (12.0f));
-        redoButton.setBounds (h.removeFromRight (px (56.0f)));
-        h.removeFromRight (px (4.0f));
-        undoButton.setBounds (h.removeFromRight (px (56.0f)));
-        h.removeFromRight (px (12.0f));
-        abCopy.setBounds (h.removeFromRight (px (58.0f)));
+        h.removeFromLeft (px (212.0f)); // the title
+        bypass.setBounds (h.removeFromRight (px (92.0f)));
+        h.removeFromRight (px (6.0f));
+        autoGain.setBounds (h.removeFromRight (px (112.0f)));
+        h.removeFromRight (px (10.0f));
+        modeButton.setBounds (h.removeFromRight (px (82.0f)));
+        h.removeFromRight (px (10.0f));
+        abCopy.setBounds (h.removeFromRight (px (52.0f)));
         h.removeFromRight (px (4.0f));
         for (int s = 2; s >= 0; --s)
         {
-            abButtons[(std::size_t) s].setBounds (h.removeFromRight (px (30.0f)));
+            abButtons[(std::size_t) s].setBounds (h.removeFromRight (px (28.0f)));
             h.removeFromRight (px (2.0f));
         }
-        h.removeFromRight (px (12.0f));
-        scaleButton.setBounds (h.removeFromRight (px (52.0f)));
+        h.removeFromRight (px (8.0f));
+        browseButton.setBounds (h.removeFromRight (px (68.0f)));
         h.removeFromRight (px (6.0f));
-        guideButton.setBounds (h.removeFromRight (px (56.0f)));
-        h.removeFromRight (px (4.0f));
-        modeButton.setBounds (h.removeFromRight (px (82.0f)));
-        h.removeFromRight (px (6.0f));
-        browseButton.setBounds (h.removeFromRight (px (70.0f)));
-        h.removeFromRight (px (6.0f));
-        presetBar.setBounds (h.removeFromRight (juce::jmin (px (360.0f), h.getWidth() - px (230.0f))).reduced (0, px (1.0f)));
+        presetBar.setBounds (h.reduced (0, px (1.0f)));
+        if (listenPanel->isVisible())
+            listenPanel->setBounds (getLocalBounds().reduced (getWidth() / 24, getHeight() / 14));
         if (browser->isVisible())
             browser->setBounds (getLocalBounds().reduced (getWidth() / 10, getHeight() / 10));
         if (guide->isVisible())
@@ -644,12 +698,14 @@ void ZygoteDistortEditor::resized()
         const float total = 1160.0f;
         const int fullWidth = row.getWidth();
         auto take = [&] (float w) { return row.removeFromLeft (juce::roundToInt (w * (float) fullWidth / total)); };
-        intelligence.setBounds (take (240.0f).reduced (0, px (1.0f)));
-        monitor.setBounds (take (210.0f).reduced (0, px (1.0f)));
-        topology.setBounds (take (200.0f).reduced (0, px (1.0f)));
-        stereoMode.setBounds (take (210.0f).reduced (0, px (1.0f)));
-        osQuality.setBounds (take (210.0f).reduced (0, px (1.0f)));
-        adaa.setBounds (row.reduced (px (10.0f), px (2.0f)));
+        intelligence.setBounds (take (232.0f).reduced (0, px (1.0f)));
+        monitor.setBounds (take (226.0f).reduced (0, px (1.0f)));
+        topology.setBounds (take (212.0f).reduced (0, px (1.0f)));
+        stereoMode.setBounds (take (212.0f).reduced (0, px (1.0f)));
+        row.removeFromLeft (px (10.0f));
+        const int w = row.getWidth() / 4;
+        for (auto* button : { &undoButton, &redoButton, &guideButton, &scaleButton })
+            button->setBounds (row.removeFromLeft (w).reduced (px (2.0f), px (1.0f)));
     }
     r.removeFromTop (px (8.0f));
 
@@ -683,7 +739,7 @@ void ZygoteDistortEditor::resized()
             case Page::Exciter:
             case Page::Saturator: modulePages[(std::size_t) page]->setBounds (area); break;
             case Page::Zhia: zhiaPage->setBounds (area); break;
-            case Page::Output: outputPage->setBounds (area.withWidth (juce::jmin (area.getWidth(), px (760.0f)))); break;
+            case Page::Output: outputPage->setBounds (area.withWidth (juce::jmin (area.getWidth(), px (1000.0f)))); break;
             case Page::Eq:
                 if (eqSub == 3)
                 {
@@ -737,13 +793,16 @@ void ZygoteDistortEditor::resized()
     // Centre: main knobs, readouts, routing + status, displays.
     {
         auto knobs = r.removeFromBottom (px (92.0f));
-        const int bigW = juce::jmin (knobs.getWidth() / 4, px (150.0f));
-        const int smallW = (knobs.getWidth() - bigW) / 4;
+        auto assistant = knobs.removeFromRight (px (196.0f)).reduced (px (6.0f), px (12.0f));
+        listenButton.setBounds (assistant.removeFromTop (px (34.0f)));
+        assistant.removeFromTop (px (6.0f));
+        adaptToggle.setBounds (assistant.removeFromLeft (px (82.0f)));
+        adaptValue.setBounds (assistant.reduced (0, px (2.0f)));
+        const int bigW = juce::jmin (knobs.getWidth() / 5, px (140.0f));
+        const int smallW = (knobs.getWidth() - bigW) / 5;
         globalDrive.setBounds (knobs.removeFromLeft (bigW));
-        harmonics.setBounds (knobs.removeFromLeft (smallW).reduced (0, px (6.0f)));
-        driveComp.setBounds (knobs.removeFromLeft (smallW).reduced (0, px (6.0f)));
-        lowPreserve.setBounds (knobs.removeFromLeft (smallW).reduced (0, px (6.0f)));
-        mix.setBounds (knobs.reduced (0, px (6.0f)));
+        for (auto* knob : { &harmonics, &cleanChords, &driveComp, &lowPreserve, &mix })
+            knob->setBounds (knobs.removeFromLeft (smallW).reduced (0, px (6.0f)));
     }
     r.removeFromBottom (px (6.0f));
     readouts.setBounds (r.removeFromBottom (px (24.0f)));
@@ -882,6 +941,15 @@ void ZygoteDistortEditor::refreshFromProcessor()
     zs.maskingOn = m.maskingOn.load (relaxed);
     zs.maskedShare = m.maskedShare.load (relaxed);
     zs.audibleDb = m.audibleDb.load (relaxed);
+    zs.chordsOn = m.chordsOn.load (relaxed);
+    if (zs.chordsOn)
+    {
+        zs.chordTrust = m.chordTrust.load (relaxed);
+        const int count = juce::jlimit (0, dsp::ChordSplitter::kMaxNotes, m.chordNotes.load (relaxed));
+        for (int k = 0; k < count; ++k)
+            zs.chord.push_back ({ m.chordHz[(std::size_t) k].load (relaxed), m.chordStream[(std::size_t) k].load (relaxed) });
+    }
+    updateAdapt();
     zhiaStatus.setState (zs);
     if (matrixView->isVisible())
     {
@@ -973,6 +1041,8 @@ void ZygoteDistortEditor::refreshFromProcessor()
         outputPage->setRelevant (id, gs.topology == dsp::Topology::SendReturn);
     for (const char* id : { "feedbackDelay", "feedbackTone" })
         outputPage->setRelevant (id, std::abs (rawValue ("feedback")) > 0.001f);
+    for (const char* id : { "chordMode", "chordFifths" })
+        zhiaPage->setRelevant (id, rawValue ("chordAmount") > 0.001f);
     outputPage->setRelevant ("monitorModule", juce::roundToInt (rawValue ("monitor")) == (int) dsp::MonitorMode::ModuleHarmonics);
     modCabPage->setRelevant ("cabMix", juce::roundToInt (rawValue ("cabModel")) != 0);
     for (int k = 0; k < 7; ++k)

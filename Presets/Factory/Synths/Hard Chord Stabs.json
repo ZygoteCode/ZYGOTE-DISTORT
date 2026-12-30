@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Hard Chord Stabs",
+  "category": "Synths",
+  "description": "Hard clipper with Clean Chords in Studio mode (85 ms of look-ahead).",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Clipped chord stabs that keep their pitch from the first instant.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "chordMode": "Studio",
+    "distDrive": 16,
+    "distOn": true,
+    "distType": "Hard Clip",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -6.96,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -9.71,
+    "generatedDb": -13.3,
+    "latencySamples48k": 4170
+  }
+}

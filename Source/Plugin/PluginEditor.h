@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "UI/Controls.h"
+#include "UI/ListenPanel.h"
 #include "UI/Meters.h"
 #include "UI/ModViews.h"
 #include "UI/Panels.h"
@@ -56,6 +57,8 @@ public:
     void setSimpleMode (bool simple);
     /** Opens the integrated guide (public for the snapshot tool). */
     void openGuide();
+    /** Opens LISTEN (public for the snapshot tool and the tests). */
+    ui::ListenPanel& openListen();
     /** Right-hand display: 0 measured harmonics, 1 oscilloscope, 2 transfer curve. */
     void setPanelMode (int mode);
     void showPage (Page page);
@@ -87,8 +90,7 @@ private:
     ui::Toggle bypass, autoGain;
 
     // Toolbar.
-    ui::InlineChoice intelligence, monitor, topology, osQuality, stereoMode;
-    ui::Toggle adaa;
+    ui::InlineChoice intelligence, monitor, topology, stereoMode;
 
     // Displays.
     ui::LevelMeter inputMeter { "IN", ui::LevelMeter::Kind::Level };
@@ -113,7 +115,13 @@ private:
     std::unique_ptr<ui::PresetBrowser> browser;
 
     // Main row.
-    ui::Knob globalDrive, harmonics, driveComp, lowPreserve, mix;
+    ui::Knob globalDrive, harmonics, cleanChords, driveComp, lowPreserve, mix;
+
+    // LISTEN and ADAPT.
+    juce::TextButton listenButton { "LISTEN" }, adaptValue;
+    juce::ToggleButton adaptToggle { "ADAPT" };
+    std::unique_ptr<ui::ListenPanel> listenPanel;
+    void updateAdapt();
 
     // Pages.
     std::array<juce::TextButton, (int) Page::Count> tabs;

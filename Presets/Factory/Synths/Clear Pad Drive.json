@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Clear Pad Drive",
+  "category": "Synths",
+  "description": "Tape hysteresis with Clean Chords.",
+  "intendedSource": "Synth pads, leads, plucks and arpeggios.",
+  "intendedResult": "Pads get harmonics and weight, the chord stays open.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Bright synth sources reach the aliasing limits sooner; raise oversampling for very bright patches.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -5.32,
+    "satDrive": 14,
+    "satOn": true,
+    "satSoftness": 0.3,
+    "satType": "Tape Hysteresis"
+  },
+  "calibration": {
+    "material": "synthetic synth reference (48 kHz, 6 s)",
+    "inputLufs": -17.18,
+    "outputLufs": -17.18,
+    "outputPeakDb": -9.79,
+    "generatedDb": -12.4,
+    "latencySamples48k": 74
+  }
+}

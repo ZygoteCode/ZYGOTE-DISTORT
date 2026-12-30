@@ -151,6 +151,15 @@ public:
         float sourceConfidence = 0.0f;
         bool maskingOn = false;
         float maskedShare = -1.0f, audibleDb = -120.0f;
+        // Clean Chords: the notes heard now with the stream they are distorted in.
+        struct ChordNote
+        {
+            float hz;
+            int stream;
+        };
+        bool chordsOn = false;
+        float chordTrust = 0.0f;
+        std::vector<ChordNote> chord;
     };
     void setState (const State& s);
     void paint (juce::Graphics&) override;

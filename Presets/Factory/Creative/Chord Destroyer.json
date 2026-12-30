@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Chord Destroyer",
+  "category": "Creative",
+  "description": "Four extreme driver stages with Clean Chords.",
+  "intendedSource": "Any source; intended as an effect.",
+  "intendedResult": "Total distortion that still says which chord it is.",
+  "intensity": "Extreme",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Extreme settings: use the module mix or the global mix to blend.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvDrive": 16,
+    "drvMode": "Extreme",
+    "drvOn": true,
+    "drvStages": 4,
+    "excOn": false,
+    "outputGain": -13.71,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -13.41,
+    "generatedDb": -4.3,
+    "latencySamples48k": 75
+  }
+}

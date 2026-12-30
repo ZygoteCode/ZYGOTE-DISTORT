@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Chord Bark Keys",
+  "category": "Piano & Keys",
+  "description": "Power amp with a sagging supply, with Clean Chords.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Electric-piano bark on full chords.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvDrive": 10,
+    "drvFeedback": 0.4,
+    "drvMode": "Power Amp (Sag)",
+    "drvOn": true,
+    "drvSag": 0.4,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -7.18,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -4.5,
+    "generatedDb": -17.8,
+    "latencySamples48k": 75
+  }
+}

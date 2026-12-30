@@ -423,6 +423,21 @@ juce::String GuidePanel::text()
 - AUTO GAIN keeps the output loudness equal to the input (BS.1770), so you judge colour, not level.
 - SIMPLE shows only the essential controls; ADVANCED shows every page.
 
+LISTEN (SETTINGS MADE FOR YOUR SOUND)
+- Press LISTEN, choose a goal (Warmth, Grit, Density, Presence, Destroy) and play for eight seconds. Silence does not count. With a recording as Reference you get four amounts, light to heavy, each as close to it as possible in tone and density.
+- LISTEN sets dozens of starting points to the goal's amount on your own signal, measures them with the plugin's engine and proposes four that differ, all at the loudness of your input. Click a card to hear it (keys 1 to 5); LOOP MY TAKE plays your recording while you compare.
+- Say which of two is better: LISTEN learns your taste and starts from it next time. MORE LIKE THIS searches around the card you are hearing.
+- Nothing in the plugin changes before KEEP, and KEEP is one undo step. EQs, cabinet, stereo mode and quality settings stay yours.
+
+ADAPT (PRESETS THAT FIT YOUR LEVEL AND SOUND)
+- A preset was made on one sound; on yours it can distort much more or much less. With ADAPT on, every preset you load is set to generate as much distortion on your signal as on its own, at the loudness of your input.
+- It measures once per preset (about a second) and then never moves by itself. Click the value to measure again. The clean part of the sound is not changed.
+
+CLEAN CHORDS
+- Distorting a chord as a whole creates notes that are not in it: that is the mud. Clean Chords recognises the notes and distorts the clashing ones apart. Octaves, fifths and fourths stay together, so power chords keep their growl (Split Fifths separates them too).
+- The clean part of the signal never goes through the separation, and single notes sound exactly as before. Attacks and noise use the normal distortion.
+- Live adds no latency. Studio looks 85 ms ahead for cleaner attacks (mixing, not playing). The ZHIA status shows the notes and their groups.
+
 SIGNAL FLOW
 Input gain -> stereo domain (L/R or M/S) -> pre EQ -> band split (1 to 8 bands) -> the engines in each band (Serial, Parallel, Split or Send/Return) -> band sum -> cabinet -> post EQ -> mix with the delayed dry signal -> output gain -> ceiling.
 Every engine keeps an exact linear reference of itself, so the plugin always knows which part of the output it generated. That is what the spectrum's "generated" curve, the harmonic budget and the conflict guard measure.
@@ -435,8 +450,8 @@ THE FOUR ENGINES
 
 QUALITY
 - Oversampling Auto chooses the factor per algorithm and per band; a factor can be forced per engine.
-- OS FILTER: High (default), Low Latency, Minimum Phase or Ultra.
-- ADAA (antiderivative antialiasing) removes most aliasing without oversampling; ADAA Order Second (OUTPUT page) removes more, at a higher CPU cost.
+- OS Filter (OUTPUT page): High (default), Low Latency, Minimum Phase or Ultra.
+- ADAA (antiderivative antialiasing, OUTPUT page) removes most aliasing without oversampling; ADAA Order Second (OUTPUT page) removes more, at a higher CPU cost.
 - Max Quality Offline raises Auto oversampling and the filter quality while the host renders offline.
 - Zero Latency removes every compensated delay: the curves work on the current sample (ADAA keeps the aliasing down), Auto oversampling is off and explicit factors use minimum-phase filters. Only effects that need time by nature keep it: Spectral distortion, tape wow and flutter, linear-phase crossovers.
 - Explicit oversampling never runs above 1.536 MHz (32x at 48 kHz): at 96 and 192 kHz the highest factors keep that processing rate for a fraction of the CPU.
@@ -467,7 +482,7 @@ METERS AND ANALYSIS
 - Readouts: momentary loudness, integrated loudness (LUFS-I; click the readouts to restart), true peak (dBTP), crest factor, correlation, generated energy, latency.
 
 KEYBOARD
-Ctrl+Z / Ctrl+Y undo and redo, Ctrl+B presets, Ctrl+1..9 and Ctrl+0 pages. Double-click a control to reset it. Every control has a tooltip.
+Ctrl+Z / Ctrl+Y undo and redo, Ctrl+B presets, Ctrl+L LISTEN, Ctrl+1..9 and Ctrl+0 pages. Double-click a control to reset it. Every control has a tooltip.
 )GUIDE");
 }
 

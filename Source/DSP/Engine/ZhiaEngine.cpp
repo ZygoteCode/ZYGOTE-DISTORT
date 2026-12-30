@@ -228,12 +228,7 @@ ZhiaEngine::ZhiaEngine()
 {
     for (auto& s : slots)
         for (auto& b : s.band)
-        {
-            b.module[(std::size_t) ModuleId::Distortion] = &b.distortion;
-            b.module[(std::size_t) ModuleId::Driver] = &b.driver;
-            b.module[(std::size_t) ModuleId::Exciter] = &b.exciter;
-            b.module[(std::size_t) ModuleId::Saturator] = &b.saturator;
-        }
+            linkBand (b);
     // Modulation and morph buffers: one value per parameter, allocated once.
     const auto count = paramTable().size();
     hostValues.assign (count, 0.0f);
@@ -251,6 +246,14 @@ ZhiaEngine::ZhiaEngine()
         morphExcluded[k] = isMorphExcluded (paramTable()[k]) ? 1 : 0;
     morphTableIndex = findParam ("morph");
     (void) modDestinationTableIndex(); // resolved here, not on the audio thread
+}
+
+void ZhiaEngine::linkBand (BandGraph& b) noexcept
+{
+    b.module[(std::size_t) ModuleId::Distortion] = &b.distortion;
+    b.module[(std::size_t) ModuleId::Driver] = &b.driver;
+    b.module[(std::size_t) ModuleId::Exciter] = &b.exciter;
+    b.module[(std::size_t) ModuleId::Saturator] = &b.saturator;
 }
 
 int ZhiaEngine::maxStagesAt (double baseRate) noexcept
@@ -274,7 +277,7 @@ int ZhiaEngine::stagesFor (const EngineParams& p, ModuleId m, int band) const no
     return std::min (autoStagesOf (p, m, fs), bandLimitStages (p, band, fs));
 }
 
-ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
+ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p, bool planning) const noexcept
 {
     Config c;
     c.topology = (int) p.topology < (int) Topology::Count ? p.topology : Topology::Serial;
@@ -322,6 +325,10 @@ ZhiaEngine::Config ZhiaEngine::configFor (const EngineParams& p) const noexcept
         c.bandStereo[(std::size_t) b] = (int) p.band[(std::size_t) b].stereo < (int) BandStereo::Count ? p.band[(std::size_t) b].stereo
                                                                                                          : BandStereo::Global;
     }
+    // Clean Chords needs a module to act on and the graph copies; no look-ahead in Zero Latency.
+    const bool anyModule = c.enabled[0] || c.enabled[1] || c.enabled[2] || c.enabled[3];
+    if (p.chords.amount > 0.0 && anyModule && (planning || chordBandsSeen >= c.bands))
+        c.chords = p.chords.studio && ! c.zero ? 2 : 1;
     return c;
 }
 
@@ -337,45 +344,51 @@ int ZhiaEngine::slotLatency (const Config& c) const noexcept
 
 int ZhiaEngine::latencyFor (const EngineParams& p) const noexcept
 {
-    const auto c = configFor (p);
-    int l = 0;
+    const auto c = configFor (p, true);
+    int l = c.chords == 2 ? ChordSplitter::studioLookAhead (fs) : 0;
+    int slowest = 0;
     for (int b = 0; b < c.bands; ++b)
-        l = std::max (l, planBand (c, p, b).latency);
+        slowest = std::max (slowest, planBand (c, p, b).latency);
+    l += slowest;
     // + the linear-phase crossover, + the output ceiling's one-sample delay
     return l + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + (c.cabinet != 0 ? Cabinet::latencyFor (c.zero) : 0)
            + outputDelay (c.zero);
 }
 
 //==================================================================================================
+void ZhiaEngine::prepareBand (BandGraph& b)
+{
+    const auto fbSize = (std::size_t) std::ceil (0.1 * fs) + 64;
+    for (auto* m : b.module)
+        m->prepare (fs);
+    for (auto& g : b.groups)
+        g.prepare (fs);
+    for (auto& row : b.laneW) for (auto& d : row) d.prepare (kBandDelayCapacity);
+    for (auto& row : b.laneT) for (auto& d : row) d.prepare (kBandDelayCapacity);
+    for (auto& row : b.laneMon) for (auto& d : row) d.prepare (kBandDelayCapacity);
+    for (auto* arr : { &b.padW, &b.padT, &b.padMon, &b.dry })
+        for (auto& d : *arr)
+            d.prepare (kBandDelayCapacity);
+    for (auto& row : b.monPass) for (auto& d : row) d.prepare (kBandDelayCapacity);
+    for (auto& v : b.fbLine)
+        v.assign (fbSize, 0.0);
+    for (auto& d : b.fbDc)
+        d.prepare (fs, 10.0);
+    b.mix.setTimeConstant (kGainTauS, fs);
+    b.out.setTimeConstant (kGainTauS, fs);
+    b.gate.setTimeConstant (0.005, fs);
+    b.appliedFbTone = -1.0;
+}
+
 void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChannels)
 {
+    const std::lock_guard<std::mutex> lock (chordMutex); // allocateChordGraphs() may run on another thread
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
     preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
-    const auto fbSize = (std::size_t) std::ceil (0.1 * fs) + 64;
     for (auto& s : slots)
     {
         for (auto& b : s.band)
-        {
-            for (auto* m : b.module)
-                m->prepare (fs);
-            for (auto& g : b.groups)
-                g.prepare (fs);
-            for (auto& row : b.laneW) for (auto& d : row) d.prepare (kBandDelayCapacity);
-            for (auto& row : b.laneT) for (auto& d : row) d.prepare (kBandDelayCapacity);
-            for (auto& row : b.laneMon) for (auto& d : row) d.prepare (kBandDelayCapacity);
-            for (auto* arr : { &b.padW, &b.padT, &b.padMon, &b.dry })
-                for (auto& d : *arr)
-                    d.prepare (kBandDelayCapacity);
-            for (auto& row : b.monPass) for (auto& d : row) d.prepare (kBandDelayCapacity);
-            for (auto& v : b.fbLine)
-                v.assign (fbSize, 0.0);
-            for (auto& d : b.fbDc)
-                d.prepare (fs, 10.0);
-            b.mix.setTimeConstant (kGainTauS, fs);
-            b.out.setTimeConstant (kGainTauS, fs);
-            b.gate.setTimeConstant (0.005, fs);
-            b.appliedFbTone = -1.0;
-        }
+            prepareBand (b);
         for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive })
             for (auto& d : *arr)
                 d.prepare (kSlotDelayCapacity);
@@ -385,6 +398,9 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
         for (auto* arr : { &s.cabDryY, &s.cabDryR })
             for (auto& d : *arr)
                 d.prepare (Cabinet::latency() + 1);
+        s.adaptDelay.prepare (kSlotDelayCapacity + ChordSplitter::studioLookAhead (fs));
+        if (s.chords != nullptr)
+            prepareChords (*s.chords);
         s.valid = false;
     }
     for (int c = 0; c < kMaxChannels; ++c)
@@ -422,6 +438,10 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     mixSm.setTimeConstant (kGainTauS, fs);
     harmonicsSm.setTimeConstant (kGainTauS, fs);
     autoGainSm.setTimeConstant (1.0, fs);
+    chordSm.setTimeConstant (kGainTauS, fs);
+    adaptSm.setTimeConstant (0.050, fs);
+    aRho = onePoleCoefficient (0.060, fs);
+    aMatch = onePoleCoefficient (0.400, fs);
     bypassStep = 1.0 / (0.020 * fs);
     structStep = 1.0 / (0.005 * fs);
     fadeLength = std::max (1, (int) std::lround (kCrossfadeS * fs));
@@ -430,45 +450,55 @@ void ZhiaEngine::prepare (double sampleRate, int /*maxBlockSize*/, int numChanne
     appliedHarmEq.tiltDb = 1.0e9; // force the first configuration
     offlineBoost = pendingOffline && params.offlineMaxQuality;
     prepared = true;
-    forceModuleUpdate = true;
+    if (params.chords.amount > 0.0)
+        chordBandsWanted.store (std::clamp (params.bands, 1, kMaxBands), std::memory_order_relaxed);
+    addChordGraphs();
+    chordBandsSeen = chordBands.load (std::memory_order_acquire);
+    forceModuleUpdate = forceChordUpdate = true;
     applyParameters (params);
     updateModuleParameters();
     active = 0;
     applyConfig (slots[0], configFor (params));
-    latency = slots[0].chain + outputDelay (slots[0].cfg.zero);
+    latency = slots[0].latency() + outputDelay (slots[0].cfg.zero);
     ceilingSettings.zeroDelay = slots[0].cfg.zero;
     phase = Phase::Steady;
     hasRequest = false;
     reset();
 }
 
+void ZhiaEngine::resetBand (BandGraph& b) noexcept
+{
+    for (auto* m : b.module)
+        m->reset();
+    for (auto& g : b.groups)
+        g.reset();
+    for (auto& row : b.laneW) for (auto& d : row) d.reset();
+    for (auto& row : b.laneT) for (auto& d : row) d.reset();
+    for (auto& row : b.laneMon) for (auto& d : row) d.reset();
+    for (auto* arr : { &b.padW, &b.padT, &b.padMon, &b.dry })
+        for (auto& d : *arr)
+            d.reset();
+    for (auto& row : b.monPass) for (auto& d : row) d.reset();
+    for (auto& v : b.fbLine)
+        std::fill (v.begin(), v.end(), 0.0);
+    b.fbWrite = 0;
+    for (auto& f : b.fbLp)
+        f.reset();
+    for (auto& d : b.fbDc)
+        d.reset();
+    b.mix.snap();
+    b.out.snap();
+    b.gate.snap();
+    b.skipped = false;
+}
+
 void ZhiaEngine::resetSlot (Slot& s) noexcept
 {
     for (auto& b : s.band)
-    {
-        for (auto* m : b.module)
-            m->reset();
-        for (auto& g : b.groups)
-            g.reset();
-        for (auto& row : b.laneW) for (auto& d : row) d.reset();
-        for (auto& row : b.laneT) for (auto& d : row) d.reset();
-        for (auto& row : b.laneMon) for (auto& d : row) d.reset();
-        for (auto* arr : { &b.padW, &b.padT, &b.padMon, &b.dry })
-            for (auto& d : *arr)
-                d.reset();
-        for (auto& row : b.monPass) for (auto& d : row) d.reset();
-        for (auto& v : b.fbLine)
-            std::fill (v.begin(), v.end(), 0.0);
-        b.fbWrite = 0;
-        for (auto& f : b.fbLp)
-            f.reset();
-        for (auto& d : b.fbDc)
-            d.reset();
-        b.mix.snap();
-        b.out.snap();
-        b.gate.snap();
-        b.skipped = false;
-    }
+        resetBand (b);
+    if (s.cfg.chords != 0 && s.chords != nullptr)
+        resetChords (*s.chords, s.cfg.bands);
+    s.adaptDelay.reset();
     for (auto& sp : s.splitter)
         sp.reset();
     for (auto* arr : { &s.dryMix, &s.dryBypass, &s.transientDelay, &s.ctlTransient, &s.ctlDrive, &s.cabDryY, &s.cabDryR })
@@ -517,6 +547,8 @@ void ZhiaEngine::reset() noexcept
     outGain.snap();
     mixSm.snap();
     harmonicsSm.snap();
+    chordSm.snap();
+    adaptSm.snap();
     autoGainSm.target = autoGainSm.current = 0.0;
     lastAutoGainDb = 0.0;
     lastAutoGainLin = 1.0;
@@ -544,9 +576,13 @@ void ZhiaEngine::applyParameters (const EngineParams& p) noexcept
 {
     params = p;
     inGain.target = dbToAmplitude (std::clamp (p.inputDb, -36.0, 36.0));
-    outGain.target = dbToAmplitude (std::clamp (p.outputDb, -36.0, 36.0));
+    outGain.target = dbToAmplitude (std::clamp (p.outputDb + p.adaptTrimDb, -36.0, 36.0));
     mixSm.target = clamp01 (p.mix);
     harmonicsSm.target = std::clamp (p.zhia.harmonics, 0.0, 2.0);
+    chordSm.target = clamp01 (p.chords.amount);
+    adaptSm.target = dbToAmplitude (std::clamp (p.adaptDb, -24.0, 24.0));
+    if (p.chords.amount > 0.0 && chordBandsWanted.load (std::memory_order_relaxed) < std::clamp (p.bands, 1, kMaxBands))
+        chordBandsWanted.store (std::clamp (p.bands, 1, kMaxBands), std::memory_order_relaxed);
     bool anySolo = false;
     for (int b = 0; b < std::clamp (p.bands, 1, kMaxBands); ++b)
         anySolo = anySolo || p.band[(std::size_t) b].solo;
@@ -554,10 +590,15 @@ void ZhiaEngine::applyParameters (const EngineParams& p) noexcept
         for (int b = 0; b < kMaxBands; ++b)
         {
             const auto& bp = p.band[(std::size_t) b];
-            auto& bg = s.band[(std::size_t) b];
-            bg.mix.target = clamp01 (bp.mix);
-            bg.out.target = dbToAmplitude (std::clamp (bp.outputDb, -36.0, 36.0));
-            bg.gate.target = (bp.mute || (anySolo && ! bp.solo)) ? 0.0 : 1.0;
+            auto apply = [&] (BandGraph& bg) {
+                bg.mix.target = clamp01 (bp.mix);
+                bg.out.target = dbToAmplitude (std::clamp (bp.outputDb, -36.0, 36.0));
+                bg.gate.target = (bp.mute || (anySolo && ! bp.solo)) ? 0.0 : 1.0;
+            };
+            apply (s.band[(std::size_t) b]);
+            if (b < chordBandsSeen)
+                for (auto& stream : s.chords->band)
+                    apply (*stream[(std::size_t) b]);
         }
     if (! prepared)
         return;
@@ -577,9 +618,8 @@ void ZhiaEngine::applyParameters (const EngineParams& p) noexcept
 }
 
 //==================================================================================================
-void ZhiaEngine::buildBand (Slot& s, int b) noexcept
+void ZhiaEngine::configureBand (Slot& s, BandGraph& bg, int b, int chain) noexcept
 {
-    auto& bg = s.band[(std::size_t) b];
     const auto plan = planBand (s.cfg, params, b);
     bg.groupCount = plan.count;
     bg.parallelCount = plan.parallelCount;
@@ -610,8 +650,14 @@ void ZhiaEngine::buildBand (Slot& s, int b) noexcept
             bg.laneMon[(std::size_t) l][(std::size_t) c].setDelay (d);
         }
     }
+    // The bands are aligned to the slowest one.
     for (int c = 0; c < kMaxChannels; ++c)
+    {
         bg.dry[(std::size_t) c].setDelay (plan.latency);
+        bg.padW[(std::size_t) c].setDelay (chain - plan.latency);
+        bg.padT[(std::size_t) c].setDelay (chain - plan.latency);
+        bg.padMon[(std::size_t) c].setDelay (chain - plan.latency);
+    }
 }
 
 void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
@@ -620,26 +666,17 @@ void ZhiaEngine::applyConfig (Slot& s, const Config& c) noexcept
     s.valid = true;
     int chain = 0;
     for (int b = 0; b < c.bands; ++b)
-    {
-        buildBand (s, b);
-        chain = std::max (chain, s.band[(std::size_t) b].latency);
-    }
+        chain = std::max (chain, planBand (c, params, b).latency);
+    for (int b = 0; b < c.bands; ++b)
+        configureBand (s, s.band[(std::size_t) b], b, chain);
     // The bands leave the splitter xover samples late (linear phase); they are aligned to the
     // slowest band, and the dry paths to the whole slot.
     const int cab = c.cabinet != 0 ? Cabinet::latencyFor (c.zero) : 0;
     s.chain = chain + MultibandSplitter::latencyFor (c.bands, (CrossoverType) c.crossoverType, fs) + cab;
     s.cabinet.setZeroLatency (c.zero);
     s.cabinet.setModel (c.cabinet);
-    for (int b = 0; b < c.bands; ++b)
-    {
-        auto& bg = s.band[(std::size_t) b];
-        for (int ch = 0; ch < kMaxChannels; ++ch)
-        {
-            bg.padW[(std::size_t) ch].setDelay (chain - bg.latency);
-            bg.padT[(std::size_t) ch].setDelay (chain - bg.latency);
-            bg.padMon[(std::size_t) ch].setDelay (chain - bg.latency);
-        }
-    }
+    applyChordConfig (s, chain);
+    s.adaptDelay.setDelay (s.latency());
     for (int ch = 0; ch < kMaxChannels; ++ch)
     {
         s.dryMix[(std::size_t) ch].setDelay (s.chain);
@@ -661,17 +698,26 @@ void ZhiaEngine::updateModuleParameters() noexcept
     const bool rChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.driver, &lastDrv, sizeof (DriverParams)) != 0;
     const bool eChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.exciter, &lastExc, sizeof (ExciterParams)) != 0;
     const bool sChanged = forceModuleUpdate || globalsChanged || std::memcmp (&params.saturator, &lastSat, sizeof (SaturatorParams)) != 0;
-    if (dChanged || rChanged || eChanged || sChanged)
+    auto send = [this] (BandGraph& b, bool dist, bool drv, bool exc, bool sat) {
+        for (auto* m : b.module)
+            m->setShaping (params.antialias, params.driveCompensation, params.adaaOrder);
+        if (dist) b.distortion.setParameters (params.distortion);
+        if (drv) b.driver.setParameters (params.driver);
+        if (exc) b.exciter.setParameters (params.exciter);
+        if (sat) b.saturator.setParameters (params.saturator);
+    };
+    const bool changed = dChanged || rChanged || eChanged || sChanged;
+    if (changed)
         for (auto& s : slots)
             for (auto& b : s.band)
-            {
-                for (auto* m : b.module)
-                    m->setShaping (params.antialias, params.driveCompensation, params.adaaOrder);
-                if (dChanged) b.distortion.setParameters (params.distortion);
-                if (rChanged) b.driver.setParameters (params.driver);
-                if (eChanged) b.exciter.setParameters (params.exciter);
-                if (sChanged) b.saturator.setParameters (params.saturator);
-            }
+                send (b, dChanged, rChanged, eChanged, sChanged);
+    if (changed || forceChordUpdate) // the graph copies of Clean Chords (new ones get everything)
+        for (auto& s : slots)
+            for (int b = 0; b < chordBandsSeen; ++b)
+                for (auto& stream : s.chords->band)
+                    send (*stream[(std::size_t) b], dChanged || forceChordUpdate, rChanged || forceChordUpdate, eChanged || forceChordUpdate,
+                          sChanged || forceChordUpdate);
+    forceChordUpdate = false;
     lastDist = params.distortion;
     lastDrv = params.driver;
     lastExc = params.exciter;
@@ -699,9 +745,9 @@ void ZhiaEngine::startTransitionIfNeeded() noexcept
     applyConfig (next, requested);
     hasRequest = false;
     phase = Phase::PreRoll;
-    phaseLeft = next.chain + (int) std::lround (kPreRollExtraS * fs);
+    phaseLeft = next.latency() + (int) std::lround (kPreRollExtraS * fs);
     fadePos = 0;
-    latency = next.chain + outputDelay (next.cfg.zero);
+    latency = next.latency() + outputDelay (next.cfg.zero);
     meters.latency = latency;
 }
 
@@ -743,10 +789,9 @@ void ZhiaEngine::runLane (BandGraph& bg, int lane, double* const* w, double* con
     }
 }
 
-void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, double* const* mon, int C, int n,
+void ZhiaEngine::runBand (Slot& s, BandGraph& bg, int bi, double* const* w, double* const* t, double* const* mon, int C, int n,
                           const ModuleControl& ctl) noexcept
 {
-    auto& bg = s.band[(std::size_t) bi];
     const auto& bp = params.band[(std::size_t) bi];
     const auto& cfg = s.cfg;
     bool anySolo = false;
@@ -1016,13 +1061,55 @@ void ZhiaEngine::runBand (Slot& s, int bi, double* const* w, double* const* t, d
 void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Block& u, const Block& tauIn, const ModuleControl& ctl,
                               int C, int n, SlotIO& io) noexcept
 {
+    if (s.look > 0)
+    {
+        // Studio mode of Clean Chords: the splitter hears the signal now, the slot works on it
+        // (and on every control and dry path) after the look-ahead.
+        auto& g = *s.chords;
+        Block lateIn, lateX, lateU, lateTau;
+        ModuleControl late = ctl;
+        for (int c = 0; c < kMaxChannels; ++c)
+        {
+            const auto cc = (std::size_t) c;
+            for (int i = 0; i < n; ++i)
+            {
+                late.transient[cc][(std::size_t) i] = g.lookTransient[cc].process (ctl.transient[cc][(std::size_t) i]);
+                late.driveOffsetDb[cc][(std::size_t) i] = g.lookDrive[cc].process (ctl.driveOffsetDb[cc][(std::size_t) i]);
+            }
+        }
+        for (int c = 0; c < C; ++c)
+        {
+            const auto cc = (std::size_t) c;
+            for (int i = 0; i < n; ++i)
+            {
+                lateIn[c][i] = g.lookIn[cc].process (in[c][i]);
+                lateX[c][i] = g.lookDry[cc].process (x[c][i]);
+                lateU[c][i] = g.lookInput[cc].process (u[c][i]);
+                lateTau[c][i] = g.lookTau[cc].process (tauIn[c][i]);
+            }
+        }
+        runSlot (s, in, lateIn, lateX, lateU, lateTau, late, C, n, io);
+        return;
+    }
+    runSlot (s, in, in, x, u, tauIn, ctl, C, n, io);
+}
+
+void ZhiaEngine::runSlot (Slot& s, const Block& now, const Block& in, const Block& x, const Block& u, const Block& tauIn, const ModuleControl& ctl,
+                          int C, int n, SlotIO& io) noexcept
+{
     const auto f = sanitisedCrossovers (params, fs);
     if (f != s.appliedCrossover)
     {
         for (auto& sp : s.splitter)
             sp.setup (s.cfg.bands, f.data(), (CrossoverType) s.cfg.crossoverType, fs);
+        if (s.cfg.chords != 0)
+            for (auto& stream : s.chords->bandSplit)
+                for (auto& sp : stream)
+                    sp.setup (s.cfg.bands, f.data(), (CrossoverType) s.cfg.crossoverType, fs);
         s.appliedCrossover = f;
     }
+    if (s.cfg.chords != 0)
+        splitChords (s, now, C, n);
     for (int c = 0; c < C; ++c)
         for (int i = 0; i < n; ++i)
         {
@@ -1053,7 +1140,10 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
     jobs.ctl = &dctl;
     jobs.channels = C;
     jobs.n = n;
-    workers.run (s.cfg.bands, &ZhiaEngine::bandJob, &jobs);
+    const bool copies = s.cfg.chords != 0 && s.chords->running();
+    workers.run (s.cfg.bands * (copies ? 1 + ChordGraph::kStreams : 1), &ZhiaEngine::bandJob, &jobs);
+    if (s.cfg.chords != 0)
+        mergeChords (s, C, n);
     for (int b = 0; b < s.cfg.bands; ++b)
     {
         const auto& bio = s.bandIo[(std::size_t) b];
@@ -1095,6 +1185,19 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
                 io.r[c][i] = dr + cm * (r - dr);
             }
     }
+    // ADAPT: the inverse of the gain this output was driven with.
+    for (int i = 0; i < n; ++i)
+        if (const double g = s.adaptDelay.process (adaptGain[i] - 1.0); g != 0.0)
+        {
+            const double inverse = 1.0 / (1.0 + g);
+            for (int c = 0; c < C; ++c)
+            {
+                io.y[c][i] *= inverse;
+                io.r[c][i] *= inverse;
+                io.mon[c][i] *= inverse;
+                io.an[c][i] *= inverse;
+            }
+        }
     for (int c = 0; c < C; ++c)
         for (int i = 0; i < n; ++i)
         {
@@ -1104,11 +1207,14 @@ void ZhiaEngine::processSlot (Slot& s, const Block& in, const Block& x, const Bl
         }
 }
 
-void ZhiaEngine::bandJob (void* context, int b) noexcept
+void ZhiaEngine::bandJob (void* context, int job) noexcept
 {
+    // Jobs 0 .. bands - 1: the bands of the signal; then the bands of every stream of Clean Chords.
     auto& jobs = *static_cast<BandJobs*> (context);
     auto& e = *jobs.engine;
-    auto& bio = jobs.slot->bandIo[(std::size_t) b];
+    const int bands = jobs.slot->cfg.bands, b = job % bands, stream = job / bands - 1;
+    auto& bio = stream < 0 ? jobs.slot->bandIo[(std::size_t) b] : jobs.slot->chords->io[(std::size_t) stream][(std::size_t) b];
+    auto& graph = stream < 0 ? jobs.slot->band[(std::size_t) b] : *jobs.slot->chords->band[(std::size_t) stream][(std::size_t) b];
     const int C = jobs.channels, n = jobs.n;
     for (int c = 0; c < C; ++c)
         for (int i = 0; i < n; ++i)
@@ -1126,7 +1232,7 @@ void ZhiaEngine::bandJob (void* context, int b) noexcept
     double* pw[kMaxChannels] = { bio.w[0], bio.w[1] };
     double* pt[kMaxChannels] = { bio.t[0], bio.t[1] };
     double* pm[kMaxChannels] = { bio.m[0], bio.m[1] };
-    e.runBand (*jobs.slot, b, pw, pt, pm, C, n, bc);
+    e.runBand (*jobs.slot, graph, b, pw, pt, pm, C, n, bc);
 }
 
 //==================================================================================================
@@ -1500,9 +1606,15 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
     const double smooth = std::exp (-1.0 / (0.003 * fs));
     double lfoAtStart = 0.0, envAtStart = 0.0;
 
+    atSegmentStart = segmentStart;
     for (int i = 0; i < n; ++i)
     {
-        const double g = inGain.step();
+        adaptGain[i] = adaptSm.step();
+        chordAmount[i] = chordSm.step();
+    }
+    for (int i = 0; i < n; ++i)
+    {
+        const double g = inGain.step(), adapt = adaptGain[i];
         double peakAbs = 0.0;
         for (int c = 0; c < C; ++c)
         {
@@ -1519,7 +1631,9 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             for (int c = 0; c < 2; ++c)
                 if (tap->input[(std::size_t) c] != nullptr)
                     tap->input[(std::size_t) c][off + i] = (float) x[std::min (c, C - 1)][i];
-        double detIn[kMaxChannels] { std::abs (x[0][i]), C == 2 ? std::abs (x[1][i]) : 0.0 };
+        // The detectors hear what the chain hears: the input after ADAPT.
+        peakAbs *= adapt;
+        double detIn[kMaxChannels] { std::abs (x[0][i]) * adapt, C == 2 ? std::abs (x[1][i]) * adapt : 0.0 };
         if (useSc)
         {
             double scPeak = 0.0;
@@ -1569,7 +1683,7 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
             const double raw = lfoValue (lfoPhase);
             lfoRandomSmooth = raw + smooth * (lfoRandomSmooth - raw);
             lfo = md.lfoShape >= 2 ? lfoRandomSmooth : raw;
-            const double envDet = (md.envSource == 1 && useSc) ? 0.5 * (detIn[0] + detIn[C - 1]) : 0.5 * (std::abs (x[0][i]) + std::abs (x[C - 1][i]));
+            const double envDet = (md.envSource == 1 && useSc) ? 0.5 * (detIn[0] + detIn[C - 1]) : 0.5 * (std::abs (x[0][i]) + std::abs (x[C - 1][i])) * adapt;
             modEnv = envDet + (envDet > modEnv ? envAtt : envRel) * (modEnv - envDet);
             env = std::clamp ((amplitudeToDb (modEnv) + 48.0) / 48.0, 0.0, 1.0);
             if (modOn)
@@ -1636,13 +1750,13 @@ void ZhiaEngine::processSubBlock (const float* const* in, float* const* out, int
         }
         if (ms)
         {
-            s[0][i] = 0.5 * (x[0][i] + x[1][i]);
-            s[1][i] = 0.5 * (x[0][i] - x[1][i]);
+            s[0][i] = 0.5 * (x[0][i] + x[1][i]) * adapt;
+            s[1][i] = 0.5 * (x[0][i] - x[1][i]) * adapt;
         }
         else
         {
             for (int c = 0; c < C; ++c)
-                s[c][i] = x[c][i];
+                s[c][i] = x[c][i] * adapt;
         }
         for (int c = 0; c < C; ++c)
         {
@@ -1956,8 +2070,11 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
             loudFinal.resetIntegrated();
         }
     }
+    if (pendingOffline && chordGraphsMissing())
+        allocateChordGraphs(); // an offline render may allocate: the feature starts at once
+    auto shared = [] (const Slot& s) { return s.cfg.bands >= 2 || (s.cfg.chords != 0 && s.chords->running()); }; // more than one job
     const bool threaded = params.multithreading && workers.size() > 0
-                          && (slots[(std::size_t) active].cfg.bands >= 2 || (phase != Phase::Steady && slots[(std::size_t) (1 - active)].cfg.bands >= 2));
+                          && (shared (slots[(std::size_t) active]) || (phase != Phase::Steady && shared (slots[(std::size_t) (1 - active)])));
     if (threaded)
         workers.beginCall();
     if (transport.playing)
@@ -1984,6 +2101,12 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
     {
         if ((sampleCounter % (std::uint64_t) kSubBlock) == 0)
         {
+            if (const int ready = chordBands.load (std::memory_order_acquire); ready != chordBandsSeen)
+            {
+                chordBandsSeen = ready; // new graph copies: they get every parameter, then the feature can start
+                forceChordUpdate = true;
+                applyParameters (params);
+            }
             applyModulation();
             updateModuleParameters();
             // Stereo-mode change: fade out, apply between sub-blocks, fade in.
@@ -1996,7 +2119,7 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
                 }
                 slots[(std::size_t) (1 - active)].valid = false;
                 phase = Phase::Steady;
-                latency = slots[(std::size_t) active].chain + outputDelay (slots[(std::size_t) active].cfg.zero);
+                latency = slots[(std::size_t) active].latency() + outputDelay (slots[(std::size_t) active].cfg.zero);
                 ceilingSettings.zeroDelay = slots[(std::size_t) active].cfg.zero;
                 meters.latency = latency;
                 structState = 1;
@@ -2083,6 +2206,20 @@ void ZhiaEngine::process (float* const* io, int numChannels, int numSamples, con
         meters.sourceProbability[k] = (float) classifier.probabilities()[(std::size_t) k];
     meters.latency = latency;
     meters.fading = inTransition();
+    meters.adaptDb = (float) amplitudeToDb (adaptSm.current);
+    const auto& now = slots[(std::size_t) active];
+    meters.chordsOn = now.cfg.chords != 0;
+    meters.chordNotes = 0;
+    meters.chordTrust = meters.chordMatchDb = 0.0f;
+    if (meters.chordsOn)
+    {
+        const auto& g = *now.chords;
+        for (int k = 0; k < g.splitter.noteCount(); ++k)
+            if (const auto& nt = g.splitter.note (k); nt.confirmed)
+                meters.chordNote[meters.chordNotes++] = { (float) nt.f0, (float) nt.energy, nt.stream };
+        meters.chordTrust = (float) (g.trust[0] * g.opening);
+        meters.chordMatchDb = (float) amplitudeToDb (g.match);
+    }
 }
 
 } // namespace zygote::distort::dsp

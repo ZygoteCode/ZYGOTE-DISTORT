@@ -39,3 +39,10 @@ if (ZYGOTE_BUILD_PLUGIN AND TARGET zdist_plugin_shared)
     target_link_libraries(zdist_ui_snapshot PRIVATE zdist_plugin_shared)
     set_target_properties(zdist_ui_snapshot PROPERTIES FOLDER "ZYGOTE")
 endif()
+
+# zdist_assist: ADAPT and LISTEN on a WAV file (measurements and tests of the search).
+add_executable(zdist_assist AssistTool/Main.cpp RenderTool/WavFile.cpp)
+target_include_directories(zdist_assist PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(zdist_assist PRIVATE zdist_dsp)
+zygote_apply_compiler_options(zdist_assist)
+set_target_properties(zdist_assist PROPERTIES FOLDER "ZYGOTE")

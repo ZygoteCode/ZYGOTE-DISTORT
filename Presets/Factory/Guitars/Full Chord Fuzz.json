@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Full Chord Fuzz",
+  "category": "Guitars",
+  "description": "Transistor fuzz into an open 1x12, with Clean Chords.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "A fuzz that plays whole chords, not only power chords.",
+  "intensity": "Extreme",
+  "modules": [
+    "Distortion"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Open 1x12",
+    "chordAmount": 1,
+    "distDrive": 22,
+    "distOn": true,
+    "distType": "Transistor Fuzz",
+    "drvOn": false,
+    "excOn": false,
+    "outputGain": -7.56,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -9.04,
+    "generatedDb": -6.4,
+    "latencySamples48k": 110
+  }
+}

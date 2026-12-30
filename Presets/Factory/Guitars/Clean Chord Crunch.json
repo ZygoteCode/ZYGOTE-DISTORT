@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Clean Chord Crunch",
+  "category": "Guitars",
+  "description": "Two crunch stages into a vintage 4x12, with Clean Chords: notes that clash are distorted apart.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Full chords through a crunching amp, every note readable.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Vintage 4x12",
+    "chordAmount": 1,
+    "distOn": false,
+    "drvDrive": 10,
+    "drvMode": "Crunch",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -11.69,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -8.42,
+    "generatedDb": -8.5,
+    "latencySamples48k": 107
+  }
+}

@@ -40,6 +40,9 @@ quanto serve; README inglese sempre aggiornato. Documentazione tecnica in italia
 training parte senza ordine del committente. Ordine proposto: ascolto alla cieca del tetto per gli accordi, ADAPT e ZHIA predittivo
 (senza reti), assistente LISTEN, accordi puliti, lettore `.nam`, ampli completi.
 
+**Esito (v0.4.0, 2026-12-30).** ADAPT, LISTEN e gli accordi puliti sono nel plugin, senza reti e senza training. Restano
+aperti, su ordine del committente: lettore `.nam`, ampli completi, budget predittivo di ZHIA.
+
 ## Criteri di accettazione (estratto dalla specifica, sezione 19)
 
 Nessun modulo è "completo" se non funziona da solo e in combinazione, se l'oversampling è solo

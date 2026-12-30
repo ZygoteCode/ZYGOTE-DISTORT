@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Harmony Stack Edge",
+  "category": "Vocals",
+  "description": "Tube saturation with Clean Chords, for stacked harmonies and choirs on one bus.",
+  "intendedSource": "Lead or backing vocal, dry, recorded at a moderate level (around -18 LUFS).",
+  "intendedResult": "Edge on the whole stack, less roughness between the voices.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Drive amounts assume a vocal around -18 LUFS; hotter recordings distort more.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "lowPreserve": 100,
+    "outputGain": -4.48,
+    "satBias": 0.1,
+    "satDrive": 12,
+    "satOn": true,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic choir reference (48 kHz, 6 s)",
+    "inputLufs": -17.43,
+    "outputLufs": -17.44,
+    "outputPeakDb": -8.05,
+    "generatedDb": -11.1,
+    "latencySamples48k": 67
+  }
+}

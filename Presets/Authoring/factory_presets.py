@@ -77,6 +77,7 @@ CHOICES = {
     "envSource": ["Input", "Side-chain"],
     "cabModel": ["Off", "Open 1x12", "Closed 2x12", "Vintage 4x12", "Bright 1x10", "Dark Room", "User IR"],
     "adaaOrder": ["First", "Second"],
+    "chordMode": ["Live", "Studio"],
 }
 CHOICES["budgetProfile"] = CHOICES["budgetProfile"] + ["Auto (Source)"]
 # Tempo divisions, modulation sources and destinations (destinations: the frozen list of the engine).
@@ -262,6 +263,11 @@ def SEQ(steps: list[float], division: str = "1/16", glide: float = 0.0) -> dict:
     for k, v in enumerate(steps):
         out["seq%d" % (k + 1)] = v
     return out
+
+
+def CHORDS(amount: float = 1.0, mode: str = "Live") -> dict:
+    """Clean Chords: notes that would clash are distorted apart. Such presets are calibrated on chords."""
+    return {"chordAmount": amount, **({"chordMode": mode} if mode != "Live" else {})}
 
 
 def merge(*parts: dict) -> dict:
@@ -1114,6 +1120,56 @@ add("Multi-Module", [
                  b1=dict(mods=["Saturator"]), b2=dict(mods=["Distortion"]), b3=dict(mods=["Exciter"])))),
 ])
 
+# ---------------------------------------------------------------------------------------------
+#  v0.4.0: Clean Chords
+# ---------------------------------------------------------------------------------------------
+add("Guitars", [
+    ("Clean Chord Crunch", "Strong", "Two crunch stages into a vintage 4x12, with Clean Chords: notes that clash are distorted apart.",
+     "Full chords through a crunching amp, every note readable.",
+     merge(DRV("Crunch", 10), CHORDS(), {"cabModel": "Vintage 4x12"})),
+    ("Jazz Chord Drive", "Moderate", "One triode stage into a closed 2x12, with Clean Chords.",
+     "Sevenths and ninths break up warmly without turning sour.",
+     merge(DRV("Triode (WDF)", 14, 1), CHORDS(), {"cabModel": "Closed 2x12"})),
+    ("Full Chord Fuzz", "Extreme", "Transistor fuzz into an open 1x12, with Clean Chords.",
+     "A fuzz that plays whole chords, not only power chords.",
+     merge(DIST("Transistor Fuzz", 22), CHORDS(), {"cabModel": "Open 1x12"})),
+    ("Studio Chord Distortion", "Strong", "Op-amp and diode stage into a vintage 4x12, Clean Chords in Studio mode (85 ms of look-ahead).",
+     "Dense rhythm guitars whose chords stay clear from the first instant of the attack.",
+     merge(DIST("Op-Amp Clipper (WDF)", 22), CHORDS(mode="Studio"), {"cabModel": "Vintage 4x12"})),
+    ("Acoustic Strum Warmth", "Moderate", "Tube saturation with Clean Chords; the lowest octave stays clean.",
+     "Fuller strummed chords without a boxy blur.",
+     merge(SAT("Tube", 12, bias=0.15, softness=0.4), CHORDS(), {"lowPreserve": 80})),
+])
+add("Piano & Keys", [
+    ("Chord Bark Keys", "Moderate", "Power amp with a sagging supply, with Clean Chords.",
+     "Electric-piano bark on full chords.",
+     merge(DRV("Power Amp (Sag)", 10, sag=0.4, feedback=0.4), CHORDS())),
+    ("Overdriven Grand Chords", "Strong", "Soft clipper with a wide knee, with Clean Chords.",
+     "An overdriven piano that keeps its harmony.",
+     merge(DIST("Soft Clip", 16, knee=0.7), CHORDS())),
+    ("Organ Chord Growl", "Strong", "Two tube driver stages, with Clean Chords.",
+     "Organ growl on held chords, without the low rumble between the notes.",
+     merge(DRV("Tube", 14), CHORDS())),
+])
+add("Synths", [
+    ("Clear Pad Drive", "Moderate", "Tape hysteresis with Clean Chords.",
+     "Pads get harmonics and weight, the chord stays open.",
+     merge(SAT("Tape Hysteresis", 14, softness=0.3), CHORDS())),
+    ("Hard Chord Stabs", "Extreme", "Hard clipper with Clean Chords in Studio mode (85 ms of look-ahead).",
+     "Clipped chord stabs that keep their pitch from the first instant.",
+     merge(DIST("Hard Clip", 16), CHORDS(mode="Studio"))),
+])
+add("Vocals", [
+    ("Harmony Stack Edge", "Moderate", "Tube saturation with Clean Chords, for stacked harmonies and choirs on one bus.",
+     "Edge on the whole stack, less roughness between the voices.",
+     merge(SAT("Tube", 12, bias=0.1), CHORDS(), {"lowPreserve": 100})),
+])
+add("Creative", [
+    ("Chord Destroyer", "Extreme", "Four extreme driver stages with Clean Chords.",
+     "Total distortion that still says which chord it is.",
+     merge(DRV("Extreme", 16, 4), CHORDS())),
+])
+
 
 # ---------------------------------------------------------------------------------------------
 def _fft_band(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
@@ -1238,6 +1294,36 @@ def _piano(n: int, rng) -> np.ndarray:
     return _notes(n, [261.6, 196.0, 220.0, 174.6], 1.5, voice)
 
 
+def _guitar_chords(n: int) -> np.ndarray:
+    """Four strummed chords (Am7, Fmaj7, C, G), 9 ms from string to string."""
+    chords = [(110.0, 164.81, 196.0, 261.63, 329.63), (87.31, 130.81, 174.61, 220.0, 329.63),
+              (130.81, 164.81, 196.0, 261.63, 329.63), (98.0, 123.47, 146.83, 196.0, 246.94, 392.0)]
+    out = np.zeros(n)
+    for j, i0 in enumerate(range(0, n, int(1.5 * FS))):
+        for k, f in enumerate(chords[j % len(chords)]):
+            a = i0 + int(0.009 * FS * k)
+            m = min(int(1.5 * FS), n - a)
+            tt = np.arange(m) / FS
+            out[a:a + m] += (_additive(np.full(m, f), [lambda q: 1.0 / q ** 1.2] * 30, inharm=0.0001, max_hz=8000)
+                             * np.exp(-tt / 0.9) * (1 - np.exp(-tt / 0.002)) * np.clip((m - np.arange(m)) / (0.01 * FS), 0, 1))
+    return out
+
+
+def _choir(n: int) -> np.ndarray:
+    """Four voices with their own vibrato on two chords (F, C)."""
+    t = np.arange(n) / FS
+    out = np.zeros(n)
+    for k, (a, b) in enumerate([(174.61, 164.81), (220.0, 196.0), (261.63, 261.63), (349.23, 329.63)]):
+        f0 = np.where((t % 3.0) < 1.5, a, b) * (1.0 + 0.009 * np.sin(2 * np.pi * (5.0 + 0.23 * k) * t + 1.3 * k))
+        phase = 2.0 * np.pi * np.cumsum(f0) / FS
+        for h in range(1, 40):
+            fh = h * f0
+            env = np.exp(-((fh - 650) / 250) ** 2) + 0.5 * np.exp(-((fh - 1100) / 250) ** 2) + 0.2 * np.exp(-((fh - 2700) / 400) ** 2) + 0.02
+            out += env * np.sin(h * phase) / h ** 0.4
+    pos = t % 1.5
+    return out * np.clip(pos / 0.08, 0, 1) * np.clip((1.5 - pos) / 0.12, 0, 1)
+
+
 def _normalise(x: np.ndarray, rms_db: float) -> np.ndarray:
     x = x - np.mean(x)
     rms = math.sqrt(float(np.mean(x ** 2))) + 1e-12
@@ -1259,6 +1345,7 @@ def reference_material() -> dict[str, np.ndarray]:
         "vocal": _normalise(vocal, -20), "drums": _normalise(drums, -20), "bass": _normalise(bass, -20),
         "guitar": _normalise(guitar, -20), "synth": _normalise(synth, -20), "piano": _normalise(piano, -20),
         "mix": _normalise(mix, -18), "master": _normalise(mix, -13),
+        "guitar chords": _normalise(_guitar_chords(n), -20), "choir": _normalise(_choir(n), -20),
     }
     out = {}
     for name, mono in mats.items():
@@ -1308,6 +1395,8 @@ def render(exe: Path, wav: Path, preset: Preset, params: dict, work: Path, tag: 
 def calibrate(exe: Path, wavs: dict[str, Path], preset: Preset, work: Path) -> dict:
     params = preset.full_params()
     material = CATEGORIES[preset.category]["material"]
+    if params.get("chordAmount"):  # made for chords: calibrated on chords
+        material = {"guitar": "guitar chords", "vocal": "choir", "mix": "guitar chords"}.get(material, material)
     tag = re.sub(r"[^A-Za-z0-9]+", "_", preset.category + "_" + preset.name)
     gain = float(params.get("outputGain", 0.0))
     rep = {}
@@ -1405,7 +1494,7 @@ def main() -> int:
         try:
             wavs = {}
             for name, data in reference_material().items():
-                wavs[name] = work / (name + ".wav")
+                wavs[name] = work / (name.replace(" ", "_") + ".wav")
                 write_wav_float(wavs[name], data)
             with futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
                 jobs = {pool.submit(calibrate, args.render, wavs, p, work): p for p in PRESETS}

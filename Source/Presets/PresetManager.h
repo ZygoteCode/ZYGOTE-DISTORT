@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,9 @@ struct PresetInfo
     juce::String name, category, description, intendedSource, intendedResult, limitations, intensity, modules;
     juce::String order, lanes;
     bool factory = false;
+    /** Level generated on the material the preset was made on ("calibration.generatedDb"): what
+        ADAPT brings the user's signal to. Not a number when the file has none. */
+    double generatedDb = std::numeric_limits<double>::quiet_NaN();
     juce::File file;           // user presets
     juce::String json;         // factory presets (embedded text)
 };
@@ -41,6 +45,12 @@ public:
     using CaptureRouting = std::function<std::pair<juce::String, juce::String>()>;
 
     PresetManager (juce::AudioProcessorValueTreeState& state, ApplyRouting applyRouting, CaptureRouting captureRouting);
+
+    /** Called after a preset has been applied (ADAPT follows it). */
+    std::function<void (const PresetInfo&)> onApplied;
+    /** Level the current setting generates on the user's signal, stored in saved presets; not a
+        number when nothing has been heard yet. */
+    std::function<double()> measuredGeneratedDb;
 
     /** Rescans the user folder (factory presets are read once from the binary). */
     void refresh();

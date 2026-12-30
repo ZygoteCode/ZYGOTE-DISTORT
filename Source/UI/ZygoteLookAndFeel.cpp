@@ -102,7 +102,12 @@ void ZygoteLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     auto r = b.getLocalBounds().toFloat().reduced (1.0f);
     const bool on = b.getToggleState();
     const auto accent = b.findColour (juce::TextButton::buttonOnColourId);
-    auto fill = on ? accent : colours::panelRaised;
+    // A colour given to the button tints it (the main action of a view); the others share one look.
+    auto fill = on ? accent
+                   : (b.isColourSpecified (juce::TextButton::buttonColourId) ? colours::panelRaised.overlaidWith (b.findColour (juce::TextButton::buttonColourId))
+                                                                               : colours::panelRaised);
+    if (! b.isEnabled())
+        fill = colours::panelRaised;
     if (over && ! on)
         fill = fill.brighter (0.08f);
     if (down)

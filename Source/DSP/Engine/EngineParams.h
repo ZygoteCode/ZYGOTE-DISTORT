@@ -334,6 +334,14 @@ struct ZhiaParams
     double lowPreserveHz = 0.0;    // 0 = off; below this the output is the linear reference
 };
 
+/** Clean Chords: notes whose intermodulation is dissonant are distorted apart (ChordSplitter). */
+struct ChordParams
+{
+    double amount = 0.0;           // 0 .. 1; 0 = off (no graph copies run, bit-identical engine)
+    bool studio = false;           // look-ahead: better at the attacks, 85 ms of latency
+    bool splitFifths = false;      // separate fifths and fourths too
+};
+
 struct EngineParams
 {
     DistortionParams distortion;
@@ -366,6 +374,9 @@ struct EngineParams
     DynamicEqParams dynamicEq;
     HarmonicEqParams harmonicEq;
     ZhiaParams zhia;
+    ChordParams chords;
+    double adaptDb = 0.0;          // ADAPT: gain into the chain and its inverse after it (the linear part is unchanged)
+    double adaptTrimDb = 0.0;      // ADAPT: output trim that keeps the loudness of the input
 
     StereoMode stereo = StereoMode::Stereo;
     double stereoLink = 1.0;       // detection link 0..1

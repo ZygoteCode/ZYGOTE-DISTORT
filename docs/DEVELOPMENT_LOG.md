@@ -193,3 +193,38 @@ Quattro ricerche in rete (circuiti neurali, intermodulazione, assistenti, traini
 - Senza reti si possono già avere preset che si tarano sul materiale e un budget predittivo.
 - Bocciata prima di addestrare la separazione degli strumenti di un mix in tempo reale: circa 1.5 dB di guadagno previsto.
 - Tre prove numeriche locali sono state avviate per errore durante un training su questo PC e interrotte: nessun risultato.
+
+## 2026-12-30 — v0.4.0: Clean Chords, ADAPT, LISTEN
+
+Richiesta del committente: le tre idee promosse dallo studio, fatte al meglio, provate, pubblicate e installate, senza la minima
+regressione. Le reti erano facoltative: nessuna delle tre ne ha avuto bisogno.
+
+**Clean Chords, cosa è servito perché funzionasse.** Banco di prova: 16 accordi tenuti (sintetici e di strumenti veri), progressioni,
+voci di un coro. Distorsione di riferimento a 12 dB di drive. Prodotti dissonanti: −13.0 dB senza, −24.0 dB con l'algoritmo, −28.7 dB con la
+separazione perfetta.
+
+- Un filtro stretto per parziale non basta: lascia passare le vicine. I risonatori con un errore di previsione comune no.
+- Ogni parziale sulla serie di una nota appartiene a quella nota, anche se è più forte del previsto.
+- Parziali quasi coincidenti di note diverse: lo spettro vede un picco solo, ma le note ne prevedono la posizione.
+- Quinte divise per un pareggio fra due soluzioni: ora separarle ha un costo.
+- Ai cambi di accordo la prima versione faceva peggio di prima. La "fiducia" (quota di segnale prevista) riporta alla distorsione di sempre
+  dove il riconoscimento non è ancora arrivato.
+- Nei primi istanti di un attacco le parziali alte sembrano note proprie: finché l'attacco non è passato non si divide nulla.
+
+**ADAPT.** Tre rese del preset sul segnale dell'utente bastano quasi sempre. Dove il preset non può arrivare al suo obiettivo si dice, e non si
+tocca nulla.
+
+**LISTEN, difetti trovati provandolo.**
+- Le misure dipendevano da ciò che lo stesso motore aveva misurato prima (guadagni ancora in movimento). Ora ogni misura parte da un motore a riposo.
+- Il gusto imparato riordinava le proposte senza cambiarle. Ora sposta la quantità e la brillantezza cercate.
+- La ricerca del drive saltava oltre il bersaglio, perché il livello udibile sale ripido uscendo dal mascheramento. Passi più corti: errore medio 0.5 dB.
+- "Come questo disco": da sei materiali a sei gradi di distorsione risulta che la distorsione di un disco non si legge dal disco. Le proposte sono
+  quattro quantità, dalla leggera alla pesante.
+
+**Interfaccia.** Nella 0.3.0 il nome del preset spariva alla dimensione predefinita: l'header è stato rifatto. Via i 2080 parametri "MIDI CC" che
+il wrapper VST3 mostrava all'host.
+
+**Verifiche.** 149 test automatici. A funzioni spente: 278 preset con null −338 dB, i 17 preset della 0.3.0 e 64 impostazioni casuali
+identici bit per bit fra i due VST3 completi. Trovati e corretti rileggendo il codice: chiudere la finestra con LISTEN aperto lasciava
+suonare la proposta; una sessione di una versione precedente, caricata in un'istanza già in uso, non riportava i parametri nuovi al
+valore iniziale; preparazione e allocazione delle copie potevano incrociarsi negli host che preparano su un altro thread.

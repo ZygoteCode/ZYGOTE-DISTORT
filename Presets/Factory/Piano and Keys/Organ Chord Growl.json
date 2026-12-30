@@ -1,0 +1,39 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Organ Chord Growl",
+  "category": "Piano & Keys",
+  "description": "Two tube driver stages, with Clean Chords.",
+  "intendedSource": "Acoustic piano, electric piano, organ, clavinet.",
+  "intendedResult": "Organ growl on held chords, without the low rumble between the notes.",
+  "intensity": "Strong",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Velocity-dependent behaviour follows the input level; calibrate the input gain to the performance.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvDrive": 14,
+    "drvMode": "Tube",
+    "drvOn": true,
+    "drvStages": 2,
+    "excOn": false,
+    "outputGain": -17.08,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic piano reference (48 kHz, 6 s)",
+    "inputLufs": -17.95,
+    "outputLufs": -17.94,
+    "outputPeakDb": -4.64,
+    "generatedDb": 3.6,
+    "latencySamples48k": 68
+  }
+}

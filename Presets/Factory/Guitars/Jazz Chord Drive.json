@@ -1,0 +1,40 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Jazz Chord Drive",
+  "category": "Guitars",
+  "description": "One triode stage into a closed 2x12, with Clean Chords.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Sevenths and ninths break up warmly without turning sour.",
+  "intensity": "Moderate",
+  "modules": [
+    "Driver"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "cabModel": "Closed 2x12",
+    "chordAmount": 1,
+    "distOn": false,
+    "drvDrive": 14,
+    "drvMode": "Triode (WDF)",
+    "drvOn": true,
+    "drvStages": 1,
+    "excOn": false,
+    "outputGain": -8.97,
+    "satOn": false
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -9.0,
+    "generatedDb": -7.4,
+    "latencySamples48k": 100
+  }
+}

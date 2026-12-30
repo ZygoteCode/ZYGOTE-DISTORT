@@ -3,13 +3,14 @@
 **A unified harmonic processor — Distortion, Driver, Exciter and Saturator in one plugin, coordinated by
 ZHIA, the ZYGOTE Harmonic Intelligence Architecture. VST3, C++20, JUCE.**
 
-![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.3.png)
+![ZYGOTE DISTORT user interface](docs/images/zygote_distort_ui_v0.4.png)
 
-> **Status: v0.3.0.** Four engines (62 algorithms, physical circuit models included), routing with
-> send/return and feedback, multiband with linear-phase crossovers, graphic and dynamic EQ, cabinets, a
-> modulation matrix with tempo sync, sequencer, MIDI and A/B/C morphing, a perceptual ZHIA (masking
-> model and source recognition), a Zero Latency mode, the editor and 295 factory presets are
-> implemented and verified by automated tests (DSP, plugin integration, hosting of the built VST3
+> **Status: v0.4.0.** Four engines (62 algorithms, physical circuit models included), **Clean Chords**
+> (distorted chords without mud), **ADAPT** (presets that fit any signal), **LISTEN** (settings made for
+> your sound), routing with send/return and feedback, multiband with linear-phase crossovers, graphic
+> and dynamic EQ, cabinets, a modulation matrix with tempo sync, sequencer, MIDI and A/B/C morphing, a
+> perceptual ZHIA (masking model and source recognition), a Zero Latency mode, the editor and 307
+> factory presets are implemented and verified by automated tests (DSP, plugin integration, hosting of the built VST3
 > bundle) and by the measurements in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md). A blind listening
 > test kit is included ([docs/MEASUREMENT_PROTOCOL.md](docs/MEASUREMENT_PROTOCOL.md)); results of
 > listening sessions and reports from every DAW are **not yet** available. Feedback is welcome.
@@ -36,10 +37,21 @@ measures it, and (only if you ask) keeps it within limits:
 
 No neural networks, no cloud, no run-time machine-learning dependency: every adaptive decision is a
 documented rule on measured quantities (the source recogniser is a small logistic regression whose
-weights are in the source code, trained by a script in this repository), and **Manual mode never
-changes anything by itself**.
+weights are in the source code, trained by a script in this repository; LISTEN's taste model is a
+Gaussian process fitted to your own answers), and **Manual mode never changes anything by itself**.
 
 ## Highlights
+
+- **Clean Chords**: a distortion hears the sum of the notes, so a chord comes out with notes that are not in
+  it. Clean Chords recognises the notes and distorts the clashing ones apart: 12 dB fewer dissonant
+  products on sustained chords, at the same loudness and the same amount of distortion. No added
+  latency (Live), or 85 ms of look-ahead for the attacks (Studio).
+- **ADAPT**: a preset made on one sound distorts another one far more or far less. ADAPT measures the
+  preset on your signal and sets it to its own amount, once, without touching the clean part.
+- **LISTEN**: play for eight seconds, choose a goal, and compare four settings made for your sound at the
+  same loudness. It learns your taste from your answers, on your computer only.
+
+  ![LISTEN: four settings made for the recorded sound, next to the user's own](docs/images/zygote_distort_listen_v0.4.png)
 
 - **Four engines, 62 algorithms**: Distortion (28 algorithms, including Chebyshev harmonic targeting
   with an optional level lock, foldback/wavefold, rectifiers, bit and sample-rate reduction, ring and
@@ -85,7 +97,7 @@ changes anything by itself**.
   browser with search; interface scale 75–200 %; keyboard and screen-reader support; every parameter
   on tabbed pages, with the controls the current algorithm does not use dimmed; a MATRIX page with the
   drawable step sequencer; Simple / Advanced mode and a built-in guide (F1).
-- **295 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
+- **307 factory presets** in 10 categories (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix Bus,
   Mastering, Creative, Multi-Module), each with description, intended source and result, intensity,
   modules and limitations, **loudness-calibrated** (within 0.5 LU on reference material) so they can be
   compared fairly. User presets and favourites.
@@ -96,6 +108,7 @@ changes anything by itself**.
 
 ```
 in ─► input gain ─► L/R or M/S ─► analysis (transients, spectrum, loudness) ─► pre-EQ
+   ─► Clean Chords: chord ─► up to three groups of notes (their sum is the signal)
    ─► 1-8 bands (LR4/LR8, all-pass compensated)
         └─ per band: module graph (serial / parallel / two lanes) ─► y      + linear twin ─► r
    ─► sum ─► post-EQ ─► generated d = y − r ─► conflict guard ─► harmonic EQ ─► low preserve
@@ -137,7 +150,8 @@ All figures come from programs in this repository (tests, `scripts/measure.py`, 
 | Circuit models at Auto oversampling, 48 kHz: aliasing of a 5 kHz tone / CPU (thread time) | diode clipper −88 dB / 15 %; op-amp clipper −114 dB / 46 %; transistor fuzz −81 dB / 50 %; power amp −91 dB / 23 % |
 | Source recognition, held-out | 90.8 % (MUSDB18 previews), 89.9 % (dry vocals) |
 | True peak, fs/4 sine sampled 45° off its crests | within 0.3 dB |
-| Factory presets against v0.2.0 | 278 of 278 bit-identical (null −338 dB), same latency |
+| Clean Chords: products that belong to no note, 8 chords × 5 distortions | −21.6 dB without, −33.7 dB Live (0 samples added), −33.9 dB Studio; loudness within 0.3 LU |
+| Earlier factory presets in v0.4.0, new features off | 295 of 295 identical (null −338 dB or bit by bit), same latency |
 | CPU, 48 kHz (thread time) | all four modules, 1 band: 21 %; 8 bands: 121 % on one thread, 47 % on the processing thread with the band workers (143 % over all threads) |
 
 ## Download and installation
@@ -155,6 +169,8 @@ redistributable is needed.
 ## Quick start
 
 1. Insert ZYGOTE DISTORT on a track, open the preset menu and pick a preset from the source's category.
+   Or press **LISTEN**, play for eight seconds and keep the proposal you like. With **ADAPT** on, every
+   preset is set to your signal; on chords, turn up **CLEAN CHORDS**.
 2. Turn on **AUTO GAIN** and switch **A/B** or **BYPASS** to judge the effect at equal loudness.
 3. Set **MONITOR** to *Harmonics* to hear only what the engines add; use **HARMONICS** to scale it and
    **LOW PRESERVE** to keep it out of the low end.
@@ -178,7 +194,8 @@ cd ZYGOTE-DISTORT
 
 Artefacts: `build\release\Source\ZygoteDistort_artefacts\Release\VST3\ZYGOTE DISTORT.vst3` and
 `...\Standalone\ZYGOTE DISTORT.exe`. Useful tools in `build\release\Tools\`: `zdist_render` (offline
-renderer with loudness report), `zdist_perf` (CPU), `zdist_ui_snapshot` (editor to PNG).
+renderer with loudness report), `zdist_assist` (ADAPT and LISTEN on audio files), `zdist_perf` (CPU),
+`zdist_ui_snapshot` (editor to PNG).
 
 ```powershell
 python scripts\measure.py --render build\release\Tools\zdist_render.exe --perf build\release\Tools\zdist_perf.exe
@@ -188,12 +205,12 @@ python Presets\Authoring\factory_presets.py --render build\release\Tools\zdist_r
 ## Repository layout
 
 ```
-Source/DSP        JUCE-independent DSP library (curves, oversampling, modules, ZHIA, engine)
-Source/Plugin     JUCE processor, parameter layout, background harmonic analyzer
+Source/DSP        JUCE-independent DSP library (curves, oversampling, modules, ZHIA, chords, assistant, engine)
+Source/Plugin     JUCE processor, parameter layout, background harmonic analyzer and assistant
 Source/UI         look-and-feel, controls, meters, views, preset bar (ZYGOTE COMP style)
 Source/Presets    preset manager
 Tests/            Catch2: DSP unit tests, plugin integration, VST3 hosting
-Tools/            zdist_render, zdist_perf, zdist_ui_snapshot
+Tools/            zdist_render, zdist_assist, zdist_perf, zdist_ui_snapshot
 Presets/          factory presets (generated) and the authoring/calibration script
 docs/             architecture, mathematics, measurement protocol and results, manual, research, logs
 ```
@@ -209,6 +226,9 @@ docs/             architecture, mathematics, measurement protocol and results, m
   core on a single thread. With Multithreading the processing thread needs about 45 %, and the band
   workers add about 100 % on other cores. The module cores are not vectorised across bands. CPU table
   in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+- Clean Chords works on instruments with clear notes (guitar, keys, synths, strings, choirs). It does
+  nothing for drums and little for full mixes; in Live mode a new chord is clean about a tenth of a
+  second after the attack.
 - Zero Latency trades the oversampling of Auto (it runs at 1x, with ADAA) for the delay: bright,
   heavily driven sources alias more than at the standard setting.
 - Algorithm names ("tube-inspired", "tape", "transformer" …) describe algorithmic behaviours inspired

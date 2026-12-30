@@ -49,6 +49,12 @@ TEST_CASE ("The built VST3 processes audio in a VST3 host", "[vst3]")
 
     CHECK (plugin->getLatencySamples() > 0);
     CHECK (plugin->getParameters().size() >= 200);
+    // Only the plug-in's own parameters: JUCE's wrapper can add 2080 "MIDI CC" ones that do nothing here.
+    int fake = 0;
+    for (auto* q : plugin->getParameters())
+        fake += q->getName (64).startsWith ("MIDI CC") ? 1 : 0;
+    CHECK (fake == 0);
+    CHECK (plugin->getParameters().size() < 500);
     CHECK (plugin->getBypassParameter() != nullptr);
 
     juce::AudioBuffer<float> buffer (2, 512);

@@ -1,0 +1,41 @@
+{
+  "schema": "zygote-distort-preset",
+  "schemaVersion": 1,
+  "name": "Acoustic Strum Warmth",
+  "category": "Guitars",
+  "description": "Tube saturation with Clean Chords; the lowest octave stays clean.",
+  "intendedSource": "DI electric guitar (driver presets) or recorded electric / acoustic guitar.",
+  "intendedResult": "Fuller strummed chords without a boxy blur.",
+  "intensity": "Moderate",
+  "modules": [
+    "Saturator"
+  ],
+  "limitations": "Algorithmic drive voicings, not emulations of specific amplifiers; the cabinets are synthetic responses.",
+  "author": "ZYGOTE",
+  "version": "1.0.0",
+  "routing": {
+    "order": "1,0,3,2",
+    "lanes": "0,0,1,1"
+  },
+  "parameters": {
+    "chordAmount": 1,
+    "distOn": false,
+    "drvOn": false,
+    "excOn": false,
+    "lowPreserve": 80,
+    "outputGain": -5.51,
+    "satBias": 0.15,
+    "satDrive": 12,
+    "satOn": true,
+    "satSoftness": 0.4,
+    "satType": "Tube"
+  },
+  "calibration": {
+    "material": "synthetic guitar chords reference (48 kHz, 6 s)",
+    "inputLufs": -18.09,
+    "outputLufs": -18.09,
+    "outputPeakDb": -5.47,
+    "generatedDb": -10.1,
+    "latencySamples48k": 67
+  }
+}

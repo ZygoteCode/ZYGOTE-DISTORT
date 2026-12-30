@@ -4,6 +4,11 @@
 completata. I numeri vengono da calcoli su carta (`NEURAL_MATHEMATICS.md`) e dalla letteratura; le fonti, con l'indicazione di
 cosa è stato letto e cosa no, sono in `research/research_notes/Reti neurali per la distorsione/`.
 
+> **Aggiornamento del 30 dicembre 2026.** Le prime tre idee della tabella sono nella versione 0.4.0, **senza reti**: la prova
+> chiesta da questo studio ("prima un algoritmo senza rete") è riuscita. Sugli accordi tenuti l'algoritmo toglie circa 11 dB di
+> prodotti dissonanti su 16 possibili con la separazione perfetta (`DEVELOPMENT_LOG.md`). Una rete potrebbe aggiungere solo gli
+> ultimi decibel e gli attacchi in modalità Live: nessun training è stato fatto, e parte solo su ordine del committente.
+
 ## 1. In breve
 
 | Idea | Cosa dà all'utente | Serve una rete? | Giudizio |

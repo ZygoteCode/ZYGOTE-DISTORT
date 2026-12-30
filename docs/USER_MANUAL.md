@@ -17,13 +17,13 @@ Formati: VST3 e Standalone, Windows x64, mono o stereo (ingresso = uscita), 44.1
 ## 2. Panoramica dell'interfaccia
 
 ```
-+-- header: nome | preset < menu > preferito SAVE ... | A B COPY | UNDO REDO | AUTO GAIN | BYPASS --+
-+-- toolbar: ZHIA | MONITOR | ROUTING | STEREO | OS FILTER | ADAA -------------------------------+
++-- header: nome | < preset > preferito SAVE ... BROWSE | A B C COPY | SIMPLE | AUTO GAIN | BYPASS --+
++-- toolbar: ZHIA | MONITOR | ROUTING | STEREO                 | UNDO REDO | GUIDE | scala -------+
 | IN  | spettro (input / output / generated)          | harmonics of these settings   | OUT |
 |     | routing graph  [< >][LANE]                     | ZHIA status                   |     |
 |     | readouts: LUFS in/out, crest, corr, generated, budget, auto gain, centroid, latency |     |
-| IN  | GLOBAL DRIVE | HARMONICS | DRIVE COMP | LOW PRESERVE | MIX                         | OUT |
-+-- schede: DISTORTION | DRIVER | EXCITER | SATURATOR | ZHIA | BANDS | EQ | STEREO / OUTPUT --+
+| IN  | GLOBAL DRIVE | HARMONICS | CLEAN CHORDS | DRIVE COMP | LOW PRESERVE | MIX | LISTEN ADAPT | OUT |
++-- schede: DISTORTION DRIVER EXCITER SATURATOR ZHIA BANDS EQ MOD/CAB MATRIX OUTPUT/QUALITY --+
 |   controlli della scheda selezionata                                                          |
 ```
 
@@ -40,7 +40,6 @@ regolazioni fini; Ctrl+Z / Ctrl+Y annulla e ripete. La finestra è ridimensionab
   descrizione, sorgente prevista, risultato, moduli, intensità e limiti.
 - **A / B / COPY**: due slot di confronto completi (routing incluso); COPY copia lo slot attivo
   nell'altro.
-- **UNDO / REDO**: ogni gesto (trascinamento, caricamento preset, interruttore) è un passo.
 - **AUTO GAIN**: allinea la loudness d'uscita a quella d'ingresso (ITU-R BS.1770, con gating, 3 s)
   per confronti onesti; il guadagno applicato è nella striscia delle letture.
 - **BYPASS**: il segnale passa ritardato della latenza del plugin (nessun salto di fase quando si
@@ -56,8 +55,11 @@ regolazioni fini; Ctrl+Z / Ctrl+Y annulla e ripete. La finestra è ridimensionab
 - **ROUTING**: *Serial* (moduli nell'ordine del grafo), *Parallel* (tutti alimentati dall'ingresso,
   uscite mediate), *Split* (due corsie seriali A e B miscelate con Lane Balance).
 - **STEREO**: Stereo (L/R collegati), Dual Mono, Mid/Side, Mid Only, Side Only.
-- **OS FILTER**: filtri di oversampling *High* (100 dB, più latenza) o *Low Latency* (70 dB).
-- **ADAA**: antialiasing ad antiderivata su tutte le curve che lo supportano (consigliato acceso).
+- **UNDO / REDO**: ogni gesto (trascinamento, caricamento preset, interruttore, KEEP di LISTEN) è un passo.
+- **GUIDE** (o F1): la guida integrata. **100%**: la scala dell'interfaccia.
+
+Filtri di oversampling (*OS Filter*: High, Low Latency, Minimum Phase, Ultra) e **ADAA** (antialiasing ad
+antiderivata, consigliato acceso) sono nella scheda OUTPUT / QUALITY.
 
 ## 5. Display
 
@@ -81,9 +83,12 @@ regolazioni fini; Ctrl+Z / Ctrl+Y annulla e ripete. La finestra è ridimensionab
 | Input / Output | guadagno prima di tutto / dopo mix e auto gain |
 | Global Drive | offset di drive per tutti i moduli attivi |
 | Harmonics | scala delle sole componenti generate: 0 % = solo il percorso lineare (EQ e filtri), 100 % = normale, 200 % = esagerato |
+| Clean Chords | accordi distorti senza fango: le note che stonerebbero insieme si distorcono separate (capitolo 13) |
 | Drive Comp | 0 %: il drive alza il livello come un guadagno; 100 %: il livello a piccolo segnale resta costante e il drive cambia solo il contenuto armonico |
 | Low Preserve | sotto questa frequenza non viene aggiunta nessuna componente generata: il basso resta lineare |
 | Mix | dry/wet globale; il dry è allineato alla latenza, quindi il mix parallelo non crea filtri a pettine |
+| LISTEN | quattro impostazioni fatte per il tuo suono (capitolo 15) |
+| ADAPT | ogni preset distorce il tuo suono quanto distorceva quello su cui è nato (capitolo 14) |
 
 ## 7. Schede dei moduli
 
@@ -173,7 +178,7 @@ Frequency Response, Dynamic Response, Noise (rumore deterministico opzionale, �
 
 ## 10. Preset
 
-260 preset di fabbrica in 10 categorie (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix
+307 preset di fabbrica in 10 categorie (Vocals, Drums, Bass, Guitars, Synths, Piano & Keys, Mix
 Bus, Mastering, Creative, Multi-Module), ciascuno con descrizione, sorgente prevista, risultato,
 intensità, moduli e limiti. Sono **calibrati in loudness** su materiale di riferimento sintetico
 della categoria (entro 0.5 LU), così si possono confrontare senza che "più forte" sembri "migliore";
@@ -201,6 +206,70 @@ richiedono molta CPU: con Multithreading le bande si dividono tra più core. Ved
 - Il riconoscimento della sorgente distingue cinque categorie (Vocal, Drums, Bass, Instrument, Mix): su
   materiale insolito può sbagliare; la scelta Auto della pesatura del budget lo segue.
 - I nomi dei modi indicano comportamenti ispirati a famiglie di circuiti, non emulazioni di prodotti.
+
+## 13. Clean Chords: accordi distorti senza fango
+
+Una distorsione riceve la somma delle note. Con un accordo crea quindi anche somme e differenze fra le
+note: suoni che nell'accordo non ci sono, spesso sotto il basso o a un semitono da una nota. È il
+"fango".
+
+**Clean Chords** (manopola accanto a Harmonics) riconosce le note e distorce separate quelle che
+stonerebbero insieme. Ottave, quinte e quarte restano unite: i loro prodotti sono intonati e danno il corpo
+del power chord.
+
+- **0 %**: distorsione di sempre, identica alla versione 0.3.0. **100 %**: massima pulizia. In mezzo si
+  sfuma fra le due.
+- Loudness e quantità di distorsione non cambiano: cambia solo quanto è pulito l'accordo.
+- La riga *Clean Chords* nello stato ZHIA mostra le note e i gruppi, per esempio `C3 G3 | E3 92 %`. La
+  percentuale è la fiducia: quanta parte del suono è stata riconosciuta. Il resto (attacchi, rumore del
+  plettro, voci parlate) si distorce come sempre.
+- **Scheda ZHIA > Clean Chords Mode**: *Live* non aggiunge latenza e pulisce l'accordo poco dopo l'attacco (circa
+  un decimo di secondo). *Studio* aggiunge 85 ms, dichiarati all'host, e arriva pronto già sull'attacco:
+  usalo in mix, non mentre suoni.
+- **Scheda ZHIA > Split Fifths**: separa anche quinte e quarte, per un suono ancora più asciutto.
+- Funziona meglio con strumenti a note chiare: chitarra, piano, organo, synth, archi, cori. Con una nota sola
+  non cambia nulla; con batteria e mix completi serve poco.
+- Costa CPU solo mentre sta separando qualcosa. In Zero Latency vale sempre il modo Live.
+
+## 14. ADAPT: lo stesso preset su ogni voce e strumento
+
+Un preset nasce su un suono di un certo livello. Sul tuo può distorcere molto di più o quasi niente.
+**ADAPT** (interruttore in basso a destra) misura ciò che suoni e regola l'ingresso della catena finché il
+preset distorce il tuo suono quanto distorceva il suo.
+
+1. Accendi ADAPT e suona o avvia la traccia per almeno due secondi.
+2. Una prima stima è immediata; dopo qualche secondo arriva quella esatta, misurata con il motore vero.
+3. Il riquadro accanto mostra il risultato, per esempio `+7.4 dB`. Un clic misura di nuovo.
+
+Volume e parte pulita del suono non cambiano, cambia solo quanto si distorce. A ogni preset caricato la misura si
+ripete sui secondi già ascoltati. Poi **non si muove più da sola**: il valore è salvato nel progetto e il bounce è
+sempre uguale. Se il preset non può arrivare al suo obiettivo su quel suono (per esempio lavora solo sui lati e la
+traccia è mono), ADAPT lo dice e non tocca nulla. I tuoi preset ricordano la loro quantità di distorsione se salvi
+mentre stai suonando.
+
+## 15. LISTEN: quattro proposte per il tuo suono
+
+LISTEN (o Ctrl+L) prova decine di impostazioni sul tuo suono e te ne fa sentire quattro.
+
+1. **Scegli** cosa cerchi: *Warmth* (calore), *Grit* (grinta), *Density* (densità), *Presence* (presenza),
+   *Destroy* (distruzione) oppure *Reference…*, un file audio di cui ti piace il suono.
+2. Premi **LISTEN** e suona per otto secondi (il silenzio non conta; ENOUGH si ferma prima). Se hai appena suonato,
+   **USE THE LAST SECONDS** usa quello.
+3. Dopo qualche secondo compaiono cinque schede: la tua impostazione e quattro proposte, tutte alla **stessa
+   loudness**. Un clic (o i tasti 1-5) le fa ascoltare. **LOOP MY TAKE** ripete la tua ripresa, così confronti a
+   mani libere.
+4. Dopo averne sentite due, LISTEN chiede quale è meglio. Le risposte insegnano il tuo gusto: le proposte
+   successive partono da lì, anche in altri progetti.
+5. **MORE LIKE THIS** cerca intorno a quella che stai ascoltando. Cambiare obiettivo rifà le proposte sulla stessa
+   ripresa. **KEEP** scrive l'impostazione nel plugin (un solo passo di UNDO).
+
+Finché non premi KEEP non cambia niente. Restano tuoi input, EQ, cabinet, modo stereo e qualità.
+
+Con *Reference* le quattro proposte vanno dalla leggera alla pesante, ciascuna la più vicina al file per tono e
+densità: quanto un disco è distorto non si può ricavare dal solo disco, quindi lo scegli tu a orecchio.
+
+Il gusto sta in `Documenti\ZYGOTE DISTORT\taste.json` (solo numeri, nessun audio, niente in rete). **FORGET MY
+TASTE** lo cancella.
 
 ## Novità della versione 0.2.0
 
@@ -261,3 +330,11 @@ richiedono molta CPU: con Multithreading le bande si dividono tra più core. Ved
   `MEASUREMENT_PROTOCOL.md`).
 - 17 preset nuovi per modelli a circuito, ZHIA percettivo, modulazione a tempo, sequencer, ADAA del
   secondo ordine e crossover lineare a bassa latenza (295 in tutto).
+
+## Novità della versione 0.4.0
+
+- **Clean Chords** (capitolo 13), **ADAPT** (capitolo 14), **LISTEN** (capitolo 15).
+- 12 preset per accordi: chitarre, tastiere, synth, cori (307 in tutto).
+- Il nome del preset è sempre leggibile anche alla dimensione minima. UNDO, REDO, GUIDE e la scala sono nella
+  toolbar; OS Filter e ADAA nella scheda OUTPUT / QUALITY.
+- L'host non vede più 2080 parametri "MIDI CC" che non facevano nulla.
