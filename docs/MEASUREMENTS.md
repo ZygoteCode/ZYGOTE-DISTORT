@@ -283,6 +283,42 @@ Modelli a circuito con oversampling Auto:
 Le misure dipendono dal carico della macchina: frequenza di clock e cache condivise con altri processi
 cambiano i valori di alcuni punti percentuali.
 
+## 10. Clean Chords (v0.4.0)
+
+`scripts/measure_v04.py`: 8 accordi tenuti e sintetici (dente di sega, corde pizzicate, organo, piano) attraverso cinque
+distorsioni. Prodotti dissonanti = energia lontana da ogni armonica delle note, relativa a quella sulle armoniche.
+
+| Distorsione | Dissonanti: senza | Live | Studio | Generato: senza | Live | Studio | Loudness (Live, Studio) | Latenza in più |
+|---|---|---|---|---|---|---|---|---|
+| Hard Clip, 18 dB | -19.1 dB | -31.2 dB | -31.5 dB | -8.5 dB | -8.6 dB | -7.9 dB | +0.04, +0.18 LU | 0, 4096 campioni |
+| Saturator Tube, 18 dB | -13.1 dB | -27.8 dB | -27.8 dB | -0.2 dB | 2.1 dB | 2.2 dB | +0.09, +0.31 LU | 0, 4096 campioni |
+| Driver Crunch, 12 dB | -17.0 dB | -29.0 dB | -29.4 dB | -6.0 dB | -5.9 dB | -5.4 dB | +0.04, +0.17 LU | 0, 4096 campioni |
+| Transistor Fuzz, 12 dB | -30.2 dB | -40.4 dB | -40.5 dB | -19.7 dB | -20.9 dB | -19.5 dB | +0.05, +0.25 LU | 0, 4096 campioni |
+| Soft Clip, 18 dB, 3 bande | -28.6 dB | -40.3 dB | -40.5 dB | -16.1 dB | -16.6 dB | -15.4 dB | +0.04, +0.30 LU | 0, 4096 campioni |
+| **Media** | **-21.6 dB** | **-33.7 dB** | **-33.9 dB** | | | | | |
+
+Il caso singolo peggiore su 40 migliora comunque di 0.8 dB.
+
+Prove locali su strumenti veri (campioni e registrazioni non ridistribuibili, quindi fuori dal repository): 16 accordi, distorsione a 12 dB di
+drive. Senza −13.0 dB, con Clean Chords −24.0 dB, con la separazione perfetta −28.7 dB. Quota di segnale riconosciuta ("fiducia") su
+chitarre registrate: 0.66-0.81 in Live, 0.77-0.89 in Studio; accompagnamento funk a colpi secchi 0.35 e 0.56.
+
+Ai cambi di accordo in Live la distorsione resta quella di sempre per circa un decimo di secondo, poi il guadagno arriva.
+
+## 11. ADAPT (v0.4.0)
+
+`scripts/measure_v04.py`: 20 preset di fabbrica (2 per categoria) su 10 segnali sintetici per cui non sono nati: voce, chitarra, batteria,
+basso e mix, a livello normale e 12 dB più piano.
+
+| 20 preset × 10 segnali | senza ADAPT | con ADAPT |
+|---|---|---|
+| Distanza dalla quantità del preset, mediana | 4.0 dB | 0.1 dB |
+| la stessa, nel 90 % dei casi sotto | 33.2 dB | 1.8 dB |
+| entro 1 dB | 34 % | 88 % |
+| Loudness uscita − ingresso, valore efficace | 2.1 LU | 0.1 LU |
+
+In media 3 rese da tre secondi per preset. In 4 casi su 200 il preset non può arrivare alla sua quantità su quel segnale e viene lasciato com'è.
+
 ## Limiti
 
 - Segnali sintetici stazionari: misurano il comportamento statico; le parti dinamiche (DHEE, TIE, budget) sono verificate dai test automatici (`Tests/Unit`).

@@ -151,6 +151,7 @@ All figures come from programs in this repository (tests, `scripts/measure.py`, 
 | Source recognition, held-out | 90.8 % (MUSDB18 previews), 89.9 % (dry vocals) |
 | True peak, fs/4 sine sampled 45° off its crests | within 0.3 dB |
 | Clean Chords: products that belong to no note, 8 chords × 5 distortions | −21.6 dB without, −33.7 dB Live (0 samples added), −33.9 dB Studio; loudness within 0.3 LU |
+| ADAPT: distance from the preset's own amount of distortion, 20 presets × 10 other signals | median 4.0 dB without, 0.1 dB with; within 1 dB in 34 % / 88 % of the cases |
 | Earlier factory presets in v0.4.0, new features off | 295 of 295 identical (null −338 dB or bit by bit), same latency |
 | CPU, 48 kHz (thread time) | all four modules, 1 band: 21 %; 8 bands: 121 % on one thread, 47 % on the processing thread with the band workers (143 % over all threads) |
 
